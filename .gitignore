@@ -1,0 +1,33 @@
+# Local planning documents
+docs/
+
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Frontend build outputs
+dist/
+dist-ssr/
+coverage/
+*.local
+
+# Rust / Tauri build outputs
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Editor / IDE
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.openidea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log

@@ -1,0 +1,131 @@
+mod commands;
+mod menu;
+mod protocol;
+mod state;
+mod window;
+
+use std::path::Path;
+use tauri::{Emitter, Manager};
+
+use crate::state::AppState;
+
+fn is_markdown_file(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .map(|ext| {
+            matches!(
+                ext.to_ascii_lowercase().as_str(),
+                "md" | "markdown" | "mdown"
+            )
+        })
+        .unwrap_or(false)
+}
+
+fn collect_markdown_args<'a, I>(args: I) -> Vec<String>
+where
+    I: IntoIterator<Item = &'a String>,
+{
+    args.into_iter()
+        .skip(1)
+        .filter(|arg| !arg.starts_with('-'))
+        .filter(|arg| is_markdown_file(Path::new(arg)))
+        .cloned()
+        .collect()
+}
+
+fn enqueue_and_emit_files(app: &tauri::AppHandle, paths: Vec<String>) {
+    let state = app.state::<AppState>();
+    for path in paths {
+        let p = Path::new(&path);
+        if state.authorize_file(p).is_ok() {
+            if let Some(parent) = p.parent() {
+                let _ = state.register_asset_root(parent);
+            }
+            state.push_pending_open_file(path.clone());
+            let _ = app.emit("app:open-file-from-os", serde_json::json!({ "path": path }));
+        }
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let app_state = AppState::new();
+    let initial_args: Vec<String> = std::env::args().collect();
+    for path in collect_markdown_args(&initial_args) {
+        let p = Path::new(&path);
+        if app_state.authorize_file(p).is_ok() {
+            if let Some(parent) = p.parent() {
+                let _ = app_state.register_asset_root(parent);
+            }
+            app_state.push_pending_open_file(path);
+        }
+    }
+
+    let builder = tauri::Builder::default().manage(app_state);
+
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+        let files = collect_markdown_args(&args);
+        if !files.is_empty() {
+            enqueue_and_emit_files(app, files);
+        }
+        if let Some(main_window) = app.get_webview_window("main") {
+            let _ = main_window.unminimize();
+            let _ = main_window.set_focus();
+        }
+    }));
+
+    let app = builder
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_filter(|label| label == "main")
+                .build(),
+        )
+        .plugin(tauri_plugin_store::Builder::new().build())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .register_asynchronous_uri_scheme_protocol(
+            protocol::ASSET_SCHEME,
+            |ctx, request, responder| {
+                protocol::handle_asset_request(ctx.app_handle().clone(), request, responder);
+            },
+        )
+        .invoke_handler(tauri::generate_handler![
+            window::open_new_window,
+            window::get_platform,
+            menu::set_app_locale,
+            commands::spike_ops::init_spike_asset_demo,
+            commands::spike_ops::get_pending_open_files,
+        ])
+        .setup(|app| {
+            #[cfg(target_os = "macos")]
+            {
+                let native_menu = menu::build_native_menu(app.handle(), "en")?;
+                app.set_menu(native_menu)?;
+            }
+
+            app.on_menu_event(|app_handle, event| {
+                menu::handle_menu_event(app_handle, event.id().as_ref());
+            });
+
+            window::create_document_window(app.handle(), "main", "Untitled — Taut", None)?;
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building Taut application");
+
+    app.run(|_app_handle, _event| {
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Opened { urls } = _event {
+            let paths = urls
+                .into_iter()
+                .filter_map(|u| u.to_file_path().ok())
+                .filter(|p| is_markdown_file(p))
+                .map(|p| p.to_string_lossy().to_string())
+                .collect::<Vec<_>>();
+            if !paths.is_empty() {
+                enqueue_and_emit_files(_app_handle, paths);
+            }
+        }
+    });
+}

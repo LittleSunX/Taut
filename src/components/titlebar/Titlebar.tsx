@@ -1,0 +1,305 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import {
+  Code2,
+  Copy,
+  FilePlus2,
+  Focus,
+  Menu,
+  Minus,
+  PanelLeft,
+  Settings,
+  Square,
+  X,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useI18n } from "@/i18n/useI18n";
+import { isTauriRuntime, openNewWindow } from "@/services/tauri-api";
+import { useEditorStore } from "@/stores/editorStore";
+import { useSettingsStore } from "@/stores/settingsStore";
+
+export function Titlebar() {
+  const platform = useEditorStore((s) => s.platform);
+  const title = useEditorStore((s) => s.title);
+  const isDirty = useEditorStore((s) => s.isDirty);
+  const sidebarOpen = useEditorStore((s) => s.sidebarOpen);
+  const focusMode = useEditorStore((s) => s.focusMode);
+  const mode = useEditorStore((s) => s.mode);
+  const toggleSidebar = useEditorStore((s) => s.toggleSidebar);
+  const toggleMode = useEditorStore((s) => s.toggleMode);
+  const toggleFocusMode = useEditorStore((s) => s.toggleFocusMode);
+  const resetDocument = useEditorStore((s) => s.resetDocument);
+  const openSettings = useSettingsStore((s) => s.openSettings);
+
+  const { t } = useI18n();
+
+  const [isMaximized, setIsMaximized] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  const isMac = platform === "macos";
+  const inTauri = isTauriRuntime();
+  const displayTitle = title ?? t("app.untitled");
+  const modKey = isMac ? "⌘" : "Ctrl";
+
+  useEffect(() => {
+    if (!inTauri) return;
+    const prefix = isDirty ? "• " : "";
+    void getCurrentWindow().setTitle(`${prefix}${displayTitle} — ${t("app.name")}`);
+  }, [displayTitle, inTauri, isDirty, t]);
+
+  useEffect(() => {
+    if (!inTauri || isMac) return;
+    const win = getCurrentWindow();
+    let unlisten: (() => void) | undefined;
+
+    void win.isMaximized().then(setIsMaximized);
+    void win
+      .onResized(() => {
+        void win.isMaximized().then(setIsMaximized);
+      })
+      .then((fn) => {
+        unlisten = fn;
+      });
+
+    return () => {
+      unlisten?.();
+    };
+  }, [inTauri, isMac]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", handleOutsideClick);
+    return () => window.removeEventListener("mousedown", handleOutsideClick);
+  }, [menuOpen]);
+
+  const handleMinimize = () => {
+    if (inTauri) void getCurrentWindow().minimize();
+  };
+
+  const handleToggleMaximize = () => {
+    if (inTauri) void getCurrentWindow().toggleMaximize();
+  };
+
+  const handleClose = () => {
+    if (inTauri) void getCurrentWindow().close();
+  };
+
+  const handleNewWindow = () => {
+    setMenuOpen(false);
+    void openNewWindow();
+  };
+
+  return (
+    <header
+      className="relative flex h-9 shrink-0 select-none items-center justify-between border-b text-xs"
+      style={{
+        backgroundColor: "var(--taut-bg-subtle)",
+        borderColor: "var(--taut-border)",
+        color: "var(--taut-text-muted)",
+      }}
+    >
+      {/* Left controls */}
+      <div className={`flex items-center gap-0.5 ${isMac ? "pl-20" : "pl-1.5"}`}>
+        {!isMac && (
+          <div ref={menuRef} className="relative">
+            <button
+              type="button"
+              aria-label={t("menu.ariaLabel")}
+              onClick={() => setMenuOpen((prev) => !prev)}
+              className="flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-black/5"
+            >
+              <Menu className="h-3.5 w-3.5" />
+            </button>
+
+            {menuOpen && (
+              <div
+                className="absolute left-0 top-8 z-50 w-52 rounded-md border py-1 shadow-lg"
+                style={{
+                  backgroundColor: "var(--taut-bg)",
+                  borderColor: "var(--taut-border)",
+                  color: "var(--taut-text)",
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetDocument(null, "");
+                    setMenuOpen(false);
+                  }}
+                  className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-black/5"
+                >
+                  <span className="flex items-center gap-2">
+                    <FilePlus2 className="h-3.5 w-3.5 opacity-70" />
+                    {t("menu.newDocument")}
+                  </span>
+                  <span className="opacity-50">{modKey}+N</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNewWindow}
+                  className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-black/5"
+                >
+                  <span>{t("menu.newWindow")}</span>
+                  <span className="opacity-50">{modKey}+Shift+N</span>
+                </button>
+                <div className="my-1 border-t" style={{ borderColor: "var(--taut-border)" }} />
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleSidebar();
+                    setMenuOpen(false);
+                  }}
+                  className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-black/5"
+                >
+                  <span>{sidebarOpen ? t("menu.hideSidebar") : t("menu.showSidebar")}</span>
+                  <span className="opacity-50">{modKey}+Shift+L</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleMode();
+                    setMenuOpen(false);
+                  }}
+                  className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-black/5"
+                >
+                  <span>{mode === "source" ? t("menu.wysiwygMode") : t("menu.sourceMode")}</span>
+                  <span className="opacity-50">{modKey}+/</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleFocusMode();
+                    setMenuOpen(false);
+                  }}
+                  className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-black/5"
+                >
+                  <span>{focusMode ? t("menu.exitFocusMode") : t("menu.focusMode")}</span>
+                </button>
+                <div className="my-1 border-t" style={{ borderColor: "var(--taut-border)" }} />
+                <button
+                  type="button"
+                  onClick={() => {
+                    openSettings();
+                    setMenuOpen(false);
+                  }}
+                  className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-black/5"
+                >
+                  <span className="flex items-center gap-2">
+                    <Settings className="h-3.5 w-3.5 opacity-70" />
+                    {t("menu.preferences")}
+                  </span>
+                  <span className="opacity-50">{modKey}+,</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        <button
+          type="button"
+          title={t("titlebar.toggleSidebar", { shortcut: `${modKey}+Shift+L` })}
+          aria-label={t("titlebar.toggleSidebar", { shortcut: `${modKey}+Shift+L` })}
+          onClick={toggleSidebar}
+          className={`flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-black/5 ${
+            sidebarOpen ? "bg-black/5 text-slate-900" : ""
+          }`}
+        >
+          <PanelLeft className="h-3.5 w-3.5" />
+        </button>
+
+        <button
+          type="button"
+          title={t("titlebar.newWindow", { shortcut: `${modKey}+Shift+N` })}
+          aria-label={t("titlebar.newWindow", { shortcut: `${modKey}+Shift+N` })}
+          onClick={handleNewWindow}
+          className="flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-black/5"
+        >
+          <FilePlus2 className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      {/* Draggable center document title */}
+      <div
+        data-tauri-drag-region
+        onDoubleClick={handleToggleMaximize}
+        className="flex h-full flex-1 items-center justify-center gap-1.5 px-4 font-medium"
+        style={{ color: "var(--taut-text)" }}
+      >
+        <span data-tauri-drag-region className="truncate">
+          {displayTitle}
+        </span>
+        {isDirty && (
+          <span
+            title={t("titlebar.unsavedChanges")}
+            className="h-1.5 w-1.5 rounded-full"
+            style={{ backgroundColor: "var(--taut-accent)" }}
+          />
+        )}
+      </div>
+
+      {/* Right quick view controls + Win/Linux window controls */}
+      <div className="flex h-full items-center">
+        <button
+          type="button"
+          title={t("titlebar.focusMode")}
+          aria-label={t("titlebar.focusMode")}
+          onClick={toggleFocusMode}
+          className={`flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-black/5 ${
+            focusMode ? "text-blue-600" : ""
+          }`}
+        >
+          <Focus className="h-3.5 w-3.5" />
+        </button>
+
+        <button
+          type="button"
+          title={t("titlebar.toggleSourceMode", { shortcut: `${modKey}+/` })}
+          aria-label={t("titlebar.toggleSourceMode", { shortcut: `${modKey}+/` })}
+          onClick={toggleMode}
+          className={`mr-1 flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-black/5 ${
+            mode === "source" ? "text-blue-600" : ""
+          }`}
+        >
+          <Code2 className="h-3.5 w-3.5" />
+        </button>
+
+        {!isMac && (
+          <div
+            className="flex h-full items-center border-l pl-0.5"
+            style={{ borderColor: "var(--taut-border)" }}
+          >
+            <button
+              type="button"
+              aria-label={t("titlebar.minimize")}
+              onClick={handleMinimize}
+              className="flex h-full w-10 items-center justify-center transition-colors hover:bg-black/5"
+            >
+              <Minus className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-label={isMaximized ? t("titlebar.restore") : t("titlebar.maximize")}
+              onClick={handleToggleMaximize}
+              className="flex h-full w-10 items-center justify-center transition-colors hover:bg-black/5"
+            >
+              {isMaximized ? <Copy className="h-3 w-3" /> : <Square className="h-3 w-3" />}
+            </button>
+            <button
+              type="button"
+              aria-label={t("titlebar.close")}
+              onClick={handleClose}
+              className="flex h-full w-10 items-center justify-center transition-colors hover:bg-red-500 hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
+    </header>
+  );
+}

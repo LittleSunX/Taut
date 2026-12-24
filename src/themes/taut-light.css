@@ -1,0 +1,171 @@
+:root,
+[data-theme="taut-light"] {
+  --taut-bg: #ffffff;
+  --taut-bg-subtle: #f8f9fb;
+  --taut-bg-hover: #eef1f5;
+  --taut-border: #e5e8ee;
+  --taut-text: #1f2328;
+  --taut-text-muted: #656d76;
+  --taut-heading: #111827;
+  --taut-accent: #2563eb;
+  --taut-code-bg: #f3f5f8;
+  --taut-frontmatter-bg: #f8fafc;
+  --taut-frontmatter-border: #e2e8f0;
+  --taut-blockquote-border: #d0d7de;
+  --taut-font-sans:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+  --taut-font-mono:
+    "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, "Liberation Mono", Menlo, monospace;
+  --taut-editor-max-width: 780px;
+}
+
+.taut-editor .ProseMirror {
+  outline: none;
+  color: var(--taut-text);
+  font-family: var(--taut-font-sans);
+  font-size: 16px;
+  line-height: 1.75;
+  caret-color: var(--taut-accent);
+  min-height: calc(100vh - 140px);
+}
+
+.taut-editor .ProseMirror > * + * {
+  margin-top: 0.9em;
+}
+
+.taut-editor .ProseMirror h1,
+.taut-editor .ProseMirror h2,
+.taut-editor .ProseMirror h3,
+.taut-editor .ProseMirror h4 {
+  color: var(--taut-heading);
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+}
+
+.taut-editor .ProseMirror h1 {
+  font-size: 2rem;
+  margin-top: 1.6rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--taut-border);
+}
+
+.taut-editor .ProseMirror h2 {
+  font-size: 1.5rem;
+  margin-top: 1.5rem;
+}
+
+.taut-editor .ProseMirror h3 {
+  font-size: 1.25rem;
+  margin-top: 1.25rem;
+}
+
+.taut-editor .ProseMirror blockquote {
+  border-left: 3px solid var(--taut-blockquote-border);
+  padding-left: 1rem;
+  color: var(--taut-text-muted);
+}
+
+.taut-editor .ProseMirror ul {
+  list-style-type: disc;
+  padding-left: 1.5rem;
+}
+
+.taut-editor .ProseMirror ol {
+  list-style-type: decimal;
+  padding-left: 1.5rem;
+}
+
+.taut-editor .ProseMirror code {
+  font-family: var(--taut-font-mono);
+  font-size: 0.88em;
+  background-color: var(--taut-code-bg);
+  padding: 0.15em 0.38em;
+  border-radius: 4px;
+}
+
+.taut-editor .ProseMirror pre {
+  font-family: var(--taut-font-mono);
+  font-size: 0.88rem;
+  line-height: 1.6;
+  background-color: var(--taut-code-bg);
+  border: 1px solid var(--taut-border);
+  border-radius: 8px;
+  padding: 0.9rem 1.1rem;
+  overflow-x: auto;
+}
+
+.taut-editor .ProseMirror pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.taut-editor .ProseMirror pre[data-type="frontmatter"] {
+  position: relative;
+  background-color: var(--taut-frontmatter-bg);
+  border: 1px dashed var(--taut-frontmatter-border);
+  color: var(--taut-text-muted);
+  padding-top: 1.85rem;
+  margin-bottom: 1.5rem;
+  white-space: pre-wrap;
+}
+
+.taut-editor .ProseMirror pre[data-type="frontmatter"]::before {
+  content: "YAML FRONTMATTER";
+  position: absolute;
+  top: 0.45rem;
+  left: 0.95rem;
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--taut-text-muted);
+  opacity: 0.75;
+  pointer-events: none;
+}
+
+.taut-editor .ProseMirror table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.taut-editor .ProseMirror th,
+.taut-editor .ProseMirror td {
+  border: 1px solid var(--taut-border);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+}
+
+.taut-editor .ProseMirror th {
+  background-color: var(--taut-bg-subtle);
+  font-weight: 600;
+}
+
+.taut-editor .ProseMirror hr {
+  border: none;
+  border-top: 1px solid var(--taut-border);
+  margin: 1.5rem 0;
+}
+
+.taut-editor .ProseMirror img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+
+.taut-editor .ProseMirror a {
+  color: var(--taut-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.taut-focus-mode .ProseMirror > * {
+  opacity: 0.45;
+  transition: opacity 150ms ease;
+}
+
+.taut-focus-mode .ProseMirror > *:focus-within,
+.taut-focus-mode .ProseMirror > *:hover {
+  opacity: 1;
+}
