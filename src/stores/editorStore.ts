@@ -5,6 +5,14 @@ import type { DocumentPayload, LineEnding, SaveResult } from "@/services/tauri-a
 export type EditorMode = "wysiwyg" | "source";
 export type SaveStatus = "idle" | "saving" | "saved" | "error";
 
+export interface EditorNotice {
+  kind: "info" | "success" | "error";
+  text: string;
+}
+
+const LARGE_TEXT_THROTTLE_BYTES = 50_000;
+let metricsTimer: ReturnType<typeof setTimeout> | null = null;
+
 const INITIAL_WELCOME_MARKDOWN = `---
 title: Welcome to Taut
 ---
@@ -13,10 +21,11 @@ title: Welcome to Taut
 
 **Taut** — A lightweight, local-first, Typora-style WYSIWYG Markdown editor built with Tauri 2.0.
 
-- Press \`Ctrl+O\` to open a local \`.md\` file
+- Press \`Ctrl+O\` to open a local \`.md\` file or \`Ctrl+Shift+O\` to open a workspace folder
 - Press \`Ctrl+S\` to save atomically (preserving \`LF\`/\`CRLF\` & UTF-8 BOM)
-- Press \`Ctrl+/\` to switch between WYSIWYG and Source mode
-- Press \`Ctrl+,\` to open Preferences (Language & Auto-Save)
+- Press \`Ctrl+/\` to toggle WYSIWYG and CodeMirror 6 Source mode
+- Press \`Ctrl+F\` / \`Ctrl+Shift+F\` to search in file or across the entire workspace
+- Press \`Ctrl+,\` to customize Theme, Typography, Language, Auto-Save, Image rules & Pandoc
 `;
 
 export function countWords(markdown: string): number {
@@ -48,6 +57,7 @@ interface EditorStoreState {
   mtimeMs: number | null;
   saveStatus: SaveStatus;
   saveError: string | null;
+  notice: EditorNotice | null;
   assetToken: string | null;
   mode: EditorMode;
   focusMode: boolean;
@@ -57,10 +67,12 @@ interface EditorStoreState {
   setPlatform: (platform: Platform) => void;
   setAssetToken: (token: string | null) => void;
   updateContent: (markdown: string) => void;
+  replaceContentWithReload: (markdown: string) => void;
   setLineEnding: (ending: LineEnding) => void;
   loadDocument: (payload: DocumentPayload) => void;
   newDocument: () => void;
   setSaveStatus: (status: SaveStatus, error?: string | null) => void;
+  showNotice: (notice: EditorNotice | null) => void;
   markSaved: (result: SaveResult, savedContent: string, savedLineEnding: LineEnding) => void;
   setMode: (mode: EditorMode) => void;
   toggleMode: () => void;
@@ -83,6 +95,7 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
   mtimeMs: null,
   saveStatus: "idle",
   saveError: null,
+  notice: null,
   assetToken: null,
   mode: "wysiwyg",
   focusMode: false,
@@ -92,7 +105,6 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
 
   setPlatform: (platform) =>
     set((state) => {
-      // For untouched untitled documents, default new-file line ending to OS convention.
       if (!state.filePath && !state.isDirty) {
         const osEnding: LineEnding = platform === "windows" ? "crlf" : "lf";
         return { platform, lineEnding: osEnding, baselineLineEnding: osEnding };
@@ -109,8 +121,51 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
       }
       const nextDirty =
         markdown !== state.baselineContent || state.lineEnding !== state.baselineLineEnding;
+
+      if (metricsTimer !== null) {
+        clearTimeout(metricsTimer);
+        metricsTimer = null;
+      }
+
+      // Throttle word/line scans for very large documents (>50KB) to keep keystroke latency flat.
+      if (markdown.length > LARGE_TEXT_THROTTLE_BYTES) {
+        metricsTimer = setTimeout(() => {
+          metricsTimer = null;
+          set((curr) => ({
+            wordCount: countWords(curr.content),
+            lineCount: countLines(curr.content),
+          }));
+        }, 160);
+        return {
+          content: markdown,
+          isDirty: nextDirty,
+          isInitialWelcome: false,
+          saveStatus: nextDirty ? "idle" : state.saveStatus,
+          saveError: null,
+        };
+      }
+
       return {
         content: markdown,
+        isDirty: nextDirty,
+        isInitialWelcome: false,
+        saveStatus: nextDirty ? "idle" : state.saveStatus,
+        saveError: null,
+        wordCount: countWords(markdown),
+        lineCount: countLines(markdown),
+      };
+    }),
+
+  replaceContentWithReload: (markdown) =>
+    set((state) => {
+      if (markdown === state.content) {
+        return state;
+      }
+      const nextDirty =
+        markdown !== state.baselineContent || state.lineEnding !== state.baselineLineEnding;
+      return {
+        content: markdown,
+        documentVersion: state.documentVersion + 1,
         isDirty: nextDirty,
         isInitialWelcome: false,
         saveStatus: nextDirty ? "idle" : state.saveStatus,
@@ -172,6 +227,7 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
     }),
 
   setSaveStatus: (saveStatus, saveError = null) => set({ saveStatus, saveError }),
+  showNotice: (notice) => set({ notice }),
 
   markSaved: (result, savedContent, savedLineEnding) =>
     set((state) => {

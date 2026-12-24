@@ -1,7 +1,9 @@
 import {
   Check,
+  Download,
   FolderOpen,
   Image,
+  Keyboard,
   Languages,
   Palette,
   RefreshCw,
@@ -10,18 +12,21 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { LocaleSetting } from "@/i18n";
+import type { LocaleSetting, TranslationKey } from "@/i18n";
 import { useI18n } from "@/i18n/useI18n";
 import {
+  detectPandoc,
   listUserThemes,
   openThemesDir,
   type ImageSaveStrategy,
+  type PandocInfo,
   type UserThemeMeta,
 } from "@/services/tauri-api";
 import { BUILTIN_THEMES, type BuiltinThemeId } from "@/services/theme-manager";
+import { useEditorStore } from "@/stores/editorStore";
 import { ALLOWED_AUTOSAVE_DELAYS, useSettingsStore } from "@/stores/settingsStore";
 
-type SettingsTab = "general" | "appearance" | "images";
+type SettingsTab = "general" | "appearance" | "images" | "export" | "shortcuts";
 
 const LANGUAGE_OPTIONS: {
   value: LocaleSetting;
@@ -41,6 +46,22 @@ const BUILTIN_THEME_LABELS: Record<
   newsprint: "theme.newsprint",
 };
 
+const SHORTCUT_ITEMS: readonly { labelKey: TranslationKey; keys: string }[] = [
+  { labelKey: "menu.newDocument", keys: "{mod}+N" },
+  { labelKey: "menu.newWindow", keys: "{mod}+Shift+N" },
+  { labelKey: "menu.open", keys: "{mod}+O" },
+  { labelKey: "menu.openFolder", keys: "{mod}+Shift+O" },
+  { labelKey: "menu.save", keys: "{mod}+S" },
+  { labelKey: "menu.saveAs", keys: "{mod}+Shift+S" },
+  { labelKey: "menu.find", keys: "{mod}+F" },
+  { labelKey: "menu.replace", keys: "{mod}+H" },
+  { labelKey: "menu.searchWorkspace", keys: "{mod}+Shift+F" },
+  { labelKey: "menu.exportPdf", keys: "{mod}+P" },
+  { labelKey: "menu.sourceMode", keys: "{mod}+/" },
+  { labelKey: "menu.showSidebar", keys: "{mod}+Shift+L" },
+  { labelKey: "menu.preferences", keys: "{mod}+," },
+];
+
 export function SettingsModal() {
   const settingsOpen = useSettingsStore((s) => s.settingsOpen);
   const closeSettings = useSettingsStore((s) => s.closeSettings);
@@ -48,14 +69,26 @@ export function SettingsModal() {
   const autoSaveDelayMs = useSettingsStore((s) => s.autoSaveDelayMs);
   const themeId = useSettingsStore((s) => s.themeId);
   const imageSaveStrategy = useSettingsStore((s) => s.imageSaveStrategy);
+  const editorFontSize = useSettingsStore((s) => s.editorFontSize);
+  const editorMaxWidth = useSettingsStore((s) => s.editorMaxWidth);
+  const pandocPath = useSettingsStore((s) => s.pandocPath);
   const setAutoSaveEnabled = useSettingsStore((s) => s.setAutoSaveEnabled);
   const setAutoSaveDelayMs = useSettingsStore((s) => s.setAutoSaveDelayMs);
   const setThemeId = useSettingsStore((s) => s.setThemeId);
   const setImageSaveStrategy = useSettingsStore((s) => s.setImageSaveStrategy);
+  const setEditorFontSize = useSettingsStore((s) => s.setEditorFontSize);
+  const setEditorMaxWidth = useSettingsStore((s) => s.setEditorMaxWidth);
+  const setPandocPath = useSettingsStore((s) => s.setPandocPath);
+  const platform = useEditorStore((s) => s.platform);
   const { t, localeSetting, setLocaleSetting } = useI18n();
 
   const [activeTab, setActiveTab] = useState<SettingsTab>("general");
   const [userThemes, setUserThemes] = useState<UserThemeMeta[]>([]);
+  const [pandocDraft, setPandocDraft] = useState(pandocPath);
+  const [pandocInfo, setPandocInfo] = useState<PandocInfo | null>(null);
+  const [checkingPandoc, setCheckingPandoc] = useState(false);
+
+  const modKey = platform === "macos" ? "⌘" : "Ctrl";
 
   const loadCustomThemes = () => {
     void listUserThemes()
@@ -63,8 +96,16 @@ export function SettingsModal() {
       .catch(() => setUserThemes([]));
   };
 
+  const runPandocCheck = (pathOverride?: string) => {
+    setCheckingPandoc(true);
+    void detectPandoc(pathOverride ?? pandocDraft)
+      .then(setPandocInfo)
+      .finally(() => setCheckingPandoc(false));
+  };
+
   useEffect(() => {
     if (!settingsOpen) return;
+    setPandocDraft(pandocPath);
     loadCustomThemes();
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -74,7 +115,14 @@ export function SettingsModal() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [closeSettings, settingsOpen]);
+  }, [closeSettings, pandocPath, settingsOpen]);
+
+  useEffect(() => {
+    if (settingsOpen && activeTab === "export" && !pandocInfo) {
+      runPandocCheck(pandocPath);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, settingsOpen]);
 
   if (!settingsOpen) {
     return null;
@@ -90,7 +138,7 @@ export function SettingsModal() {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex h-[430px] w-[600px] max-w-[94vw] flex-col overflow-hidden rounded-xl border shadow-2xl"
+        className="flex h-[480px] w-[650px] max-w-[94vw] flex-col overflow-hidden rounded-xl border shadow-2xl"
         style={{
           backgroundColor: "var(--taut-bg)",
           borderColor: "var(--taut-border)",
@@ -126,6 +174,8 @@ export function SettingsModal() {
                 { id: "general", icon: SlidersHorizontal, label: t("settings.sectionGeneral") },
                 { id: "appearance", icon: Palette, label: t("settings.sectionAppearance") },
                 { id: "images", icon: Image, label: t("settings.sectionImages") },
+                { id: "export", icon: Download, label: t("settings.sectionExport") },
+                { id: "shortcuts", icon: Keyboard, label: t("settings.sectionShortcuts") },
               ] as const
             ).map((item) => {
               const Icon = item.icon;
@@ -276,7 +326,7 @@ export function SettingsModal() {
                           className="flex flex-col overflow-hidden rounded-lg border-2 text-left transition-all"
                         >
                           <div
-                            className="flex h-14 w-full flex-col justify-between p-2"
+                            className="flex h-12 w-full flex-col justify-between p-2"
                             style={{ backgroundColor: item.previewBg }}
                           >
                             <div
@@ -306,6 +356,53 @@ export function SettingsModal() {
                         </button>
                       );
                     })}
+                  </div>
+                </div>
+
+                <div className="border-t" style={{ borderColor: "var(--taut-border)" }} />
+
+                {/* Typography size & content width */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-4">
+                    <label htmlFor="taut-font-size" className="text-xs font-medium">
+                      {t("settings.fontSizeLabel")}
+                    </label>
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        id="taut-font-size"
+                        type="range"
+                        min={13}
+                        max={22}
+                        step={1}
+                        value={editorFontSize}
+                        onChange={(e) => void setEditorFontSize(Number(e.target.value))}
+                        className="w-32"
+                      />
+                      <span className="w-10 text-right font-mono text-xs opacity-75">
+                        {editorFontSize}px
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4">
+                    <label htmlFor="taut-max-width" className="text-xs font-medium">
+                      {t("settings.contentWidthLabel")}
+                    </label>
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        id="taut-max-width"
+                        type="range"
+                        min={620}
+                        max={1040}
+                        step={20}
+                        value={editorMaxWidth}
+                        onChange={(e) => void setEditorMaxWidth(Number(e.target.value))}
+                        className="w-32"
+                      />
+                      <span className="w-12 text-right font-mono text-xs opacity-75">
+                        {editorMaxWidth}px
+                      </span>
+                    </div>
                   </div>
                 </div>
 
@@ -405,6 +502,100 @@ export function SettingsModal() {
                   <option value="assets">{t("settings.imageStrategyAssets")}</option>
                   <option value="same-name-assets">{t("settings.imageStrategySameName")}</option>
                 </select>
+              </div>
+            )}
+
+            {activeTab === "export" && (
+              <div className="space-y-4">
+                <div className="space-y-1">
+                  <label htmlFor="taut-pandoc-path" className="text-sm font-medium">
+                    {t("settings.pandocPathLabel")}
+                  </label>
+                  <p
+                    className="text-xs leading-relaxed"
+                    style={{ color: "var(--taut-text-muted)" }}
+                  >
+                    {t("settings.pandocPathDesc")}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    id="taut-pandoc-path"
+                    type="text"
+                    value={pandocDraft}
+                    onChange={(e) => setPandocDraft(e.target.value)}
+                    onBlur={() => void setPandocPath(pandocDraft.trim())}
+                    placeholder="pandoc"
+                    style={{
+                      backgroundColor: "var(--taut-bg)",
+                      borderColor: "var(--taut-border)",
+                      color: "var(--taut-text)",
+                    }}
+                    className="h-8 flex-1 rounded-md border px-2.5 font-mono text-xs outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={checkingPandoc}
+                    onClick={() => {
+                      void setPandocPath(pandocDraft.trim());
+                      runPandocCheck(pandocDraft.trim());
+                    }}
+                    style={{ borderColor: "var(--taut-border)" }}
+                    className="h-8 rounded-md border px-3 text-xs font-medium"
+                  >
+                    {checkingPandoc ? t("settings.pandocChecking") : t("settings.pandocDetect")}
+                  </button>
+                </div>
+
+                {pandocInfo && (
+                  <div
+                    className={`rounded-md border p-3 text-xs ${
+                      pandocInfo.available
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                        : "border-amber-200 bg-amber-50 text-amber-900"
+                    }`}
+                  >
+                    {pandocInfo.available ? (
+                      <div>
+                        {t("settings.pandocAvailable", {
+                          version: pandocInfo.version ?? "pandoc",
+                        })}
+                      </div>
+                    ) : (
+                      <div>{pandocInfo.error ?? t("export.pandocMissing")}</div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === "shortcuts" && (
+              <div className="space-y-2">
+                <div className="mb-2 text-sm font-medium">{t("settings.sectionShortcuts")}</div>
+                <div
+                  className="divide-y rounded-md border"
+                  style={{ borderColor: "var(--taut-border)" }}
+                >
+                  {SHORTCUT_ITEMS.map((item) => (
+                    <div
+                      key={item.labelKey}
+                      className="flex items-center justify-between px-3 py-1.5 text-xs"
+                    >
+                      <span>{t(item.labelKey)}</span>
+                      <kbd
+                        className="rounded border px-1.5 py-0.5 font-mono text-[11px]"
+                        style={{
+                          backgroundColor: "var(--taut-bg-subtle)",
+                          borderColor: "var(--taut-border)",
+                          color: "var(--taut-text-muted)",
+                        }}
+                      >
+                        {item.keys.replace("{mod}", modKey)}
+                      </kbd>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </section>

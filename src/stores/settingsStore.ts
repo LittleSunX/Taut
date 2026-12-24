@@ -12,6 +12,9 @@ const LOCAL_SIDEBAR_WIDTH_KEY = "taut.sidebarWidth";
 const LOCAL_SIDEBAR_OPEN_KEY = "taut.sidebarOpen";
 const LOCAL_THEME_KEY = "taut.themeId";
 const LOCAL_IMAGE_STRATEGY_KEY = "taut.imageSaveStrategy";
+const LOCAL_FONT_SIZE_KEY = "taut.editorFontSize";
+const LOCAL_MAX_WIDTH_KEY = "taut.editorMaxWidth";
+const LOCAL_PANDOC_PATH_KEY = "taut.pandocPath";
 
 const STORE_FILE = "settings.json";
 const STORE_LOCALE_KEY = "localeSetting";
@@ -21,6 +24,9 @@ const STORE_SIDEBAR_WIDTH_KEY = "sidebarWidth";
 const STORE_SIDEBAR_OPEN_KEY = "sidebarOpen";
 const STORE_THEME_KEY = "themeId";
 const STORE_IMAGE_STRATEGY_KEY = "imageSaveStrategy";
+const STORE_FONT_SIZE_KEY = "editorFontSize";
+const STORE_MAX_WIDTH_KEY = "editorMaxWidth";
+const STORE_PANDOC_PATH_KEY = "pandocPath";
 const SETTINGS_SYNC_EVENT = "settings:synced";
 
 export const ALLOWED_AUTOSAVE_DELAYS = [1000, 1500, 3000, 5000] as const;
@@ -28,6 +34,8 @@ const DEFAULT_AUTOSAVE_DELAY_MS = 1500;
 const DEFAULT_SIDEBAR_WIDTH = 256;
 const DEFAULT_THEME_ID = "taut-light";
 const DEFAULT_IMAGE_STRATEGY: ImageSaveStrategy = "assets";
+const DEFAULT_FONT_SIZE = 16;
+const DEFAULT_MAX_WIDTH = 780;
 
 interface SyncedSettingsPayload {
   localeSetting: LocaleSetting;
@@ -37,6 +45,9 @@ interface SyncedSettingsPayload {
   sidebarOpen: boolean;
   themeId: string;
   imageSaveStrategy: ImageSaveStrategy;
+  editorFontSize: number;
+  editorMaxWidth: number;
+  pandocPath: string;
 }
 
 let tauriStore: LazyStore | null = null;
@@ -66,8 +77,8 @@ function getSafeLocalStorage(): Storage | null {
   return null;
 }
 
-function clampSidebarWidth(width: number): number {
-  return Math.min(480, Math.max(180, Math.round(width)));
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, Math.round(value)));
 }
 
 function isValidImageStrategy(value: unknown): value is ImageSaveStrategy {
@@ -79,9 +90,7 @@ function readLocalStorageSetting(): LocaleSetting {
   if (!storage) return "system";
   try {
     const saved = storage.getItem(LOCAL_STORAGE_KEY);
-    if (isValidLocaleSetting(saved)) {
-      return saved;
-    }
+    if (isValidLocaleSetting(saved)) return saved;
   } catch {
     // Ignore storage read errors.
   }
@@ -120,7 +129,7 @@ function readLocalString(key: string, fallback: string): string {
   if (!storage) return fallback;
   try {
     const value = storage.getItem(key);
-    if (value && value.trim().length > 0) {
+    if (value !== null) {
       return value;
     }
   } catch {
@@ -145,6 +154,9 @@ function writeLocalSettings(payload: SyncedSettingsPayload): void {
     storage.setItem(LOCAL_SIDEBAR_OPEN_KEY, String(payload.sidebarOpen));
     storage.setItem(LOCAL_THEME_KEY, payload.themeId);
     storage.setItem(LOCAL_IMAGE_STRATEGY_KEY, payload.imageSaveStrategy);
+    storage.setItem(LOCAL_FONT_SIZE_KEY, String(payload.editorFontSize));
+    storage.setItem(LOCAL_MAX_WIDTH_KEY, String(payload.editorMaxWidth));
+    storage.setItem(LOCAL_PANDOC_PATH_KEY, payload.pandocPath);
   } catch {
     // Ignore storage write errors.
   }
@@ -153,6 +165,13 @@ function writeLocalSettings(payload: SyncedSettingsPayload): void {
 function applyDocumentLang(locale: Locale): void {
   if (typeof document !== "undefined") {
     document.documentElement.lang = locale;
+  }
+}
+
+function applyTypographyVars(fontSize: number, maxWidth: number): void {
+  if (typeof document !== "undefined") {
+    document.documentElement.style.setProperty("--taut-editor-font-size", `${fontSize}px`);
+    document.documentElement.style.setProperty("--taut-editor-max-width", `${maxWidth}px`);
   }
 }
 
@@ -168,6 +187,9 @@ async function persistAndBroadcast(payload: SyncedSettingsPayload, locale: Local
       await store.set(STORE_SIDEBAR_OPEN_KEY, payload.sidebarOpen);
       await store.set(STORE_THEME_KEY, payload.themeId);
       await store.set(STORE_IMAGE_STRATEGY_KEY, payload.imageSaveStrategy);
+      await store.set(STORE_FONT_SIZE_KEY, payload.editorFontSize);
+      await store.set(STORE_MAX_WIDTH_KEY, payload.editorMaxWidth);
+      await store.set(STORE_PANDOC_PATH_KEY, payload.pandocPath);
       await store.save();
     } catch {
       // Keep localStorage copy even if store persistence fails.
@@ -193,10 +215,14 @@ const initialSidebarWidth = readLocalNumber(
   DEFAULT_SIDEBAR_WIDTH,
 );
 const initialSidebarOpen = readLocalBoolean(LOCAL_SIDEBAR_OPEN_KEY, false);
-const initialThemeId = readLocalString(LOCAL_THEME_KEY, DEFAULT_THEME_ID);
+const initialThemeId = readLocalString(LOCAL_THEME_KEY, DEFAULT_THEME_ID) || DEFAULT_THEME_ID;
 const initialImageStrategy = readLocalImageStrategy();
+const initialFontSize = readLocalNumber(LOCAL_FONT_SIZE_KEY, 13, 22, DEFAULT_FONT_SIZE);
+const initialMaxWidth = readLocalNumber(LOCAL_MAX_WIDTH_KEY, 600, 1100, DEFAULT_MAX_WIDTH);
+const initialPandocPath = readLocalString(LOCAL_PANDOC_PATH_KEY, "");
 
 applyDocumentLang(initialLocale);
+applyTypographyVars(initialFontSize, initialMaxWidth);
 void applyActiveTheme(initialThemeId);
 
 interface SettingsStoreState {
@@ -208,6 +234,9 @@ interface SettingsStoreState {
   sidebarOpen: boolean;
   themeId: string;
   imageSaveStrategy: ImageSaveStrategy;
+  editorFontSize: number;
+  editorMaxWidth: number;
+  pandocPath: string;
   initialized: boolean;
   settingsOpen: boolean;
   initSettings: () => Promise<void>;
@@ -220,6 +249,9 @@ interface SettingsStoreState {
   toggleSidebarOpen: () => Promise<void>;
   setThemeId: (themeId: string) => Promise<void>;
   setImageSaveStrategy: (strategy: ImageSaveStrategy) => Promise<void>;
+  setEditorFontSize: (fontSize: number) => Promise<void>;
+  setEditorMaxWidth: (maxWidth: number) => Promise<void>;
+  setPandocPath: (path: string) => Promise<void>;
   applyExternalSettings: (payload: Partial<SyncedSettingsPayload>) => void;
   openSettings: () => void;
   closeSettings: () => void;
@@ -235,6 +267,9 @@ function snapshotSynced(state: SettingsStoreState): SyncedSettingsPayload {
     sidebarOpen: state.sidebarOpen,
     themeId: state.themeId,
     imageSaveStrategy: state.imageSaveStrategy,
+    editorFontSize: state.editorFontSize,
+    editorMaxWidth: state.editorMaxWidth,
+    pandocPath: state.pandocPath,
   };
 }
 
@@ -247,6 +282,9 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
   sidebarOpen: initialSidebarOpen,
   themeId: initialThemeId,
   imageSaveStrategy: initialImageStrategy,
+  editorFontSize: initialFontSize,
+  editorMaxWidth: initialMaxWidth,
+  pandocPath: initialPandocPath,
   initialized: false,
   settingsOpen: false,
 
@@ -262,8 +300,11 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     );
     let sidebarWidth = readLocalNumber(LOCAL_SIDEBAR_WIDTH_KEY, 180, 480, DEFAULT_SIDEBAR_WIDTH);
     let sidebarOpen = readLocalBoolean(LOCAL_SIDEBAR_OPEN_KEY, false);
-    let themeId = readLocalString(LOCAL_THEME_KEY, DEFAULT_THEME_ID);
+    let themeId = readLocalString(LOCAL_THEME_KEY, DEFAULT_THEME_ID) || DEFAULT_THEME_ID;
     let imageSaveStrategy = readLocalImageStrategy();
+    let editorFontSize = readLocalNumber(LOCAL_FONT_SIZE_KEY, 13, 22, DEFAULT_FONT_SIZE);
+    let editorMaxWidth = readLocalNumber(LOCAL_MAX_WIDTH_KEY, 600, 1100, DEFAULT_MAX_WIDTH);
+    let pandocPath = readLocalString(LOCAL_PANDOC_PATH_KEY, "");
 
     if (store) {
       try {
@@ -280,7 +321,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
 
         const storedWidth = await store.get<unknown>(STORE_SIDEBAR_WIDTH_KEY);
         if (typeof storedWidth === "number" && storedWidth >= 180 && storedWidth <= 480) {
-          sidebarWidth = clampSidebarWidth(storedWidth);
+          sidebarWidth = clamp(storedWidth, 180, 480);
         }
 
         const storedOpen = await store.get<unknown>(STORE_SIDEBAR_OPEN_KEY);
@@ -295,6 +336,21 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
         if (isValidImageStrategy(storedImageStrategy)) {
           imageSaveStrategy = storedImageStrategy;
         }
+
+        const storedFontSize = await store.get<unknown>(STORE_FONT_SIZE_KEY);
+        if (typeof storedFontSize === "number" && storedFontSize >= 13 && storedFontSize <= 22) {
+          editorFontSize = clamp(storedFontSize, 13, 22);
+        }
+
+        const storedMaxWidth = await store.get<unknown>(STORE_MAX_WIDTH_KEY);
+        if (typeof storedMaxWidth === "number" && storedMaxWidth >= 600 && storedMaxWidth <= 1100) {
+          editorMaxWidth = clamp(storedMaxWidth, 600, 1100);
+        }
+
+        const storedPandoc = await store.get<unknown>(STORE_PANDOC_PATH_KEY);
+        if (typeof storedPandoc === "string") {
+          pandocPath = storedPandoc;
+        }
       } catch {
         // Fallback to localStorage / defaults.
       }
@@ -302,6 +358,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
 
     const locale = resolveLocale(localeSetting);
     applyDocumentLang(locale);
+    applyTypographyVars(editorFontSize, editorMaxWidth);
     await applyActiveTheme(themeId);
     writeLocalSettings({
       localeSetting,
@@ -311,6 +368,9 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       sidebarOpen,
       themeId,
       imageSaveStrategy,
+      editorFontSize,
+      editorMaxWidth,
+      pandocPath,
     });
     void syncNativeLocale(locale).catch(() => undefined);
     set({
@@ -322,6 +382,9 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       sidebarOpen,
       themeId,
       imageSaveStrategy,
+      editorFontSize,
+      editorMaxWidth,
+      pandocPath,
       initialized: true,
     });
   },
@@ -343,10 +406,10 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     await persistAndBroadcast(snapshotSynced(get()), get().locale);
   },
 
-  setSidebarWidth: (width) => set({ sidebarWidth: clampSidebarWidth(width) }),
+  setSidebarWidth: (width) => set({ sidebarWidth: clamp(width, 180, 480) }),
 
   commitSidebarWidth: async (width) => {
-    const sidebarWidth = clampSidebarWidth(width);
+    const sidebarWidth = clamp(width, 180, 480);
     set({ sidebarWidth });
     await persistAndBroadcast(snapshotSynced(get()), get().locale);
   },
@@ -371,6 +434,25 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     await persistAndBroadcast(snapshotSynced(get()), get().locale);
   },
 
+  setEditorFontSize: async (size) => {
+    const editorFontSize = clamp(size, 13, 22);
+    applyTypographyVars(editorFontSize, get().editorMaxWidth);
+    set({ editorFontSize });
+    await persistAndBroadcast(snapshotSynced(get()), get().locale);
+  },
+
+  setEditorMaxWidth: async (width) => {
+    const editorMaxWidth = clamp(width, 600, 1100);
+    applyTypographyVars(get().editorFontSize, editorMaxWidth);
+    set({ editorMaxWidth });
+    await persistAndBroadcast(snapshotSynced(get()), get().locale);
+  },
+
+  setPandocPath: async (pandocPath) => {
+    set({ pandocPath });
+    await persistAndBroadcast(snapshotSynced(get()), get().locale);
+  },
+
   applyExternalSettings: (payload) => {
     const current = get();
     const localeSetting = isValidLocaleSetting(payload.localeSetting)
@@ -386,7 +468,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
         : current.autoSaveDelayMs;
     const sidebarWidth =
       typeof payload.sidebarWidth === "number"
-        ? clampSidebarWidth(payload.sidebarWidth)
+        ? clamp(payload.sidebarWidth, 180, 480)
         : current.sidebarWidth;
     const sidebarOpen =
       typeof payload.sidebarOpen === "boolean" ? payload.sidebarOpen : current.sidebarOpen;
@@ -397,9 +479,20 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     const imageSaveStrategy = isValidImageStrategy(payload.imageSaveStrategy)
       ? payload.imageSaveStrategy
       : current.imageSaveStrategy;
+    const editorFontSize =
+      typeof payload.editorFontSize === "number"
+        ? clamp(payload.editorFontSize, 13, 22)
+        : current.editorFontSize;
+    const editorMaxWidth =
+      typeof payload.editorMaxWidth === "number"
+        ? clamp(payload.editorMaxWidth, 600, 1100)
+        : current.editorMaxWidth;
+    const pandocPath =
+      typeof payload.pandocPath === "string" ? payload.pandocPath : current.pandocPath;
 
     const locale = resolveLocale(localeSetting);
     applyDocumentLang(locale);
+    applyTypographyVars(editorFontSize, editorMaxWidth);
     void applyActiveTheme(themeId);
     writeLocalSettings({
       localeSetting,
@@ -409,6 +502,9 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       sidebarOpen,
       themeId,
       imageSaveStrategy,
+      editorFontSize,
+      editorMaxWidth,
+      pandocPath,
     });
     set({
       localeSetting,
@@ -419,6 +515,9 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       sidebarOpen,
       themeId,
       imageSaveStrategy,
+      editorFontSize,
+      editorMaxWidth,
+      pandocPath,
     });
   },
 

@@ -1,4 +1,4 @@
-import { AlertTriangle, Code2, Image, RefreshCw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Code2, Image, Info, RefreshCw } from "lucide-react";
 import {
   forwardRef,
   lazy,
@@ -16,6 +16,8 @@ import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { extractHeadingsFromMarkdown, type OutlineHeading } from "@/utils/outline";
+import type { TextMatch } from "@/utils/text-search";
+import { FindReplaceBar } from "./FindReplaceBar";
 import type { SourceEditorHandle } from "./SourceEditor";
 import { WysiwygEditor, type WysiwygEditorHandle } from "./WysiwygEditor";
 
@@ -24,6 +26,9 @@ const LARGE_DOCUMENT_LINE_THRESHOLD = 10000;
 
 export interface EditorContainerHandle {
   scrollToHeading: (heading: OutlineHeading) => void;
+  jumpToLine: (line: number) => void;
+  openFind: () => void;
+  openReplace: () => void;
 }
 
 export const EditorContainer = forwardRef<EditorContainerHandle>(
@@ -37,9 +42,12 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
     const mode = useEditorStore((s) => s.mode);
     const focusMode = useEditorStore((s) => s.focusMode);
     const typewriterMode = useEditorStore((s) => s.typewriterMode);
+    const notice = useEditorStore((s) => s.notice);
     const updateContent = useEditorStore((s) => s.updateContent);
+    const replaceContentWithReload = useEditorStore((s) => s.replaceContentWithReload);
     const setAssetToken = useEditorStore((s) => s.setAssetToken);
     const setMode = useEditorStore((s) => s.setMode);
+    const showNotice = useEditorStore((s) => s.showNotice);
 
     const imageSaveStrategy = useSettingsStore((s) => s.imageSaveStrategy);
 
@@ -59,6 +67,8 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
 
     const [dismissedLargeDocVersion, setDismissedLargeDocVersion] = useState<number | null>(null);
     const [imageNotice, setImageNotice] = useState<string | null>(null);
+    const [findOpen, setFindOpen] = useState(false);
+    const [showReplace, setShowReplace] = useState(false);
 
     const handleSavePastedImage = useCallback(
       async (bytes: number[], ext: string): Promise<string | null> => {
@@ -81,6 +91,16 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
       [imageSaveStrategy, setAssetToken, t],
     );
 
+    const scrollWysiwygToLineRatio = useCallback((line: number, totalLines: number) => {
+      const scroller = wysiwygScrollRef.current;
+      if (!scroller) return;
+      const ratio = totalLines > 1 ? Math.max(0, Math.min(1, (line - 1) / (totalLines - 1))) : 0;
+      const maxScroll = scroller.scrollHeight - scroller.clientHeight;
+      if (maxScroll > 0) {
+        scroller.scrollTo({ top: ratio * maxScroll, behavior: "smooth" });
+      }
+    }, []);
+
     useImperativeHandle(ref, () => ({
       scrollToHeading(heading: OutlineHeading) {
         setActiveHeadingIndex(heading.index);
@@ -89,6 +109,22 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
         } else {
           sourceRef.current?.scrollToLine(heading.line);
         }
+      },
+      jumpToLine(line: number) {
+        if (useEditorStore.getState().mode === "source") {
+          sourceRef.current?.scrollToLine(line);
+        } else {
+          const total = Math.max(1, useEditorStore.getState().lineCount);
+          requestAnimationFrame(() => scrollWysiwygToLineRatio(line, total));
+        }
+      },
+      openFind() {
+        setFindOpen(true);
+        setShowReplace(false);
+      },
+      openReplace() {
+        setFindOpen(true);
+        setShowReplace(true);
       },
     }));
 
@@ -99,6 +135,13 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
       }, 150);
       return () => window.clearTimeout(timer);
     }, [content, setHeadings]);
+
+    // Auto-clear transient info/success notices after 4.5s
+    useEffect(() => {
+      if (!notice || notice.kind === "error") return;
+      const timer = window.setTimeout(() => showNotice(null), 4500);
+      return () => window.clearTimeout(timer);
+    }, [notice, showNotice]);
 
     // Capture & restore approximate scroll ratio when toggling WYSIWYG <-> Source mode
     useEffect(() => {
@@ -155,16 +198,82 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
       setActiveHeadingIndex(currentIndex);
     };
 
+    const handleNavigateMatch = useCallback(
+      (match: TextMatch) => {
+        if (mode === "source") {
+          sourceRef.current?.selectRange(match.start, match.end);
+        } else {
+          scrollWysiwygToLineRatio(match.line, Math.max(1, lineCount));
+        }
+      },
+      [lineCount, mode, scrollWysiwygToLineRatio],
+    );
+
+    const handleApplyReplace = useCallback(
+      (nextContent: string) => {
+        if (mode === "wysiwyg") {
+          replaceContentWithReload(nextContent);
+        } else {
+          updateContent(nextContent);
+        }
+      },
+      [mode, replaceContentWithReload, updateContent],
+    );
+
     const showLargeDocPrompt =
       mode === "wysiwyg" &&
       lineCount >= LARGE_DOCUMENT_LINE_THRESHOLD &&
       dismissedLargeDocVersion !== documentVersion;
 
     return (
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="taut-print-container flex min-h-0 flex-1 flex-col overflow-hidden">
+        {/* In-file Find & Replace bar (Ctrl+F / Ctrl+H) */}
+        <FindReplaceBar
+          open={findOpen}
+          showReplace={showReplace}
+          content={content}
+          onClose={() => setFindOpen(false)}
+          onToggleReplace={() => setShowReplace((v) => !v)}
+          onNavigateMatch={handleNavigateMatch}
+          onApplyContent={handleApplyReplace}
+        />
+
+        {/* Export / action status notice banner */}
+        {notice && (
+          <div
+            className={`taut-no-print flex shrink-0 items-center justify-between gap-3 border-b px-4 py-1.5 text-xs ${
+              notice.kind === "error"
+                ? "border-red-200 bg-red-50 text-red-800"
+                : notice.kind === "success"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                  : "border-blue-200 bg-blue-50 text-blue-900"
+            }`}
+          >
+            <div className="flex items-center gap-2 truncate">
+              {notice.kind === "error" ? (
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              ) : notice.kind === "success" ? (
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <Info className="h-3.5 w-3.5 shrink-0" />
+              )}
+              <span className="truncate" title={notice.text}>
+                {notice.text}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => showNotice(null)}
+              className="shrink-0 rounded px-1.5 py-0.5 hover:bg-black/5"
+            >
+              {t("settings.close")}
+            </button>
+          </div>
+        )}
+
         {/* External modification conflict banner */}
         {externalConflict && filePath && (
-          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
+          <div className="taut-no-print flex shrink-0 items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
             <div className="flex items-center gap-2">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
               <span>{t("conflict.externalModified")}</span>
@@ -194,7 +303,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
 
         {/* Friendly image paste feedback notice */}
         {imageNotice && (
-          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs text-amber-900">
+          <div className="taut-no-print flex shrink-0 items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs text-amber-900">
             <div className="flex items-center gap-2">
               <Image className="h-3.5 w-3.5 shrink-0 text-amber-600" />
               <span>{imageNotice}</span>
@@ -211,7 +320,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
 
         {/* Friendly large-document recommendation banner (> 10,000 lines) */}
         {showLargeDocPrompt && (
-          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-blue-200 bg-blue-50 px-4 py-2 text-xs text-blue-900">
+          <div className="taut-no-print flex shrink-0 items-center justify-between gap-3 border-b border-blue-200 bg-blue-50 px-4 py-2 text-xs text-blue-900">
             <div className="flex items-center gap-2">
               <Code2 className="h-3.5 w-3.5 shrink-0 text-blue-600" />
               <span>{t("editor.largeFileHint", { lines: lineCount })}</span>

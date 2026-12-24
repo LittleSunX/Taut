@@ -24,13 +24,14 @@
   --taut-font-mono:
     "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, "Liberation Mono", Menlo, monospace;
   --taut-editor-max-width: 780px;
+  --taut-editor-font-size: 16px;
 }
 
 .taut-editor .ProseMirror {
   outline: none;
   color: var(--taut-text);
   font-family: var(--taut-font-sans);
-  font-size: 16px;
+  font-size: var(--taut-editor-font-size, 16px);
   line-height: 1.75;
   caret-color: var(--taut-accent);
   min-height: calc(100vh - 140px);

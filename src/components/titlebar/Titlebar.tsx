@@ -3,6 +3,7 @@ import {
   AlignCenterVertical,
   Code2,
   Copy,
+  Download,
   FilePlus2,
   Focus,
   FolderOpen,
@@ -10,7 +11,9 @@ import {
   Menu,
   Minus,
   PanelLeft,
+  Printer,
   Save,
+  Search,
   Settings,
   Square,
   X,
@@ -24,11 +27,22 @@ import {
   saveCurrentDocument,
   saveDocumentAs,
 } from "@/services/document-actions";
+import {
+  exportCurrentDocumentHtml,
+  exportCurrentDocumentPandoc,
+  exportPrintToPdf,
+} from "@/services/export-actions";
 import { isTauriRuntime, openNewWindow } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 
-export function Titlebar() {
+export interface TitlebarProps {
+  onOpenFind: () => void;
+  onOpenReplace: () => void;
+  onOpenWorkspaceSearch: () => void;
+}
+
+export function Titlebar({ onOpenFind, onOpenReplace, onOpenWorkspaceSearch }: TitlebarProps) {
   const platform = useEditorStore((s) => s.platform);
   const title = useEditorStore((s) => s.title);
   const isDirty = useEditorStore((s) => s.isDirty);
@@ -38,6 +52,7 @@ export function Titlebar() {
   const toggleMode = useEditorStore((s) => s.toggleMode);
   const toggleFocusMode = useEditorStore((s) => s.toggleFocusMode);
   const toggleTypewriterMode = useEditorStore((s) => s.toggleTypewriterMode);
+  const showNotice = useEditorStore((s) => s.showNotice);
 
   const sidebarOpen = useSettingsStore((s) => s.sidebarOpen);
   const toggleSidebarOpen = useSettingsStore((s) => s.toggleSidebarOpen);
@@ -107,9 +122,25 @@ export function Titlebar() {
     void openNewWindow();
   };
 
+  const handleExportHtml = async () => {
+    setMenuOpen(false);
+    const res = await exportCurrentDocumentHtml(t);
+    if (res.message) {
+      showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+    }
+  };
+
+  const handleExportPandoc = async (format: "docx" | "epub") => {
+    setMenuOpen(false);
+    const res = await exportCurrentDocumentPandoc(format, t);
+    if (res.message) {
+      showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+    }
+  };
+
   return (
     <header
-      className="relative flex h-9 shrink-0 select-none items-center justify-between border-b text-xs"
+      className="taut-no-print relative flex h-9 shrink-0 select-none items-center justify-between border-b text-xs"
       style={{
         backgroundColor: "var(--taut-bg-subtle)",
         borderColor: "var(--taut-border)",
@@ -131,7 +162,7 @@ export function Titlebar() {
 
             {menuOpen && (
               <div
-                className="absolute left-0 top-8 z-50 w-56 rounded-md border py-1 shadow-lg"
+                className="absolute left-0 top-8 z-50 max-h-[82vh] w-60 overflow-y-auto rounded-md border py-1 shadow-lg"
                 style={{
                   backgroundColor: "var(--taut-bg)",
                   borderColor: "var(--taut-border)",
@@ -214,6 +245,85 @@ export function Titlebar() {
                   <span className="pl-5">{t("menu.saveAs")}</span>
                   <span className="opacity-50">{modKey}+Shift+S</span>
                 </button>
+
+                <div className="my-1 border-t" style={{ borderColor: "var(--taut-border)" }} />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenFind();
+                  }}
+                  className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-black/5"
+                >
+                  <span className="flex items-center gap-2">
+                    <Search className="h-3.5 w-3.5 opacity-70" />
+                    {t("menu.find")}
+                  </span>
+                  <span className="opacity-50">{modKey}+F</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenReplace();
+                  }}
+                  className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-black/5"
+                >
+                  <span className="pl-5">{t("menu.replace")}</span>
+                  <span className="opacity-50">{modKey}+H</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenWorkspaceSearch();
+                  }}
+                  className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-black/5"
+                >
+                  <span className="pl-5">{t("menu.searchWorkspace")}</span>
+                  <span className="opacity-50">{modKey}+Shift+F</span>
+                </button>
+
+                <div className="my-1 border-t" style={{ borderColor: "var(--taut-border)" }} />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    void exportPrintToPdf();
+                  }}
+                  className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-black/5"
+                >
+                  <span className="flex items-center gap-2">
+                    <Printer className="h-3.5 w-3.5 opacity-70" />
+                    {t("menu.exportPdf")}
+                  </span>
+                  <span className="opacity-50">{modKey}+P</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleExportHtml()}
+                  className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-black/5"
+                >
+                  <span className="flex items-center gap-2">
+                    <Download className="h-3.5 w-3.5 opacity-70" />
+                    {t("menu.exportHtml")}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleExportPandoc("docx")}
+                  className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-black/5"
+                >
+                  <span className="pl-5">{t("menu.exportDocx")}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleExportPandoc("epub")}
+                  className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-black/5"
+                >
+                  <span className="pl-5">{t("menu.exportEpub")}</span>
+                </button>
+
                 <div className="my-1 border-t" style={{ borderColor: "var(--taut-border)" }} />
                 <button
                   type="button"

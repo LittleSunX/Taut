@@ -1,0 +1,413 @@
+use base64::Engine;
+use regex::Regex;
+use serde::Serialize;
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+use tauri::{AppHandle, State};
+use tauri_plugin_dialog::DialogExt;
+
+use crate::commands::fs_ops::atomic_write_bytes;
+use crate::protocol::is_allowed_asset_mime;
+use crate::state::AppState;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PandocInfo {
+    pub available: bool,
+    pub version: Option<String>,
+    pub resolved_path: String,
+    pub error: Option<String>,
+}
+
+fn escape_html_text(input: &str) -> String {
+    input
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+fn resolve_safe_local_image(base_dir: &Path, raw_src: &str) -> Option<PathBuf> {
+    let trimmed = raw_src.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with("http://")
+        || trimmed.starts_with("https://")
+        || trimmed.starts_with("data:")
+        || trimmed.starts_with("blob:")
+        || trimmed.starts_with("//")
+    {
+        return None;
+    }
+
+    let normalized = trimmed.replace('\\', "/");
+    let rel = Path::new(&normalized);
+    let mut clean = PathBuf::new();
+
+    for component in rel.components() {
+        match component {
+            Component::Normal(part) => clean.push(part),
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => return None,
+        }
+    }
+
+    if clean.as_os_str().is_empty() {
+        return None;
+    }
+
+    let canonical_base = base_dir.canonicalize().ok()?;
+    let canonical_target = canonical_base.join(clean).canonicalize().ok()?;
+    if !canonical_target.starts_with(&canonical_base) || !canonical_target.is_file() {
+        return None;
+    }
+    Some(canonical_target)
+}
+
+pub fn inline_html_local_images(html_body: &str, base_dir: &Path) -> String {
+    let img_tag_re = Regex::new(r#"(?i)<img\b[^>]*>"#).expect("valid regex");
+    let raw_src_re = Regex::new(r#"data-raw-src="([^"]+)""#).expect("valid regex");
+    let src_re = Regex::new(r#"\bsrc="([^"]+)""#).expect("valid regex");
+
+    img_tag_re
+        .replace_all(html_body, |caps: &regex::Captures<'_>| {
+            let tag = caps.get(0).map(|m| m.as_str()).unwrap_or("");
+            let candidate_src = raw_src_re
+                .captures(tag)
+                .or_else(|| src_re.captures(tag))
+                .and_then(|c| c.get(1))
+                .map(|m| m.as_str());
+
+            let Some(raw_src) = candidate_src else {
+                return tag.to_string();
+            };
+
+            let Some(resolved) = resolve_safe_local_image(base_dir, raw_src) else {
+                return tag.to_string();
+            };
+
+            let mime = mime_guess::from_path(&resolved)
+                .first_raw()
+                .unwrap_or("application/octet-stream");
+            if !is_allowed_asset_mime(mime) {
+                return tag.to_string();
+            }
+
+            let Ok(bytes) = fs::read(&resolved) else {
+                return tag.to_string();
+            };
+
+            let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+            let data_uri = format!("src=\"data:{mime};base64,{encoded}\"");
+
+            if src_re.is_match(tag) {
+                src_re.replace(tag, data_uri.as_str()).into_owned()
+            } else {
+                tag.replacen("<img", &format!("<img {data_uri}"), 1)
+            }
+        })
+        .into_owned()
+}
+
+pub fn build_standalone_html(title: &str, theme_css: &str, body_html: &str) -> String {
+    let safe_title = escape_html_text(title);
+    format!(
+        r#"<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{safe_title}</title>
+  <style>
+{theme_css}
+body {{
+  margin: 0;
+  padding: 40px 24px;
+  background-color: var(--taut-bg, #ffffff);
+  color: var(--taut-text, #1f2328);
+  font-family: var(--taut-font-sans, system-ui, -apple-system, sans-serif);
+}}
+.taut-export-article {{
+  max-width: var(--taut-editor-max-width, 780px);
+  margin: 0 auto;
+  line-height: 1.75;
+}}
+@media print {{
+  body {{ padding: 0; background: #ffffff; }}
+  pre, table, blockquote, img {{ break-inside: avoid; page-break-inside: avoid; }}
+  h1, h2, h3, h4 {{ break-after: avoid; page-break-after: avoid; }}
+}}
+  </style>
+</head>
+<body>
+  <article class="taut-export-article taut-editor">
+    <div class="ProseMirror">
+{body_html}
+    </div>
+  </article>
+</body>
+</html>
+"#
+    )
+}
+
+fn export_html_inner(
+    state: &AppState,
+    doc_path: Option<&Path>,
+    html_body: &str,
+    title: &str,
+    theme_css: &str,
+    output_path: &Path,
+    inline_images: bool,
+) -> Result<(), String> {
+    if !state.is_save_target_authorized(output_path) {
+        return Err("Access denied: export output path is outside authorized scope".to_string());
+    }
+
+    let final_body = if inline_images {
+        if let Some(doc) = doc_path {
+            if state.is_path_authorized(doc) {
+                if let Some(parent) = doc.parent() {
+                    inline_html_local_images(html_body, parent)
+                } else {
+                    html_body.to_string()
+                }
+            } else {
+                html_body.to_string()
+            }
+        } else {
+            html_body.to_string()
+        }
+    } else {
+        html_body.to_string()
+    };
+
+    let standalone = build_standalone_html(title, theme_css, &final_body);
+    atomic_write_bytes(output_path, standalone.as_bytes())
+}
+
+fn resolve_pandoc_binary(custom_path: Option<&str>) -> String {
+    custom_path
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned)
+        .unwrap_or_else(|| "pandoc".to_string())
+}
+
+fn build_hidden_command(program: &str) -> tokio::process::Command {
+    let mut cmd = tokio::process::Command::new(program);
+    #[cfg(target_os = "windows")]
+    {
+        // CREATE_NO_WINDOW prevents flashing a console window when running Pandoc.
+        cmd.creation_flags(0x0800_0000);
+    }
+    cmd
+}
+
+#[tauri::command]
+pub async fn pick_export_file_dialog(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    title: String,
+    filter_name: String,
+    extensions: Vec<String>,
+    default_name: String,
+) -> Result<Option<String>, String> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let ext_refs: Vec<&str> = extensions.iter().map(String::as_str).collect();
+
+    app.dialog()
+        .file()
+        .set_title(&title)
+        .add_filter(&filter_name, &ext_refs)
+        .set_file_name(&default_name)
+        .save_file(move |picked| {
+            let _ = tx.send(picked);
+        });
+
+    let picked = rx
+        .await
+        .map_err(|_| "Export dialog channel closed".to_string())?;
+
+    let Some(file_path) = picked else {
+        return Ok(None);
+    };
+
+    let mut path_buf: PathBuf = file_path
+        .into_path()
+        .map_err(|_| "Selected export target is not a local path".to_string())?;
+
+    if path_buf.extension().is_none() {
+        if let Some(first_ext) = extensions.first() {
+            path_buf.set_extension(first_ext);
+        }
+    }
+
+    let authorized = state.authorize_save_target(&path_buf)?;
+    Ok(Some(authorized.to_string_lossy().to_string()))
+}
+
+#[tauri::command]
+pub async fn export_html(
+    state: State<'_, AppState>,
+    doc_path: Option<String>,
+    html_body: String,
+    title: String,
+    theme_css: String,
+    output_path: String,
+    inline_images: bool,
+) -> Result<(), String> {
+    let doc_ref = doc_path.as_deref().map(Path::new);
+    export_html_inner(
+        &state,
+        doc_ref,
+        &html_body,
+        &title,
+        &theme_css,
+        Path::new(&output_path),
+        inline_images,
+    )
+}
+
+#[tauri::command]
+pub async fn detect_pandoc(custom_path: Option<String>) -> PandocInfo {
+    let program = resolve_pandoc_binary(custom_path.as_deref());
+    let mut cmd = build_hidden_command(&program);
+    cmd.arg("--version");
+
+    match cmd.output().await {
+        Ok(output) if output.status.success() => {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let first_line = stdout.lines().next().unwrap_or("pandoc").trim().to_string();
+            PandocInfo {
+                available: true,
+                version: Some(first_line),
+                resolved_path: program,
+                error: None,
+            }
+        }
+        Ok(output) => {
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            PandocInfo {
+                available: false,
+                version: None,
+                resolved_path: program,
+                error: Some(if stderr.is_empty() {
+                    format!("Pandoc exited with status {}", output.status)
+                } else {
+                    stderr
+                }),
+            }
+        }
+        Err(err) => PandocInfo {
+            available: false,
+            version: None,
+            resolved_path: program,
+            error: Some(format!("Pandoc not found: {err}")),
+        },
+    }
+}
+
+#[tauri::command]
+pub async fn export_with_pandoc(
+    state: State<'_, AppState>,
+    input: String,
+    output: String,
+    format: String,
+    pandoc_path: Option<String>,
+) -> Result<String, String> {
+    let normalized_format = format.trim().to_ascii_lowercase();
+    if !matches!(normalized_format.as_str(), "docx" | "epub") {
+        return Err(format!("Unsupported Pandoc export format: {format}"));
+    }
+
+    let input_path = Path::new(&input);
+    let output_path = Path::new(&output);
+
+    if !state.is_path_authorized(input_path) {
+        return Err("Access denied: input document is outside authorized scope".to_string());
+    }
+    if !state.is_save_target_authorized(output_path) {
+        return Err("Access denied: export destination is outside authorized scope".to_string());
+    }
+
+    let canonical_input = input_path
+        .canonicalize()
+        .map_err(|e| format!("Failed to resolve input file: {e}"))?;
+
+    let program = resolve_pandoc_binary(pandoc_path.as_deref());
+    let mut cmd = build_hidden_command(&program);
+    cmd.arg(&canonical_input)
+        .arg("-o")
+        .arg(output_path)
+        .arg("--from=gfm+tex_math_dollars+yaml_metadata_block")
+        .arg("-t")
+        .arg(&normalized_format);
+
+    if let Some(parent) = canonical_input.parent() {
+        cmd.arg("--resource-path").arg(parent);
+    }
+
+    let res = cmd
+        .output()
+        .await
+        .map_err(|e| format!("Failed to invoke Pandoc ({program}): {e}"))?;
+
+    if !res.status.success() {
+        let stderr = String::from_utf8_lossy(&res.stderr).trim().to_string();
+        let stdout = String::from_utf8_lossy(&res.stdout).trim().to_string();
+        let details = if !stderr.is_empty() { stderr } else { stdout };
+        return Err(format!(
+            "Pandoc conversion failed (exit {}): {}",
+            res.status, details
+        ));
+    }
+
+    Ok(output_path.to_string_lossy().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn exports_standalone_html_with_inlined_local_images_and_blocks_traversal() {
+        let dir = tempdir().expect("create tempdir");
+        let assets = dir.path().join("assets");
+        fs::create_dir_all(&assets).expect("create assets");
+        fs::write(assets.join("dot.png"), b"\x89PNG\r\n\x1a\n").expect("write png");
+
+        let doc = dir.path().join("note.md");
+        fs::write(&doc, "# Note").expect("write note");
+        let out = dir.path().join("note.html");
+
+        let state = AppState::new();
+        // Unauthorized output must fail
+        assert!(
+            export_html_inner(&state, Some(&doc), "<p>Hi</p>", "Note", "", &out, true).is_err()
+        );
+
+        state.authorize_file(&doc).expect("authorize doc");
+        state
+            .authorize_save_target(&out)
+            .expect("authorize html output");
+
+        let body = r#"<p>Hello</p><img src="http://taut-img.localhost/tok-1/assets/dot.png" data-raw-src="./assets/dot.png" /><img src="../secret.png" />"#;
+        export_html_inner(
+            &state,
+            Some(&doc),
+            body,
+            "Demo <Title>",
+            ":root { --taut-bg: #fff; }",
+            &out,
+            true,
+        )
+        .expect("export html");
+
+        let html = fs::read_to_string(&out).expect("read exported html");
+        assert!(html.contains("<title>Demo &lt;Title&gt;</title>"));
+        assert!(html.contains("data:image/png;base64,"));
+        // Traversal image must NOT be inlined
+        assert!(html.contains(r#"src="../secret.png""#));
+    }
+}

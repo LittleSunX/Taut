@@ -14,6 +14,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 
 export interface SourceEditorHandle {
   scrollToLine: (lineNumber: number) => void;
+  selectRange: (start: number, end: number) => void;
   getScrollRatio: () => number;
   setScrollRatio: (ratio: number) => void;
 }
@@ -106,6 +107,17 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
         effects: EditorView.scrollIntoView(line.from, { y: "start", yMargin: 48 }),
       });
       view.focus();
+    },
+    selectRange(start: number, end: number) {
+      const view = viewRef.current;
+      if (!view) return;
+      const docLen = view.state.doc.length;
+      const from = Math.max(0, Math.min(start, docLen));
+      const to = Math.max(from, Math.min(end, docLen));
+      view.dispatch({
+        selection: { anchor: from, head: to },
+        effects: EditorView.scrollIntoView(from, { y: "center" }),
+      });
     },
     getScrollRatio() {
       const scroller = viewRef.current?.scrollDOM;

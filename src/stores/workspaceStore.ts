@@ -3,7 +3,7 @@ import type { FileNode } from "@/services/tauri-api";
 import { collectAncestorFolderPaths } from "@/utils/file-tree";
 import type { OutlineHeading } from "@/utils/outline";
 
-export type SidebarTab = "files" | "outline";
+export type SidebarTab = "files" | "outline" | "search";
 
 export interface ExternalConflict {
   path: string;

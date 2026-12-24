@@ -18,6 +18,30 @@ export interface UserThemeMeta {
   fileName: string;
 }
 
+export interface SearchMatch {
+  path: string;
+  relativePath: string;
+  fileName: string;
+  line: number;
+  column: number;
+  matchLen: number;
+  lineText: string;
+}
+
+export interface SearchWorkspaceResult {
+  matches: SearchMatch[];
+  truncated: boolean;
+  elapsedMs: number;
+  scannedFiles: number;
+}
+
+export interface PandocInfo {
+  available: boolean;
+  version: string | null;
+  resolvedPath: string;
+  error: string | null;
+}
+
 export interface SpikeAssetDemo {
   token: string;
   relativePath: string;
@@ -242,6 +266,74 @@ export async function openThemesDir(): Promise<string | null> {
     return null;
   }
   return invoke<string>("open_themes_dir");
+}
+
+export async function searchWorkspace(
+  root: string,
+  query: string,
+  caseSensitive: boolean,
+  useRegex: boolean,
+): Promise<SearchWorkspaceResult> {
+  return invoke<SearchWorkspaceResult>("search_workspace", {
+    root,
+    query,
+    caseSensitive,
+    useRegex,
+  });
+}
+
+export async function pickExportFileDialog(
+  title: string,
+  filterName: string,
+  extensions: string[],
+  defaultName: string,
+): Promise<string | null> {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+  return invoke<string | null>("pick_export_file_dialog", {
+    title,
+    filterName,
+    extensions,
+    defaultName,
+  });
+}
+
+export async function exportHtml(options: {
+  docPath: string | null;
+  htmlBody: string;
+  title: string;
+  themeCss: string;
+  outputPath: string;
+  inlineImages: boolean;
+}): Promise<void> {
+  await invoke("export_html", options);
+}
+
+export async function detectPandoc(customPath?: string): Promise<PandocInfo> {
+  if (!isTauriRuntime()) {
+    return {
+      available: false,
+      version: null,
+      resolvedPath: customPath || "pandoc",
+      error: "Pandoc detection requires desktop runtime",
+    };
+  }
+  return invoke<PandocInfo>("detect_pandoc", { customPath: customPath || null });
+}
+
+export async function exportWithPandoc(options: {
+  input: string;
+  output: string;
+  format: "docx" | "epub";
+  pandocPath?: string;
+}): Promise<string> {
+  return invoke<string>("export_with_pandoc", {
+    input: options.input,
+    output: options.output,
+    format: options.format,
+    pandocPath: options.pandocPath || null,
+  });
 }
 
 export async function onMenuAction(handler: (actionId: string) => void): Promise<UnlistenFn> {

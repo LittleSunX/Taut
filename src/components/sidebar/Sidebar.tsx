@@ -1,4 +1,4 @@
-import { FolderTree, ListTree } from "lucide-react";
+import { FolderTree, ListTree, Search } from "lucide-react";
 import { useRef } from "react";
 import { useI18n } from "@/i18n/useI18n";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -6,15 +6,17 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { OutlineHeading } from "@/utils/outline";
 import { FileTree } from "./FileTree";
 import { Outline } from "./Outline";
+import { SearchPanel } from "./SearchPanel";
 
 const MIN_SIDEBAR_WIDTH = 180;
 const MAX_SIDEBAR_WIDTH = 480;
 
 export interface SidebarProps {
   onSelectHeading: (heading: OutlineHeading) => void;
+  onSelectSearchMatch: (path: string, line: number) => void;
 }
 
-export function Sidebar({ onSelectHeading }: SidebarProps) {
+export function Sidebar({ onSelectHeading, onSelectSearchMatch }: SidebarProps) {
   const activeTab = useWorkspaceStore((s) => s.activeTab);
   const setActiveTab = useWorkspaceStore((s) => s.setActiveTab);
   const sidebarWidth = useSettingsStore((s) => s.sidebarWidth);
@@ -57,40 +59,43 @@ export function Sidebar({ onSelectHeading }: SidebarProps) {
         borderColor: "var(--taut-border)",
         color: "var(--taut-text-muted)",
       }}
-      className="relative flex shrink-0 flex-col border-r text-xs"
+      className="taut-no-print relative flex shrink-0 flex-col border-r text-xs"
     >
-      {/* Typora-style segmented Files / Outline tabs */}
+      {/* Typora-style segmented Files / Outline / Search tabs */}
       <div
-        className="flex h-9 shrink-0 items-center border-b px-1.5"
+        className="flex h-9 shrink-0 items-center gap-0.5 border-b px-1.5"
         style={{ borderColor: "var(--taut-border)" }}
       >
-        <button
-          type="button"
-          onClick={() => setActiveTab("files")}
-          style={{
-            backgroundColor: activeTab === "files" ? "var(--taut-bg-hover)" : "transparent",
-            color: activeTab === "files" ? "var(--taut-text)" : "var(--taut-text-muted)",
-          }}
-          className="flex flex-1 items-center justify-center gap-1.5 rounded py-1 text-xs font-medium transition-colors"
-        >
-          <FolderTree className="h-3.5 w-3.5" />
-          <span>{t("sidebar.tabFiles")}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("outline")}
-          style={{
-            backgroundColor: activeTab === "outline" ? "var(--taut-bg-hover)" : "transparent",
-            color: activeTab === "outline" ? "var(--taut-text)" : "var(--taut-text-muted)",
-          }}
-          className="flex flex-1 items-center justify-center gap-1.5 rounded py-1 text-xs font-medium transition-colors"
-        >
-          <ListTree className="h-3.5 w-3.5" />
-          <span>{t("sidebar.tabOutline")}</span>
-        </button>
+        {(
+          [
+            { id: "files", icon: FolderTree, label: t("sidebar.tabFiles") },
+            { id: "outline", icon: ListTree, label: t("sidebar.tabOutline") },
+            { id: "search", icon: Search, label: t("sidebar.tabSearch") },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              style={{
+                backgroundColor: isActive ? "var(--taut-bg-hover)" : "transparent",
+                color: isActive ? "var(--taut-text)" : "var(--taut-text-muted)",
+              }}
+              className="flex flex-1 items-center justify-center gap-1 rounded py-1 text-[11px] font-medium transition-colors"
+            >
+              <Icon className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{tab.label}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {activeTab === "files" ? <FileTree /> : <Outline onSelectHeading={onSelectHeading} />}
+      {activeTab === "files" && <FileTree />}
+      {activeTab === "outline" && <Outline onSelectHeading={onSelectHeading} />}
+      {activeTab === "search" && <SearchPanel onSelectMatch={onSelectSearchMatch} />}
 
       {/* Draggable width resize handle */}
       <div

@@ -20,6 +20,20 @@ pub const MENU_SAVE_FILE: &str = "file.save";
 #[cfg(target_os = "macos")]
 pub const MENU_SAVE_AS: &str = "file.save_as";
 #[cfg(target_os = "macos")]
+pub const MENU_EXPORT_HTML: &str = "file.export_html";
+#[cfg(target_os = "macos")]
+pub const MENU_EXPORT_PDF: &str = "file.export_pdf";
+#[cfg(target_os = "macos")]
+pub const MENU_EXPORT_DOCX: &str = "file.export_docx";
+#[cfg(target_os = "macos")]
+pub const MENU_EXPORT_EPUB: &str = "file.export_epub";
+#[cfg(target_os = "macos")]
+pub const MENU_FIND: &str = "edit.find";
+#[cfg(target_os = "macos")]
+pub const MENU_REPLACE: &str = "edit.replace";
+#[cfg(target_os = "macos")]
+pub const MENU_SEARCH_WORKSPACE: &str = "edit.search_workspace";
+#[cfg(target_os = "macos")]
 pub const MENU_TOGGLE_SIDEBAR: &str = "view.toggle_sidebar";
 #[cfg(target_os = "macos")]
 pub const MENU_TOGGLE_SOURCE: &str = "view.toggle_source";
@@ -76,6 +90,52 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
                 .build(app)?,
         )
         .separator()
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_EXPORT_HTML,
+                if is_zh {
+                    "导出 HTML…"
+                } else {
+                    "Export HTML…"
+                },
+            )
+            .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_EXPORT_PDF,
+                if is_zh {
+                    "打印 / 导出 PDF…"
+                } else {
+                    "Print / Export PDF…"
+                },
+            )
+            .accelerator("CmdOrCtrl+P")
+            .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_EXPORT_DOCX,
+                if is_zh {
+                    "导出 Word (.docx)…"
+                } else {
+                    "Export Word (.docx)…"
+                },
+            )
+            .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_EXPORT_EPUB,
+                if is_zh {
+                    "导出 EPUB…"
+                } else {
+                    "Export EPUB…"
+                },
+            )
+            .build(app)?,
+        )
+        .separator()
         .item(&PredefinedMenuItem::close_window(app, None)?)
         .build()?;
 
@@ -87,6 +147,29 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
         .copy()
         .paste()
         .select_all()
+        .separator()
+        .item(
+            &MenuItemBuilder::with_id(MENU_FIND, if is_zh { "查找" } else { "Find" })
+                .accelerator("CmdOrCtrl+F")
+                .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(MENU_REPLACE, if is_zh { "替换" } else { "Replace" })
+                .accelerator("CmdOrCtrl+H")
+                .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_SEARCH_WORKSPACE,
+                if is_zh {
+                    "在工作区中搜索"
+                } else {
+                    "Search in Workspace"
+                },
+            )
+            .accelerator("CmdOrCtrl+Shift+F")
+            .build(app)?,
+        )
         .build()?;
 
     let view_menu = SubmenuBuilder::new(app, if is_zh { "视图" } else { "View" })

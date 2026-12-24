@@ -5,6 +5,7 @@
 @import "./themes/taut-light.css";
 @import "./themes/taut-dark.css";
 @import "./themes/newsprint.css";
+@import "./themes/print.css";
 
 html,
 body,

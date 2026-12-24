@@ -1,5 +1,5 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { EditorContainer, type EditorContainerHandle } from "@/components/editor/EditorContainer";
 import { SettingsModal } from "@/components/settings/SettingsModal";
 import { Sidebar } from "@/components/sidebar/Sidebar";
@@ -17,6 +17,11 @@ import {
   saveDocumentAs,
   saveDocumentToPath,
 } from "@/services/document-actions";
+import {
+  exportCurrentDocumentHtml,
+  exportCurrentDocumentPandoc,
+  exportPrintToPdf,
+} from "@/services/export-actions";
 import {
   getPendingOpenFiles,
   getPlatform,
@@ -43,12 +48,14 @@ export function App() {
   const toggleMode = useEditorStore((s) => s.toggleMode);
   const toggleFocusMode = useEditorStore((s) => s.toggleFocusMode);
   const toggleTypewriterMode = useEditorStore((s) => s.toggleTypewriterMode);
+  const showNotice = useEditorStore((s) => s.showNotice);
 
   const initSettings = useSettingsStore((s) => s.initSettings);
   const applyExternalSettings = useSettingsStore((s) => s.applyExternalSettings);
   const autoSaveEnabled = useSettingsStore((s) => s.autoSaveEnabled);
   const autoSaveDelayMs = useSettingsStore((s) => s.autoSaveDelayMs);
   const sidebarOpen = useSettingsStore((s) => s.sidebarOpen);
+  const setSidebarOpen = useSettingsStore((s) => s.setSidebarOpen);
   const toggleSidebarOpen = useSettingsStore((s) => s.toggleSidebarOpen);
   const toggleSettings = useSettingsStore((s) => s.toggleSettings);
   const openSettings = useSettingsStore((s) => s.openSettings);
@@ -61,6 +68,24 @@ export function App() {
   useEffect(() => {
     translateRef.current = t;
   }, [t]);
+
+  const openWorkspaceSearch = useCallback(() => {
+    useWorkspaceStore.getState().setActiveTab("search");
+    void setSidebarOpen(true);
+  }, [setSidebarOpen]);
+
+  const handleSelectSearchMatch = useCallback(async (matchPath: string, line: number) => {
+    const active = useEditorStore.getState().filePath;
+    if (!active || normalizePathForCompare(active) !== normalizePathForCompare(matchPath)) {
+      const ok = await confirmDiscardIfDirty(translateRef.current);
+      if (!ok) return;
+      const loaded = await openDocumentFromPath(matchPath);
+      if (!loaded) return;
+    }
+    window.setTimeout(() => {
+      editorRef.current?.jumpToLine(line);
+    }, 80);
+  }, []);
 
   // Startup initialization: settings, platform detection, OS file open & watcher events.
   useEffect(() => {
@@ -112,6 +137,33 @@ export function App() {
           break;
         case "file.save_as":
           void saveDocumentAs(tr);
+          break;
+        case "file.export_html":
+          void exportCurrentDocumentHtml(tr).then((res) => {
+            if (res.message) showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+          });
+          break;
+        case "file.export_pdf":
+          void exportPrintToPdf();
+          break;
+        case "file.export_docx":
+          void exportCurrentDocumentPandoc("docx", tr).then((res) => {
+            if (res.message) showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+          });
+          break;
+        case "file.export_epub":
+          void exportCurrentDocumentPandoc("epub", tr).then((res) => {
+            if (res.message) showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+          });
+          break;
+        case "edit.find":
+          editorRef.current?.openFind();
+          break;
+        case "edit.replace":
+          editorRef.current?.openReplace();
+          break;
+        case "edit.search_workspace":
+          openWorkspaceSearch();
           break;
         case "app.preferences":
           openSettings();
@@ -198,14 +250,16 @@ export function App() {
     applyExternalSettings,
     initSettings,
     openSettings,
+    openWorkspaceSearch,
     setPlatform,
+    showNotice,
     toggleFocusMode,
     toggleMode,
     toggleSidebarOpen,
     toggleTypewriterMode,
   ]);
 
-  // Global keyboard shortcuts (single-window file, workspace & view controls).
+  // Global keyboard shortcuts (file, search, export, workspace & view controls).
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       const mod = event.ctrlKey || event.metaKey;
@@ -220,6 +274,18 @@ export function App() {
       } else if (key === ",") {
         event.preventDefault();
         toggleSettings();
+      } else if (event.shiftKey && key === "f") {
+        event.preventDefault();
+        openWorkspaceSearch();
+      } else if (!event.shiftKey && key === "f") {
+        event.preventDefault();
+        editorRef.current?.openFind();
+      } else if (!event.shiftKey && key === "h") {
+        event.preventDefault();
+        editorRef.current?.openReplace();
+      } else if (!event.shiftKey && key === "p") {
+        event.preventDefault();
+        void exportPrintToPdf();
       } else if (event.shiftKey && key === "l") {
         event.preventDefault();
         void toggleSidebarOpen();
@@ -246,7 +312,7 @@ export function App() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [toggleMode, toggleSettings, toggleSidebarOpen]);
+  }, [openWorkspaceSearch, toggleMode, toggleSettings, toggleSidebarOpen]);
 
   // Debounced auto-save for existing files when enabled in Preferences.
   useEffect(() => {
@@ -308,11 +374,18 @@ export function App() {
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden">
-      <Titlebar />
+      <Titlebar
+        onOpenFind={() => editorRef.current?.openFind()}
+        onOpenReplace={() => editorRef.current?.openReplace()}
+        onOpenWorkspaceSearch={openWorkspaceSearch}
+      />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {sidebarOpen && (
-          <Sidebar onSelectHeading={(heading) => editorRef.current?.scrollToHeading(heading)} />
+          <Sidebar
+            onSelectHeading={(heading) => editorRef.current?.scrollToHeading(heading)}
+            onSelectSearchMatch={(matchPath, line) => void handleSelectSearchMatch(matchPath, line)}
+          />
         )}
         <EditorContainer ref={editorRef} />
       </div>

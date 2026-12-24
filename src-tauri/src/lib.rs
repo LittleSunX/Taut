@@ -122,6 +122,11 @@ pub fn run() {
             commands::theme_ops::list_user_themes,
             commands::theme_ops::read_theme_css,
             commands::theme_ops::open_themes_dir,
+            commands::search_ops::search_workspace,
+            commands::export_ops::pick_export_file_dialog,
+            commands::export_ops::export_html,
+            commands::export_ops::detect_pandoc,
+            commands::export_ops::export_with_pandoc,
             commands::spike_ops::init_spike_asset_demo,
             commands::spike_ops::get_pending_open_files,
         ])
