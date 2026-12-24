@@ -18,6 +18,9 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (!id.includes("node_modules")) return;
+          if (id.includes("katex")) {
+            return "katex-vendor";
+          }
           if (id.includes("@lezer")) {
             return "lezer";
           }

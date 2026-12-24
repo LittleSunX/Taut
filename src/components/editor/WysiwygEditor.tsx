@@ -15,6 +15,7 @@ export interface WysiwygEditorProps {
   focusMode?: boolean;
   typewriterMode?: boolean;
   scrollContainerRef?: React.RefObject<HTMLElement | null>;
+  onSaveImage?: (bytes: number[], ext: string, alt: string) => Promise<string | null>;
   onChange?: (markdown: string) => void;
 }
 
@@ -27,6 +28,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       focusMode = false,
       typewriterMode = false,
       scrollContainerRef,
+      onSaveImage,
       onChange,
     },
     ref,
@@ -34,14 +36,16 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
     const containerRef = useRef<HTMLDivElement | null>(null);
     const assetTokenRef = useRef(assetToken);
     const platformRef = useRef(platform);
+    const onSaveImageRef = useRef(onSaveImage);
     const onChangeRef = useRef(onChange);
     const initialContentRef = useRef(initialContent);
 
     useEffect(() => {
       assetTokenRef.current = assetToken;
       platformRef.current = platform;
+      onSaveImageRef.current = onSaveImage;
       onChangeRef.current = onChange;
-    }, [assetToken, platform, onChange]);
+    }, [assetToken, platform, onSaveImage, onChange]);
 
     useImperativeHandle(ref, () => ({
       scrollToHeadingIndex(index: number) {
@@ -135,6 +139,8 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         defaultValue: initialContentRef.current,
         getAssetToken: () => assetTokenRef.current,
         getPlatform: () => platformRef.current,
+        onSaveImage: (bytes, ext, alt) =>
+          onSaveImageRef.current ? onSaveImageRef.current(bytes, ext, alt) : Promise.resolve(null),
         onChange: (md) => {
           if (!hydrated || cancelled) {
             return;

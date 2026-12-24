@@ -1,0 +1,21 @@
+[data-theme="taut-dark"] {
+  --taut-bg: #15181e;
+  --taut-bg-subtle: #1b1f27;
+  --taut-bg-hover: rgba(255, 255, 255, 0.08);
+  --taut-border: #2a313d;
+  --taut-text: #dce3ec;
+  --taut-text-muted: #8b96a8;
+  --taut-heading: #f8fafc;
+  --taut-accent: #60a5fa;
+  --taut-code-bg: #1e242e;
+  --taut-frontmatter-bg: #191e27;
+  --taut-frontmatter-border: #333c4b;
+  --taut-blockquote-border: #3b4454;
+  --taut-syn-keyword: #f97583;
+  --taut-syn-fn: #b392f0;
+  --taut-syn-const: #79b8ff;
+  --taut-syn-type: #79b8ff;
+  --taut-syn-string: #9ecbff;
+  --taut-syn-comment: #768390;
+  color-scheme: dark;
+}

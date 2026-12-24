@@ -307,7 +307,7 @@ export function App() {
   }, []);
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden" data-theme="taut-light">
+    <div className="flex h-screen w-screen flex-col overflow-hidden">
       <Titlebar />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">

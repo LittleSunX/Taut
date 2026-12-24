@@ -67,9 +67,11 @@ export function Sidebar({ onSelectHeading }: SidebarProps) {
         <button
           type="button"
           onClick={() => setActiveTab("files")}
-          className={`flex flex-1 items-center justify-center gap-1.5 rounded py-1 text-xs font-medium transition-colors ${
-            activeTab === "files" ? "bg-black/6 text-slate-900" : "hover:bg-black/5"
-          }`}
+          style={{
+            backgroundColor: activeTab === "files" ? "var(--taut-bg-hover)" : "transparent",
+            color: activeTab === "files" ? "var(--taut-text)" : "var(--taut-text-muted)",
+          }}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded py-1 text-xs font-medium transition-colors"
         >
           <FolderTree className="h-3.5 w-3.5" />
           <span>{t("sidebar.tabFiles")}</span>
@@ -77,9 +79,11 @@ export function Sidebar({ onSelectHeading }: SidebarProps) {
         <button
           type="button"
           onClick={() => setActiveTab("outline")}
-          className={`flex flex-1 items-center justify-center gap-1.5 rounded py-1 text-xs font-medium transition-colors ${
-            activeTab === "outline" ? "bg-black/6 text-slate-900" : "hover:bg-black/5"
-          }`}
+          style={{
+            backgroundColor: activeTab === "outline" ? "var(--taut-bg-hover)" : "transparent",
+            color: activeTab === "outline" ? "var(--taut-text)" : "var(--taut-text-muted)",
+          }}
+          className="flex flex-1 items-center justify-center gap-1.5 rounded py-1 text-xs font-medium transition-colors"
         >
           <ListTree className="h-3.5 w-3.5" />
           <span>{t("sidebar.tabOutline")}</span>

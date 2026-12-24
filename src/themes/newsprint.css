@@ -1,0 +1,33 @@
+[data-theme="newsprint"] {
+  --taut-bg: #f6f3ec;
+  --taut-bg-subtle: #ede8dd;
+  --taut-bg-hover: rgba(44, 40, 36, 0.07);
+  --taut-border: #dad2c3;
+  --taut-text: #2c2824;
+  --taut-text-muted: #6e6559;
+  --taut-heading: #1c1917;
+  --taut-accent: #9a3412;
+  --taut-code-bg: #ebe5d8;
+  --taut-frontmatter-bg: #efeae0;
+  --taut-frontmatter-border: #cfc5b4;
+  --taut-blockquote-border: #b8aa95;
+  --taut-syn-keyword: #9a3412;
+  --taut-syn-fn: #6d28d9;
+  --taut-syn-const: #1d4ed8;
+  --taut-syn-type: #1e40af;
+  --taut-syn-string: #166534;
+  --taut-syn-comment: #78716c;
+  --taut-font-sans:
+    "Charter", "Georgia", "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif;
+  --taut-editor-max-width: 740px;
+}
+
+[data-theme="newsprint"] .taut-editor .ProseMirror {
+  font-size: 17px;
+  line-height: 1.85;
+}
+
+[data-theme="newsprint"] .taut-editor .ProseMirror h1 {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}

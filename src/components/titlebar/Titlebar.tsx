@@ -290,9 +290,11 @@ export function Titlebar() {
           title={t("titlebar.toggleSidebar", { shortcut: `${modKey}+Shift+L` })}
           aria-label={t("titlebar.toggleSidebar", { shortcut: `${modKey}+Shift+L` })}
           onClick={() => void toggleSidebarOpen()}
-          className={`flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-black/5 ${
-            sidebarOpen ? "bg-black/5 text-slate-900" : ""
-          }`}
+          style={{
+            backgroundColor: sidebarOpen ? "var(--taut-bg-hover)" : "transparent",
+            color: sidebarOpen ? "var(--taut-text)" : "var(--taut-text-muted)",
+          }}
+          className="flex h-7 w-7 items-center justify-center rounded transition-colors"
         >
           <PanelLeft className="h-3.5 w-3.5" />
         </button>

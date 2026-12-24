@@ -2,13 +2,16 @@ import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { LazyStore } from "@tauri-apps/plugin-store";
 import { create } from "zustand";
 import { isValidLocaleSetting, resolveLocale, type Locale, type LocaleSetting } from "@/i18n";
-import { isTauriRuntime, syncNativeLocale } from "@/services/tauri-api";
+import { isTauriRuntime, syncNativeLocale, type ImageSaveStrategy } from "@/services/tauri-api";
+import { applyActiveTheme } from "@/services/theme-manager";
 
 const LOCAL_STORAGE_KEY = "taut.localeSetting";
 const LOCAL_AUTOSAVE_KEY = "taut.autoSaveEnabled";
 const LOCAL_AUTOSAVE_DELAY_KEY = "taut.autoSaveDelayMs";
 const LOCAL_SIDEBAR_WIDTH_KEY = "taut.sidebarWidth";
 const LOCAL_SIDEBAR_OPEN_KEY = "taut.sidebarOpen";
+const LOCAL_THEME_KEY = "taut.themeId";
+const LOCAL_IMAGE_STRATEGY_KEY = "taut.imageSaveStrategy";
 
 const STORE_FILE = "settings.json";
 const STORE_LOCALE_KEY = "localeSetting";
@@ -16,11 +19,15 @@ const STORE_AUTOSAVE_KEY = "autoSaveEnabled";
 const STORE_AUTOSAVE_DELAY_KEY = "autoSaveDelayMs";
 const STORE_SIDEBAR_WIDTH_KEY = "sidebarWidth";
 const STORE_SIDEBAR_OPEN_KEY = "sidebarOpen";
+const STORE_THEME_KEY = "themeId";
+const STORE_IMAGE_STRATEGY_KEY = "imageSaveStrategy";
 const SETTINGS_SYNC_EVENT = "settings:synced";
 
 export const ALLOWED_AUTOSAVE_DELAYS = [1000, 1500, 3000, 5000] as const;
 const DEFAULT_AUTOSAVE_DELAY_MS = 1500;
 const DEFAULT_SIDEBAR_WIDTH = 256;
+const DEFAULT_THEME_ID = "taut-light";
+const DEFAULT_IMAGE_STRATEGY: ImageSaveStrategy = "assets";
 
 interface SyncedSettingsPayload {
   localeSetting: LocaleSetting;
@@ -28,6 +35,8 @@ interface SyncedSettingsPayload {
   autoSaveDelayMs: number;
   sidebarWidth: number;
   sidebarOpen: boolean;
+  themeId: string;
+  imageSaveStrategy: ImageSaveStrategy;
 }
 
 let tauriStore: LazyStore | null = null;
@@ -59,6 +68,10 @@ function getSafeLocalStorage(): Storage | null {
 
 function clampSidebarWidth(width: number): number {
   return Math.min(480, Math.max(180, Math.round(width)));
+}
+
+function isValidImageStrategy(value: unknown): value is ImageSaveStrategy {
+  return value === "assets" || value === "same-name-assets";
 }
 
 function readLocalStorageSetting(): LocaleSetting {
@@ -102,6 +115,25 @@ function readLocalNumber(key: string, min: number, max: number, fallback: number
   return fallback;
 }
 
+function readLocalString(key: string, fallback: string): string {
+  const storage = getSafeLocalStorage();
+  if (!storage) return fallback;
+  try {
+    const value = storage.getItem(key);
+    if (value && value.trim().length > 0) {
+      return value;
+    }
+  } catch {
+    // Fallback to default.
+  }
+  return fallback;
+}
+
+function readLocalImageStrategy(): ImageSaveStrategy {
+  const raw = readLocalString(LOCAL_IMAGE_STRATEGY_KEY, DEFAULT_IMAGE_STRATEGY);
+  return isValidImageStrategy(raw) ? raw : DEFAULT_IMAGE_STRATEGY;
+}
+
 function writeLocalSettings(payload: SyncedSettingsPayload): void {
   const storage = getSafeLocalStorage();
   if (!storage) return;
@@ -111,6 +143,8 @@ function writeLocalSettings(payload: SyncedSettingsPayload): void {
     storage.setItem(LOCAL_AUTOSAVE_DELAY_KEY, String(payload.autoSaveDelayMs));
     storage.setItem(LOCAL_SIDEBAR_WIDTH_KEY, String(payload.sidebarWidth));
     storage.setItem(LOCAL_SIDEBAR_OPEN_KEY, String(payload.sidebarOpen));
+    storage.setItem(LOCAL_THEME_KEY, payload.themeId);
+    storage.setItem(LOCAL_IMAGE_STRATEGY_KEY, payload.imageSaveStrategy);
   } catch {
     // Ignore storage write errors.
   }
@@ -132,6 +166,8 @@ async function persistAndBroadcast(payload: SyncedSettingsPayload, locale: Local
       await store.set(STORE_AUTOSAVE_DELAY_KEY, payload.autoSaveDelayMs);
       await store.set(STORE_SIDEBAR_WIDTH_KEY, payload.sidebarWidth);
       await store.set(STORE_SIDEBAR_OPEN_KEY, payload.sidebarOpen);
+      await store.set(STORE_THEME_KEY, payload.themeId);
+      await store.set(STORE_IMAGE_STRATEGY_KEY, payload.imageSaveStrategy);
       await store.save();
     } catch {
       // Keep localStorage copy even if store persistence fails.
@@ -157,7 +193,11 @@ const initialSidebarWidth = readLocalNumber(
   DEFAULT_SIDEBAR_WIDTH,
 );
 const initialSidebarOpen = readLocalBoolean(LOCAL_SIDEBAR_OPEN_KEY, false);
+const initialThemeId = readLocalString(LOCAL_THEME_KEY, DEFAULT_THEME_ID);
+const initialImageStrategy = readLocalImageStrategy();
+
 applyDocumentLang(initialLocale);
+void applyActiveTheme(initialThemeId);
 
 interface SettingsStoreState {
   localeSetting: LocaleSetting;
@@ -166,6 +206,8 @@ interface SettingsStoreState {
   autoSaveDelayMs: number;
   sidebarWidth: number;
   sidebarOpen: boolean;
+  themeId: string;
+  imageSaveStrategy: ImageSaveStrategy;
   initialized: boolean;
   settingsOpen: boolean;
   initSettings: () => Promise<void>;
@@ -176,10 +218,24 @@ interface SettingsStoreState {
   commitSidebarWidth: (width: number) => Promise<void>;
   setSidebarOpen: (open: boolean) => Promise<void>;
   toggleSidebarOpen: () => Promise<void>;
+  setThemeId: (themeId: string) => Promise<void>;
+  setImageSaveStrategy: (strategy: ImageSaveStrategy) => Promise<void>;
   applyExternalSettings: (payload: Partial<SyncedSettingsPayload>) => void;
   openSettings: () => void;
   closeSettings: () => void;
   toggleSettings: () => void;
+}
+
+function snapshotSynced(state: SettingsStoreState): SyncedSettingsPayload {
+  return {
+    localeSetting: state.localeSetting,
+    autoSaveEnabled: state.autoSaveEnabled,
+    autoSaveDelayMs: state.autoSaveDelayMs,
+    sidebarWidth: state.sidebarWidth,
+    sidebarOpen: state.sidebarOpen,
+    themeId: state.themeId,
+    imageSaveStrategy: state.imageSaveStrategy,
+  };
 }
 
 export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
@@ -189,6 +245,8 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
   autoSaveDelayMs: initialAutoSaveDelayMs,
   sidebarWidth: initialSidebarWidth,
   sidebarOpen: initialSidebarOpen,
+  themeId: initialThemeId,
+  imageSaveStrategy: initialImageStrategy,
   initialized: false,
   settingsOpen: false,
 
@@ -204,28 +262,38 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     );
     let sidebarWidth = readLocalNumber(LOCAL_SIDEBAR_WIDTH_KEY, 180, 480, DEFAULT_SIDEBAR_WIDTH);
     let sidebarOpen = readLocalBoolean(LOCAL_SIDEBAR_OPEN_KEY, false);
+    let themeId = readLocalString(LOCAL_THEME_KEY, DEFAULT_THEME_ID);
+    let imageSaveStrategy = readLocalImageStrategy();
 
     if (store) {
       try {
         const storedLocale = await store.get<unknown>(STORE_LOCALE_KEY);
-        if (isValidLocaleSetting(storedLocale)) {
-          localeSetting = storedLocale;
-        }
+        if (isValidLocaleSetting(storedLocale)) localeSetting = storedLocale;
+
         const storedAutoSave = await store.get<unknown>(STORE_AUTOSAVE_KEY);
-        if (typeof storedAutoSave === "boolean") {
-          autoSaveEnabled = storedAutoSave;
-        }
+        if (typeof storedAutoSave === "boolean") autoSaveEnabled = storedAutoSave;
+
         const storedDelay = await store.get<unknown>(STORE_AUTOSAVE_DELAY_KEY);
         if (typeof storedDelay === "number" && storedDelay >= 500 && storedDelay <= 30000) {
           autoSaveDelayMs = storedDelay;
         }
+
         const storedWidth = await store.get<unknown>(STORE_SIDEBAR_WIDTH_KEY);
         if (typeof storedWidth === "number" && storedWidth >= 180 && storedWidth <= 480) {
           sidebarWidth = clampSidebarWidth(storedWidth);
         }
+
         const storedOpen = await store.get<unknown>(STORE_SIDEBAR_OPEN_KEY);
-        if (typeof storedOpen === "boolean") {
-          sidebarOpen = storedOpen;
+        if (typeof storedOpen === "boolean") sidebarOpen = storedOpen;
+
+        const storedTheme = await store.get<unknown>(STORE_THEME_KEY);
+        if (typeof storedTheme === "string" && storedTheme.trim().length > 0) {
+          themeId = storedTheme;
+        }
+
+        const storedImageStrategy = await store.get<unknown>(STORE_IMAGE_STRATEGY_KEY);
+        if (isValidImageStrategy(storedImageStrategy)) {
+          imageSaveStrategy = storedImageStrategy;
         }
       } catch {
         // Fallback to localStorage / defaults.
@@ -234,12 +302,15 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
 
     const locale = resolveLocale(localeSetting);
     applyDocumentLang(locale);
+    await applyActiveTheme(themeId);
     writeLocalSettings({
       localeSetting,
       autoSaveEnabled,
       autoSaveDelayMs,
       sidebarWidth,
       sidebarOpen,
+      themeId,
+      imageSaveStrategy,
     });
     void syncNativeLocale(locale).catch(() => undefined);
     set({
@@ -249,6 +320,8 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       autoSaveDelayMs,
       sidebarWidth,
       sidebarOpen,
+      themeId,
+      imageSaveStrategy,
       initialized: true,
     });
   },
@@ -256,56 +329,46 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
   setLocaleSetting: async (localeSetting) => {
     const locale = resolveLocale(localeSetting);
     applyDocumentLang(locale);
-    const { autoSaveEnabled, autoSaveDelayMs, sidebarWidth, sidebarOpen } = get();
     set({ localeSetting, locale });
-    await persistAndBroadcast(
-      { localeSetting, autoSaveEnabled, autoSaveDelayMs, sidebarWidth, sidebarOpen },
-      locale,
-    );
+    await persistAndBroadcast(snapshotSynced(get()), locale);
   },
 
   setAutoSaveEnabled: async (autoSaveEnabled) => {
-    const { localeSetting, locale, autoSaveDelayMs, sidebarWidth, sidebarOpen } = get();
     set({ autoSaveEnabled });
-    await persistAndBroadcast(
-      { localeSetting, autoSaveEnabled, autoSaveDelayMs, sidebarWidth, sidebarOpen },
-      locale,
-    );
+    await persistAndBroadcast(snapshotSynced(get()), get().locale);
   },
 
   setAutoSaveDelayMs: async (autoSaveDelayMs) => {
-    const { localeSetting, locale, autoSaveEnabled, sidebarWidth, sidebarOpen } = get();
     set({ autoSaveDelayMs });
-    await persistAndBroadcast(
-      { localeSetting, autoSaveEnabled, autoSaveDelayMs, sidebarWidth, sidebarOpen },
-      locale,
-    );
+    await persistAndBroadcast(snapshotSynced(get()), get().locale);
   },
 
   setSidebarWidth: (width) => set({ sidebarWidth: clampSidebarWidth(width) }),
 
   commitSidebarWidth: async (width) => {
     const sidebarWidth = clampSidebarWidth(width);
-    const { localeSetting, locale, autoSaveEnabled, autoSaveDelayMs, sidebarOpen } = get();
     set({ sidebarWidth });
-    await persistAndBroadcast(
-      { localeSetting, autoSaveEnabled, autoSaveDelayMs, sidebarWidth, sidebarOpen },
-      locale,
-    );
+    await persistAndBroadcast(snapshotSynced(get()), get().locale);
   },
 
   setSidebarOpen: async (sidebarOpen) => {
-    const { localeSetting, locale, autoSaveEnabled, autoSaveDelayMs, sidebarWidth } = get();
     set({ sidebarOpen });
-    await persistAndBroadcast(
-      { localeSetting, autoSaveEnabled, autoSaveDelayMs, sidebarWidth, sidebarOpen },
-      locale,
-    );
+    await persistAndBroadcast(snapshotSynced(get()), get().locale);
   },
 
   toggleSidebarOpen: async () => {
-    const next = !get().sidebarOpen;
-    await get().setSidebarOpen(next);
+    await get().setSidebarOpen(!get().sidebarOpen);
+  },
+
+  setThemeId: async (themeId) => {
+    set({ themeId });
+    await applyActiveTheme(themeId);
+    await persistAndBroadcast(snapshotSynced(get()), get().locale);
+  },
+
+  setImageSaveStrategy: async (imageSaveStrategy) => {
+    set({ imageSaveStrategy });
+    await persistAndBroadcast(snapshotSynced(get()), get().locale);
   },
 
   applyExternalSettings: (payload) => {
@@ -327,17 +390,36 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
         : current.sidebarWidth;
     const sidebarOpen =
       typeof payload.sidebarOpen === "boolean" ? payload.sidebarOpen : current.sidebarOpen;
+    const themeId =
+      typeof payload.themeId === "string" && payload.themeId.trim().length > 0
+        ? payload.themeId
+        : current.themeId;
+    const imageSaveStrategy = isValidImageStrategy(payload.imageSaveStrategy)
+      ? payload.imageSaveStrategy
+      : current.imageSaveStrategy;
 
     const locale = resolveLocale(localeSetting);
     applyDocumentLang(locale);
+    void applyActiveTheme(themeId);
     writeLocalSettings({
       localeSetting,
       autoSaveEnabled,
       autoSaveDelayMs,
       sidebarWidth,
       sidebarOpen,
+      themeId,
+      imageSaveStrategy,
     });
-    set({ localeSetting, locale, autoSaveEnabled, autoSaveDelayMs, sidebarWidth, sidebarOpen });
+    set({
+      localeSetting,
+      locale,
+      autoSaveEnabled,
+      autoSaveDelayMs,
+      sidebarWidth,
+      sidebarOpen,
+      themeId,
+      imageSaveStrategy,
+    });
   },
 
   openSettings: () => set({ settingsOpen: true }),
@@ -352,18 +434,10 @@ export async function subscribeSettingsChanges(
     const onStorage = (event: StorageEvent) => {
       if (event.key === LOCAL_STORAGE_KEY && isValidLocaleSetting(event.newValue)) {
         handler({ localeSetting: event.newValue });
-      } else if (event.key === LOCAL_AUTOSAVE_KEY && event.newValue !== null) {
-        handler({ autoSaveEnabled: event.newValue === "true" });
-      } else if (event.key === LOCAL_AUTOSAVE_DELAY_KEY && event.newValue !== null) {
-        const delay = Number(event.newValue);
-        if (Number.isFinite(delay)) {
-          handler({ autoSaveDelayMs: delay });
-        }
-      } else if (event.key === LOCAL_SIDEBAR_WIDTH_KEY && event.newValue !== null) {
-        const width = Number(event.newValue);
-        if (Number.isFinite(width)) {
-          handler({ sidebarWidth: width });
-        }
+      } else if (event.key === LOCAL_THEME_KEY && event.newValue) {
+        handler({ themeId: event.newValue });
+      } else if (event.key === LOCAL_IMAGE_STRATEGY_KEY && isValidImageStrategy(event.newValue)) {
+        handler({ imageSaveStrategy: event.newValue });
       }
     };
     window.addEventListener("storage", onStorage);

@@ -11,10 +11,13 @@ import { commonmark } from "@milkdown/kit/preset/commonmark";
 import { gfm } from "@milkdown/kit/preset/gfm";
 import { getMarkdown } from "@milkdown/kit/utils";
 import type { Platform } from "@/services/asset-url";
+import { codeBlockViewPlugin } from "./codeBlockView";
 import { focusBlockPlugin } from "./focusBlockPlugin";
 import { frontmatterPlugins } from "./frontmatter";
 import { createImageProxyPlugin } from "./imageNodeView";
+import { createImagePastePlugin } from "./imagePastePlugin";
 import { imeSafePlugin } from "./imeSafeRules";
+import { mathPlugins } from "./mathPlugin";
 import { rawHtmlViewPlugin } from "./rawHtmlView";
 
 export interface CreateMilkdownEditorOptions {
@@ -22,6 +25,7 @@ export interface CreateMilkdownEditorOptions {
   defaultValue: string;
   getAssetToken: () => string | null;
   getPlatform: () => Platform;
+  onSaveImage?: (bytes: number[], ext: string, alt: string) => Promise<string | null>;
   onChange?: (markdown: string) => void;
 }
 
@@ -54,15 +58,21 @@ export async function createMilkdownEditor(options: CreateMilkdownEditorOptions)
     .use(history)
     .use(listener)
     .use(frontmatterPlugins)
+    .use(mathPlugins)
     .use(focusBlockPlugin)
     .use(imeSafePlugin)
     .use(rawHtmlViewPlugin)
+    .use(codeBlockViewPlugin)
     .use(
       createImageProxyPlugin({
         getAssetToken: options.getAssetToken,
         getPlatform: options.getPlatform,
       }),
     );
+
+  if (options.onSaveImage) {
+    editor.use(createImagePastePlugin({ onSaveImage: options.onSaveImage }));
+  }
 
   return editor.create();
 }

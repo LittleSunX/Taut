@@ -1,8 +1,9 @@
-import { AlertTriangle, Code2, RefreshCw } from "lucide-react";
+import { AlertTriangle, Code2, Image, RefreshCw } from "lucide-react";
 import {
   forwardRef,
   lazy,
   Suspense,
+  useCallback,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -10,7 +11,9 @@ import {
 } from "react";
 import { useI18n } from "@/i18n/useI18n";
 import { openDocumentFromPath } from "@/services/document-actions";
+import { savePastedImage } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
+import { useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { extractHeadingsFromMarkdown, type OutlineHeading } from "@/utils/outline";
 import type { SourceEditorHandle } from "./SourceEditor";
@@ -35,7 +38,10 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
     const focusMode = useEditorStore((s) => s.focusMode);
     const typewriterMode = useEditorStore((s) => s.typewriterMode);
     const updateContent = useEditorStore((s) => s.updateContent);
+    const setAssetToken = useEditorStore((s) => s.setAssetToken);
     const setMode = useEditorStore((s) => s.setMode);
+
+    const imageSaveStrategy = useSettingsStore((s) => s.imageSaveStrategy);
 
     const headings = useWorkspaceStore((s) => s.headings);
     const setHeadings = useWorkspaceStore((s) => s.setHeadings);
@@ -52,6 +58,28 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
     const prevModeRef = useRef(mode);
 
     const [dismissedLargeDocVersion, setDismissedLargeDocVersion] = useState<number | null>(null);
+    const [imageNotice, setImageNotice] = useState<string | null>(null);
+
+    const handleSavePastedImage = useCallback(
+      async (bytes: number[], ext: string): Promise<string | null> => {
+        const activePath = useEditorStore.getState().filePath;
+        if (!activePath) {
+          setImageNotice(t("editor.imageNeedsSave"));
+          window.setTimeout(() => setImageNotice(null), 4000);
+          return null;
+        }
+        try {
+          const res = await savePastedImage(activePath, bytes, ext, imageSaveStrategy);
+          setAssetToken(res.assetToken);
+          return res.relativePath;
+        } catch (err) {
+          setImageNotice(err instanceof Error ? err.message : String(err));
+          window.setTimeout(() => setImageNotice(null), 4000);
+          return null;
+        }
+      },
+      [imageSaveStrategy, setAssetToken, t],
+    );
 
     useImperativeHandle(ref, () => ({
       scrollToHeading(heading: OutlineHeading) {
@@ -164,6 +192,23 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
           </div>
         )}
 
+        {/* Friendly image paste feedback notice */}
+        {imageNotice && (
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs text-amber-900">
+            <div className="flex items-center gap-2">
+              <Image className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+              <span>{imageNotice}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setImageNotice(null)}
+              className="rounded px-1.5 py-0.5 text-amber-800 hover:bg-amber-100"
+            >
+              {t("settings.close")}
+            </button>
+          </div>
+        )}
+
         {/* Friendly large-document recommendation banner (> 10,000 lines) */}
         {showLargeDocPrompt && (
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-blue-200 bg-blue-50 px-4 py-2 text-xs text-blue-900">
@@ -207,6 +252,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
               focusMode={focusMode}
               typewriterMode={typewriterMode}
               scrollContainerRef={wysiwygScrollRef}
+              onSaveImage={handleSavePastedImage}
               onChange={updateContent}
             />
           </main>

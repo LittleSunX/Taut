@@ -5,6 +5,18 @@ import type { Platform } from "./asset-url";
 
 export type LineEnding = "lf" | "crlf";
 export type UnsavedChoice = "save" | "discard" | "cancel";
+export type ImageSaveStrategy = "assets" | "same-name-assets";
+
+export interface SaveImageResult {
+  relativePath: string;
+  assetToken: string;
+}
+
+export interface UserThemeMeta {
+  id: string;
+  name: string;
+  fileName: string;
+}
 
 export interface SpikeAssetDemo {
   token: string;
@@ -198,6 +210,38 @@ export async function revealInExplorer(path: string): Promise<void> {
     return;
   }
   await invoke("reveal_in_explorer", { path });
+}
+
+export async function savePastedImage(
+  docPath: string,
+  data: number[],
+  ext: string,
+  strategy: ImageSaveStrategy,
+): Promise<SaveImageResult> {
+  return invoke<SaveImageResult>("save_pasted_image", {
+    docPath,
+    data,
+    ext,
+    strategy,
+  });
+}
+
+export async function listUserThemes(): Promise<UserThemeMeta[]> {
+  if (!isTauriRuntime()) {
+    return [];
+  }
+  return invoke<UserThemeMeta[]>("list_user_themes");
+}
+
+export async function readThemeCss(fileName: string): Promise<string> {
+  return invoke<string>("read_theme_css", { fileName });
+}
+
+export async function openThemesDir(): Promise<string | null> {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+  return invoke<string>("open_themes_dir");
 }
 
 export async function onMenuAction(handler: (actionId: string) => void): Promise<UnlistenFn> {

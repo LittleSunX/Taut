@@ -118,6 +118,10 @@ pub fn run() {
             commands::workspace_ops::move_entry,
             commands::workspace_ops::delete_entry,
             commands::workspace_ops::reveal_in_explorer,
+            commands::image_ops::save_pasted_image,
+            commands::theme_ops::list_user_themes,
+            commands::theme_ops::read_theme_css,
+            commands::theme_ops::open_themes_dir,
             commands::spike_ops::init_spike_asset_demo,
             commands::spike_ops::get_pending_open_files,
         ])

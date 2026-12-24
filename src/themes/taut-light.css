@@ -2,7 +2,7 @@
 [data-theme="taut-light"] {
   --taut-bg: #ffffff;
   --taut-bg-subtle: #f8f9fb;
-  --taut-bg-hover: #eef1f5;
+  --taut-bg-hover: rgba(15, 23, 42, 0.06);
   --taut-border: #e5e8ee;
   --taut-text: #1f2328;
   --taut-text-muted: #656d76;
@@ -12,6 +12,12 @@
   --taut-frontmatter-bg: #f8fafc;
   --taut-frontmatter-border: #e2e8f0;
   --taut-blockquote-border: #d0d7de;
+  --taut-syn-keyword: #cf222e;
+  --taut-syn-fn: #8250df;
+  --taut-syn-const: #0550ae;
+  --taut-syn-type: #0550ae;
+  --taut-syn-string: #0a3069;
+  --taut-syn-comment: #6e7781;
   --taut-font-sans:
     -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
     "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
@@ -122,6 +128,161 @@
   color: var(--taut-text-muted);
   opacity: 0.75;
   pointer-events: none;
+}
+
+/* Enhanced Code Block + Lazy CodeMirror 6 + Mermaid */
+.taut-editor .ProseMirror .taut-code-block {
+  position: relative;
+  border: 1px solid var(--taut-border);
+  border-radius: 8px;
+  background-color: var(--taut-code-bg);
+  overflow: hidden;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
+}
+
+.taut-editor .ProseMirror .taut-code-block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--taut-border);
+  background-color: var(--taut-bg-subtle);
+  font-family: var(--taut-font-sans);
+  font-size: 11px;
+  color: var(--taut-text-muted);
+}
+
+.taut-editor .ProseMirror .taut-code-block-lang {
+  background: transparent;
+  color: var(--taut-text-muted);
+  border: none;
+  outline: none;
+  font-size: 11px;
+  font-family: var(--taut-font-mono);
+  cursor: pointer;
+}
+
+.taut-editor .ProseMirror .taut-code-block-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.taut-editor .ProseMirror .taut-code-block-btn {
+  border: 1px solid var(--taut-border);
+  background-color: var(--taut-bg);
+  color: var(--taut-text-muted);
+  border-radius: 4px;
+  padding: 1px 7px;
+  font-size: 11px;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.taut-editor .ProseMirror .taut-code-block-btn:hover {
+  background-color: var(--taut-bg-hover);
+  color: var(--taut-text);
+}
+
+.taut-editor .ProseMirror .taut-code-block-fallback {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  padding: 10px 14px;
+  white-space: pre;
+}
+
+.taut-editor .ProseMirror .taut-mermaid-preview {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 18px 16px;
+  background-color: var(--taut-bg);
+  cursor: pointer;
+  overflow-x: auto;
+  min-height: 72px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
+}
+
+.taut-editor .ProseMirror .taut-mermaid-preview svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.taut-editor .ProseMirror .taut-mermaid-error {
+  color: #dc2626;
+  font-family: var(--taut-font-mono);
+  font-size: 12px;
+}
+
+/* KaTeX Math inline & block */
+.taut-editor .ProseMirror .taut-math-inline {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: baseline;
+  cursor: pointer;
+  padding: 0 2px;
+  border-radius: 4px;
+}
+
+.taut-editor .ProseMirror .taut-math-inline:hover {
+  background-color: var(--taut-bg-hover);
+}
+
+.taut-editor .ProseMirror .taut-math-inline-input {
+  font-family: var(--taut-font-mono);
+  font-size: 0.86em;
+  color: var(--taut-text);
+  background-color: var(--taut-code-bg);
+  border: 1px solid var(--taut-accent);
+  border-radius: 4px;
+  padding: 1px 6px;
+  outline: none;
+  min-width: 120px;
+}
+
+.taut-editor .ProseMirror .taut-math-block {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 8px 12px;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
+}
+
+.taut-editor .ProseMirror .taut-math-block:hover {
+  border-color: var(--taut-border);
+  background-color: var(--taut-bg-subtle);
+}
+
+.taut-editor .ProseMirror .taut-math-block-editor {
+  margin-bottom: 8px;
+}
+
+.taut-editor .ProseMirror .taut-math-block-textarea {
+  width: 100%;
+  resize: vertical;
+  font-family: var(--taut-font-mono);
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--taut-text);
+  background-color: var(--taut-code-bg);
+  border: 1px solid var(--taut-accent);
+  border-radius: 6px;
+  padding: 8px 10px;
+  outline: none;
+}
+
+.taut-editor .ProseMirror .taut-math-block-preview {
+  text-align: center;
+  cursor: pointer;
+  overflow-x: auto;
+  padding: 4px 0;
 }
 
 .taut-editor .ProseMirror table {

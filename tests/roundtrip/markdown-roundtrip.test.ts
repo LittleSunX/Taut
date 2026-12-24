@@ -122,4 +122,28 @@ describe("Markdown Round-trip Golden Tests (@milkdown/kit)", () => {
     const { markdown } = await roundtripMarkdown(input);
     expect(markdown).toContain("<kbd>");
   });
+
+  it("preserves inline and block KaTeX math as well as Mermaid fenced blocks on round-trip", async () => {
+    const input = [
+      "# Math & Mermaid",
+      "",
+      "Inline Einstein equation $E = mc^2$ in prose.",
+      "",
+      "$$",
+      "\\int_0^\\infty e^{-x^2} dx = \\frac{\\sqrt{\\pi}}{2}",
+      "$$",
+      "",
+      "```mermaid",
+      "flowchart LR",
+      "  A[Editor] --> B[Rust Core]",
+      "```",
+      "",
+    ].join("\n");
+
+    const { markdown } = await roundtripMarkdown(input);
+    expect(markdown).toContain("$E = mc^2$");
+    expect(markdown).toContain("\\int_0^\\infty e^{-x^2} dx = \\frac{\\sqrt{\\pi}}{2}");
+    expect(markdown).toContain("```mermaid");
+    expect(markdown).toContain("A[Editor] --> B[Rust Core]");
+  });
 });

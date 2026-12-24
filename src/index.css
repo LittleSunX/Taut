@@ -3,6 +3,8 @@
 @import "@milkdown/kit/prose/gapcursor/style/gapcursor.css";
 @import "@milkdown/kit/prose/tables/style/tables.css";
 @import "./themes/taut-light.css";
+@import "./themes/taut-dark.css";
+@import "./themes/newsprint.css";
 
 html,
 body,
