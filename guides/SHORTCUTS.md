@@ -4,7 +4,7 @@
 
 # Keyboard Shortcuts
 
-This guide lists the keyboard shortcuts available in Taut across Windows, Linux, and macOS. You can also view this list inside the app under **Preferences → Shortcuts**.
+This guide lists the keyboard shortcuts available in Taut across Windows, Linux, and macOS. You can also access every command from the top menu bar (**File · Edit · Paragraph · Format · View**), the editor right-click context menu, or **Preferences → Shortcuts**.
 
 ## File & Window
 
@@ -19,35 +19,55 @@ This guide lists the keyboard shortcuts available in Taut across Windows, Linux,
 | Print / Export PDF    | `Ctrl + P`         | `⌘ + P`         |
 | Open Preferences      | `Ctrl + ,`         | `⌘ + ,`         |
 
-## Search & Replace
+## Edit & Search
 
-| Action                       | Windows / Linux    | macOS           |
-| :--------------------------- | :----------------- | :-------------- |
-| Find in Document             | `Ctrl + F`         | `⌘ + F`         |
-| Find & Replace in Document   | `Ctrl + H`         | `⌘ + H`         |
-| Search Across Workspace      | `Ctrl + Shift + F` | `⌘ + Shift + F` |
-| Next Match (in Find Bar)     | `Enter`            | `Enter`         |
-| Previous Match (in Find Bar) | `Shift + Enter`    | `Shift + Enter` |
-| Close Find Bar / Modal       | `Esc`              | `Esc`           |
+| Action                              | Windows / Linux                      | macOS                       |
+| :---------------------------------- | :----------------------------------- | :-------------------------- |
+| Undo / Redo                         | `Ctrl + Z` / `Ctrl + Y`              | `⌘ + Z` / `⌘ + Shift + Z`   |
+| Cut / Copy / Paste                  | `Ctrl + X` / `Ctrl + C` / `Ctrl + V` | `⌘ + X` / `⌘ + C` / `⌘ + V` |
+| Copy as Markdown                    | `Ctrl + Shift + C`                   | `⌘ + Shift + C`             |
+| Select All                          | `Ctrl + A`                           | `⌘ + A`                     |
+| Find in Document                    | `Ctrl + F`                           | `⌘ + F`                     |
+| Find & Replace in Document          | `Ctrl + H`                           | `⌘ + H`                     |
+| Search Across Workspace             | `Ctrl + Shift + F`                   | `⌘ + Shift + F`             |
+| Next / Previous Match (in Find Bar) | `Enter` / `Shift + Enter`            | `Enter` / `Shift + Enter`   |
+| Close Find Bar / Dialog             | `Esc`                                | `Esc`                       |
+
+## Paragraph
+
+| Action                            | Windows / Linux              | macOS                        |
+| :-------------------------------- | :--------------------------- | :--------------------------- |
+| Heading 1 – 6                     | `Ctrl + 1` … `Ctrl + 6`      | `⌘ + 1` … `⌘ + 6`            |
+| Paragraph (Plain Text)            | `Ctrl + 0`                   | `⌘ + 0`                      |
+| Increase / Decrease Heading Level | `Ctrl + =` / `Ctrl + -`      | `⌘ + =` / `⌘ + -`            |
+| Insert Table                      | `Ctrl + T`                   | `⌘ + T`                      |
+| Code Fences (Code Block)          | `Ctrl + Shift + K`           | `⌘ + Shift + K`              |
+| Math Block (`$$ ... $$`)          | `Ctrl + Shift + M`           | `⌘ + Shift + M`              |
+| Mermaid Diagram                   | Paragraph Menu / Right-Click | Paragraph Menu / Right-Click |
+| Quote (Blockquote)                | `Ctrl + Shift + Q`           | `⌘ + Shift + Q`              |
+| Ordered List                      | `Ctrl + Shift + [`           | `⌘ + Shift + [`              |
+| Unordered List                    | `Ctrl + Shift + ]`           | `⌘ + Shift + ]`              |
+| Task List                         | `Ctrl + Shift + X`           | `⌘ + Shift + X`              |
+| Horizontal Line                   | Paragraph Menu / Right-Click | Paragraph Menu / Right-Click |
+
+## Format
+
+| Action                 | Windows / Linux       | macOS              |
+| :--------------------- | :-------------------- | :----------------- |
+| Strong (Bold)          | `Ctrl + B`            | `⌘ + B`            |
+| Emphasis (Italic)      | `Ctrl + I`            | `⌘ + I`            |
+| Strike (Strikethrough) | `Alt + Shift + 5`     | `⌥ + Shift + 5`    |
+| Inline Code            | ``Ctrl + Shift + ` `` | ``⌘ + Shift + ` `` |
+| Inline Math (`$...$`)  | Format Menu           | Format Menu        |
+| Insert Hyperlink       | `Ctrl + K`            | `⌘ + K`            |
+| Insert Image           | `Ctrl + Shift + I`    | `⌘ + Shift + I`    |
+| Clear Format           | `Ctrl + \`            | `⌘ + \`            |
 
 ## View & Modes
 
-| Action                                           | Windows / Linux        | macOS                  |
-| :----------------------------------------------- | :--------------------- | :--------------------- |
-| Toggle Source Code Mode (WYSIWYG ↔ CodeMirror 6) | `Ctrl + /`             | `⌘ + /`                |
-| Toggle Sidebar (Files / Outline / Search)        | `Ctrl + Shift + L`     | `⌘ + Shift + L`        |
-| Toggle Focus Mode                                | View Menu / Status Bar | View Menu / Status Bar |
-| Toggle Typewriter Mode                           | View Menu / Status Bar | View Menu / Status Bar |
-
-## Editing & Markdown Input
-
-| Action                      | Shortcut / Syntax                                                                                                                  |
-| :-------------------------- | :--------------------------------------------------------------------------------------------------------------------------------- |
-| Undo / Redo                 | `Ctrl + Z` / `Ctrl + Shift + Z` (`⌘ + Z` / `⌘ + Shift + Z`)                                                                        |
-| Bold / Italic / Inline Code | `**bold**`, `*italic*`, `` `code` `` (or `Ctrl/⌘ + B`, `Ctrl/⌘ + I`)                                                               |
-| Headings 1–6                | Type `# ` through `###### ` at line start                                                                                          |
-| Task List                   | Type `- [ ] ` or `- [x] `                                                                                                          |
-| Fenced Code Block           | Type ` ```lang ` + `Enter`                                                                                                         |
-| Mermaid Diagram             | Type ` ```mermaid ` + `Enter` (click rendered SVG to edit source)                                                                  |
-| Inline & Block Math (KaTeX) | `$E = mc^2$` or `$$ ... $$`                                                                                                        |
-| Paste Local Image           | `Ctrl + V` / `⌘ + V` with an image in the clipboard (saves automatically into `./assets` or `./<filename>.assets` per Preferences) |
+| Action                                           | Windows / Linux      | macOS                |
+| :----------------------------------------------- | :------------------- | :------------------- |
+| Toggle Source Code Mode (WYSIWYG ↔ CodeMirror 6) | `Ctrl + /`           | `⌘ + /`              |
+| Toggle Sidebar (Files / Outline / Search)        | `Ctrl + Shift + L`   | `⌘ + Shift + L`      |
+| Toggle Focus Mode                                | View Menu / Titlebar | View Menu / Titlebar |
+| Toggle Typewriter Mode                           | View Menu / Titlebar | View Menu / Titlebar |

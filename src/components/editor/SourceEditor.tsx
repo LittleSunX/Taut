@@ -11,12 +11,19 @@ import {
 } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import type { EditorCommandId, EditorCommandPayload, EditorCommandResult } from "./editor-commands";
+import { executeSourceCommand, getSourceSelectedText } from "./source-commands";
 
 export interface SourceEditorHandle {
   scrollToLine: (lineNumber: number) => void;
   selectRange: (start: number, end: number) => void;
   getScrollRatio: () => number;
   setScrollRatio: (ratio: number) => void;
+  executeCommand: (
+    commandId: EditorCommandId,
+    payload?: EditorCommandPayload,
+  ) => Promise<EditorCommandResult>;
+  getSelectedText: () => string;
 }
 
 export interface SourceEditorProps {
@@ -133,6 +140,16 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
       if (maxScroll > 0) {
         scroller.scrollTop = Math.max(0, Math.min(1, ratio)) * maxScroll;
       }
+    },
+    async executeCommand(commandId: EditorCommandId, payload?: EditorCommandPayload) {
+      const view = viewRef.current;
+      if (!view) return { handled: false };
+      return executeSourceCommand(view, commandId, payload);
+    },
+    getSelectedText() {
+      const view = viewRef.current;
+      if (!view) return "";
+      return getSourceSelectedText(view);
     },
   }));
 

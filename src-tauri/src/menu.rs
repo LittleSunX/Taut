@@ -8,39 +8,97 @@ use crate::window::create_document_window;
 pub const MENU_NEW_WINDOW: &str = "file.new_window";
 
 #[cfg(target_os = "macos")]
-pub const MENU_PREFERENCES: &str = "app.preferences";
+const MENU_PREFERENCES: &str = "app.preferences";
 #[cfg(target_os = "macos")]
-pub const MENU_NEW_FILE: &str = "file.new";
+const MENU_NEW_FILE: &str = "file.new";
 #[cfg(target_os = "macos")]
-pub const MENU_OPEN_FILE: &str = "file.open";
+const MENU_OPEN_FILE: &str = "file.open";
 #[cfg(target_os = "macos")]
-pub const MENU_OPEN_FOLDER: &str = "file.open_folder";
+const MENU_OPEN_FOLDER: &str = "file.open_folder";
 #[cfg(target_os = "macos")]
-pub const MENU_SAVE_FILE: &str = "file.save";
+const MENU_SAVE_FILE: &str = "file.save";
 #[cfg(target_os = "macos")]
-pub const MENU_SAVE_AS: &str = "file.save_as";
+const MENU_SAVE_AS: &str = "file.save_as";
 #[cfg(target_os = "macos")]
-pub const MENU_EXPORT_HTML: &str = "file.export_html";
+const MENU_EXPORT_HTML: &str = "file.export_html";
 #[cfg(target_os = "macos")]
-pub const MENU_EXPORT_PDF: &str = "file.export_pdf";
+const MENU_EXPORT_PDF: &str = "file.export_pdf";
 #[cfg(target_os = "macos")]
-pub const MENU_EXPORT_DOCX: &str = "file.export_docx";
+const MENU_EXPORT_DOCX: &str = "file.export_docx";
 #[cfg(target_os = "macos")]
-pub const MENU_EXPORT_EPUB: &str = "file.export_epub";
+const MENU_EXPORT_EPUB: &str = "file.export_epub";
+
 #[cfg(target_os = "macos")]
-pub const MENU_FIND: &str = "edit.find";
+const MENU_COPY_AS_MARKDOWN: &str = "edit.copyAsMarkdown";
 #[cfg(target_os = "macos")]
-pub const MENU_REPLACE: &str = "edit.replace";
+const MENU_FIND: &str = "edit.find";
 #[cfg(target_os = "macos")]
-pub const MENU_SEARCH_WORKSPACE: &str = "edit.search_workspace";
+const MENU_REPLACE: &str = "edit.replace";
 #[cfg(target_os = "macos")]
-pub const MENU_TOGGLE_SIDEBAR: &str = "view.toggle_sidebar";
+const MENU_SEARCH_WORKSPACE: &str = "edit.search_workspace";
+
 #[cfg(target_os = "macos")]
-pub const MENU_TOGGLE_SOURCE: &str = "view.toggle_source";
+const MENU_H1: &str = "paragraph.heading1";
 #[cfg(target_os = "macos")]
-pub const MENU_TOGGLE_FOCUS: &str = "view.toggle_focus";
+const MENU_H2: &str = "paragraph.heading2";
 #[cfg(target_os = "macos")]
-pub const MENU_TOGGLE_TYPEWRITER: &str = "view.toggle_typewriter";
+const MENU_H3: &str = "paragraph.heading3";
+#[cfg(target_os = "macos")]
+const MENU_H4: &str = "paragraph.heading4";
+#[cfg(target_os = "macos")]
+const MENU_H5: &str = "paragraph.heading5";
+#[cfg(target_os = "macos")]
+const MENU_H6: &str = "paragraph.heading6";
+#[cfg(target_os = "macos")]
+const MENU_PARAGRAPH: &str = "paragraph.paragraph";
+#[cfg(target_os = "macos")]
+const MENU_UPGRADE_HEADING: &str = "paragraph.upgradeHeading";
+#[cfg(target_os = "macos")]
+const MENU_DOWNGRADE_HEADING: &str = "paragraph.downgradeHeading";
+#[cfg(target_os = "macos")]
+const MENU_TABLE: &str = "paragraph.table";
+#[cfg(target_os = "macos")]
+const MENU_CODE_BLOCK: &str = "paragraph.codeBlock";
+#[cfg(target_os = "macos")]
+const MENU_MATH_BLOCK: &str = "paragraph.mathBlock";
+#[cfg(target_os = "macos")]
+const MENU_MERMAID: &str = "paragraph.mermaid";
+#[cfg(target_os = "macos")]
+const MENU_BLOCKQUOTE: &str = "paragraph.blockquote";
+#[cfg(target_os = "macos")]
+const MENU_ORDERED_LIST: &str = "paragraph.orderedList";
+#[cfg(target_os = "macos")]
+const MENU_BULLET_LIST: &str = "paragraph.bulletList";
+#[cfg(target_os = "macos")]
+const MENU_TASK_LIST: &str = "paragraph.taskList";
+#[cfg(target_os = "macos")]
+const MENU_HR: &str = "paragraph.hr";
+
+#[cfg(target_os = "macos")]
+const MENU_BOLD: &str = "format.bold";
+#[cfg(target_os = "macos")]
+const MENU_ITALIC: &str = "format.italic";
+#[cfg(target_os = "macos")]
+const MENU_STRIKE: &str = "format.strikethrough";
+#[cfg(target_os = "macos")]
+const MENU_INLINE_CODE: &str = "format.inlineCode";
+#[cfg(target_os = "macos")]
+const MENU_INLINE_MATH: &str = "format.inlineMath";
+#[cfg(target_os = "macos")]
+const MENU_LINK: &str = "format.link";
+#[cfg(target_os = "macos")]
+const MENU_IMAGE: &str = "format.image";
+#[cfg(target_os = "macos")]
+const MENU_CLEAR_FORMAT: &str = "format.clearFormat";
+
+#[cfg(target_os = "macos")]
+const MENU_TOGGLE_SIDEBAR: &str = "view.toggle_sidebar";
+#[cfg(target_os = "macos")]
+const MENU_TOGGLE_SOURCE: &str = "view.toggle_source";
+#[cfg(target_os = "macos")]
+const MENU_TOGGLE_FOCUS: &str = "view.toggle_focus";
+#[cfg(target_os = "macos")]
+const MENU_TOGGLE_TYPEWRITER: &str = "view.toggle_typewriter";
 
 #[cfg(target_os = "macos")]
 pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Menu<Wry>> {
@@ -145,6 +203,18 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
         .separator()
         .cut()
         .copy()
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_COPY_AS_MARKDOWN,
+                if is_zh {
+                    "复制为 Markdown"
+                } else {
+                    "Copy as Markdown"
+                },
+            )
+            .accelerator("CmdOrCtrl+Shift+C")
+            .build(app)?,
+        )
         .paste()
         .select_all()
         .separator()
@@ -168,6 +238,207 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
                 },
             )
             .accelerator("CmdOrCtrl+Shift+F")
+            .build(app)?,
+        )
+        .build()?;
+
+    let paragraph_menu = SubmenuBuilder::new(app, if is_zh { "段落" } else { "Paragraph" })
+        .item(
+            &MenuItemBuilder::with_id(MENU_H1, if is_zh { "一级标题" } else { "Heading 1" })
+                .accelerator("CmdOrCtrl+1")
+                .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(MENU_H2, if is_zh { "二级标题" } else { "Heading 2" })
+                .accelerator("CmdOrCtrl+2")
+                .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(MENU_H3, if is_zh { "三级标题" } else { "Heading 3" })
+                .accelerator("CmdOrCtrl+3")
+                .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(MENU_H4, if is_zh { "四级标题" } else { "Heading 4" })
+                .accelerator("CmdOrCtrl+4")
+                .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(MENU_H5, if is_zh { "五级标题" } else { "Heading 5" })
+                .accelerator("CmdOrCtrl+5")
+                .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(MENU_H6, if is_zh { "六级标题" } else { "Heading 6" })
+                .accelerator("CmdOrCtrl+6")
+                .build(app)?,
+        )
+        .separator()
+        .item(
+            &MenuItemBuilder::with_id(MENU_PARAGRAPH, if is_zh { "正文段落" } else { "Paragraph" })
+                .accelerator("CmdOrCtrl+0")
+                .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_UPGRADE_HEADING,
+                if is_zh {
+                    "提升标题级别"
+                } else {
+                    "Increase Heading Level"
+                },
+            )
+            .accelerator("CmdOrCtrl+=")
+            .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_DOWNGRADE_HEADING,
+                if is_zh {
+                    "降低标题级别"
+                } else {
+                    "Decrease Heading Level"
+                },
+            )
+            .accelerator("CmdOrCtrl+-")
+            .build(app)?,
+        )
+        .separator()
+        .item(
+            &MenuItemBuilder::with_id(MENU_TABLE, if is_zh { "表格…" } else { "Table…" })
+                .accelerator("CmdOrCtrl+T")
+                .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_CODE_BLOCK,
+                if is_zh { "代码块" } else { "Code Fences" },
+            )
+            .accelerator("CmdOrCtrl+Shift+K")
+            .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(MENU_MATH_BLOCK, if is_zh { "公式块" } else { "Math Block" })
+                .accelerator("CmdOrCtrl+Shift+M")
+                .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_MERMAID,
+                if is_zh {
+                    "Mermaid 图表"
+                } else {
+                    "Mermaid Diagram"
+                },
+            )
+            .build(app)?,
+        )
+        .separator()
+        .item(
+            &MenuItemBuilder::with_id(MENU_BLOCKQUOTE, if is_zh { "引用" } else { "Quote" })
+                .accelerator("CmdOrCtrl+Shift+Q")
+                .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_ORDERED_LIST,
+                if is_zh {
+                    "有序列表"
+                } else {
+                    "Ordered List"
+                },
+            )
+            .accelerator("CmdOrCtrl+Shift+[")
+            .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_BULLET_LIST,
+                if is_zh {
+                    "无序列表"
+                } else {
+                    "Unordered List"
+                },
+            )
+            .accelerator("CmdOrCtrl+Shift+]")
+            .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(MENU_TASK_LIST, if is_zh { "任务列表" } else { "Task List" })
+                .accelerator("CmdOrCtrl+Shift+X")
+                .build(app)?,
+        )
+        .separator()
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_HR,
+                if is_zh {
+                    "水平分割线"
+                } else {
+                    "Horizontal Line"
+                },
+            )
+            .build(app)?,
+        )
+        .build()?;
+
+    let format_menu = SubmenuBuilder::new(app, if is_zh { "格式" } else { "Format" })
+        .item(
+            &MenuItemBuilder::with_id(MENU_BOLD, if is_zh { "加粗" } else { "Strong" })
+                .accelerator("CmdOrCtrl+B")
+                .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(MENU_ITALIC, if is_zh { "斜体" } else { "Emphasis" })
+                .accelerator("CmdOrCtrl+I")
+                .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(MENU_STRIKE, if is_zh { "删除线" } else { "Strike" })
+                .accelerator("Alt+Shift+5")
+                .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(MENU_INLINE_CODE, if is_zh { "行内代码" } else { "Code" })
+                .accelerator("CmdOrCtrl+Shift+`")
+                .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_INLINE_MATH,
+                if is_zh { "行内公式" } else { "Inline Math" },
+            )
+            .build(app)?,
+        )
+        .separator()
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_LINK,
+                if is_zh {
+                    "超链接…"
+                } else {
+                    "Hyperlink…"
+                },
+            )
+            .accelerator("CmdOrCtrl+K")
+            .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(MENU_IMAGE, if is_zh { "图片…" } else { "Image…" })
+                .accelerator("CmdOrCtrl+Shift+I")
+                .build(app)?,
+        )
+        .separator()
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_CLEAR_FORMAT,
+                if is_zh {
+                    "清除样式"
+                } else {
+                    "Clear Format"
+                },
+            )
+            .accelerator("CmdOrCtrl+\\")
             .build(app)?,
         )
         .build()?;
@@ -246,6 +517,8 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
     menu.append(&app_menu)?;
     menu.append(&file_menu)?;
     menu.append(&edit_menu)?;
+    menu.append(&paragraph_menu)?;
+    menu.append(&format_menu)?;
     menu.append(&view_menu)?;
 
     Ok(menu)

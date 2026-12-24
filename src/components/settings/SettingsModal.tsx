@@ -46,20 +46,71 @@ const BUILTIN_THEME_LABELS: Record<
   newsprint: "theme.newsprint",
 };
 
-const SHORTCUT_ITEMS: readonly { labelKey: TranslationKey; keys: string }[] = [
-  { labelKey: "menu.newDocument", keys: "{mod}+N" },
-  { labelKey: "menu.newWindow", keys: "{mod}+Shift+N" },
-  { labelKey: "menu.open", keys: "{mod}+O" },
-  { labelKey: "menu.openFolder", keys: "{mod}+Shift+O" },
-  { labelKey: "menu.save", keys: "{mod}+S" },
-  { labelKey: "menu.saveAs", keys: "{mod}+Shift+S" },
-  { labelKey: "menu.find", keys: "{mod}+F" },
-  { labelKey: "menu.replace", keys: "{mod}+H" },
-  { labelKey: "menu.searchWorkspace", keys: "{mod}+Shift+F" },
-  { labelKey: "menu.exportPdf", keys: "{mod}+P" },
-  { labelKey: "menu.sourceMode", keys: "{mod}+/" },
-  { labelKey: "menu.showSidebar", keys: "{mod}+Shift+L" },
-  { labelKey: "menu.preferences", keys: "{mod}+," },
+const SHORTCUT_GROUPS: readonly {
+  titleKey: TranslationKey;
+  items: readonly { labelKey: TranslationKey; keys: string }[];
+}[] = [
+  {
+    titleKey: "shortcuts.groupFile",
+    items: [
+      { labelKey: "menu.newDocument", keys: "{mod}+N" },
+      { labelKey: "menu.newWindow", keys: "{mod}+Shift+N" },
+      { labelKey: "menu.open", keys: "{mod}+O" },
+      { labelKey: "menu.openFolder", keys: "{mod}+Shift+O" },
+      { labelKey: "menu.save", keys: "{mod}+S" },
+      { labelKey: "menu.saveAs", keys: "{mod}+Shift+S" },
+      { labelKey: "menu.exportPdf", keys: "{mod}+P" },
+      { labelKey: "menu.preferences", keys: "{mod}+," },
+    ],
+  },
+  {
+    titleKey: "shortcuts.groupEdit",
+    items: [
+      { labelKey: "menu.undo", keys: "{mod}+Z" },
+      { labelKey: "menu.redo", keys: "{mod}+Shift+Z" },
+      { labelKey: "menu.copyAsMarkdown", keys: "{mod}+Shift+C" },
+      { labelKey: "menu.find", keys: "{mod}+F" },
+      { labelKey: "menu.replace", keys: "{mod}+H" },
+      { labelKey: "menu.searchWorkspace", keys: "{mod}+Shift+F" },
+    ],
+  },
+  {
+    titleKey: "shortcuts.groupParagraph",
+    items: [
+      { labelKey: "menu.heading1", keys: "{mod}+1" },
+      { labelKey: "menu.heading2", keys: "{mod}+2" },
+      { labelKey: "menu.heading3", keys: "{mod}+3" },
+      { labelKey: "menu.paragraph", keys: "{mod}+0" },
+      { labelKey: "menu.upgradeHeading", keys: "{mod}+=" },
+      { labelKey: "menu.downgradeHeading", keys: "{mod}+-" },
+      { labelKey: "menu.insertTable", keys: "{mod}+T" },
+      { labelKey: "menu.codeBlock", keys: "{mod}+Shift+K" },
+      { labelKey: "menu.mathBlock", keys: "{mod}+Shift+M" },
+      { labelKey: "menu.blockquote", keys: "{mod}+Shift+Q" },
+      { labelKey: "menu.orderedList", keys: "{mod}+Shift+[" },
+      { labelKey: "menu.bulletList", keys: "{mod}+Shift+]" },
+      { labelKey: "menu.taskList", keys: "{mod}+Shift+X" },
+    ],
+  },
+  {
+    titleKey: "shortcuts.groupFormat",
+    items: [
+      { labelKey: "menu.bold", keys: "{mod}+B" },
+      { labelKey: "menu.italic", keys: "{mod}+I" },
+      { labelKey: "menu.strikethrough", keys: "Alt+Shift+5" },
+      { labelKey: "menu.inlineCode", keys: "{mod}+Shift+`" },
+      { labelKey: "menu.link", keys: "{mod}+K" },
+      { labelKey: "menu.image", keys: "{mod}+Shift+I" },
+      { labelKey: "menu.clearFormat", keys: "{mod}+\\" },
+    ],
+  },
+  {
+    titleKey: "shortcuts.groupView",
+    items: [
+      { labelKey: "menu.sourceMode", keys: "{mod}+/" },
+      { labelKey: "menu.showSidebar", keys: "{mod}+Shift+L" },
+    ],
+  },
 ];
 
 export function SettingsModal() {
@@ -571,31 +622,40 @@ export function SettingsModal() {
             )}
 
             {activeTab === "shortcuts" && (
-              <div className="space-y-2">
-                <div className="mb-2 text-sm font-medium">{t("settings.sectionShortcuts")}</div>
-                <div
-                  className="divide-y rounded-md border"
-                  style={{ borderColor: "var(--taut-border)" }}
-                >
-                  {SHORTCUT_ITEMS.map((item) => (
+              <div className="space-y-4">
+                {SHORTCUT_GROUPS.map((group) => (
+                  <div key={group.titleKey} className="space-y-1.5">
                     <div
-                      key={item.labelKey}
-                      className="flex items-center justify-between px-3 py-1.5 text-xs"
+                      className="text-xs font-semibold"
+                      style={{ color: "var(--taut-text-muted)" }}
                     >
-                      <span>{t(item.labelKey)}</span>
-                      <kbd
-                        className="rounded border px-1.5 py-0.5 font-mono text-[11px]"
-                        style={{
-                          backgroundColor: "var(--taut-bg-subtle)",
-                          borderColor: "var(--taut-border)",
-                          color: "var(--taut-text-muted)",
-                        }}
-                      >
-                        {item.keys.replace("{mod}", modKey)}
-                      </kbd>
+                      {t(group.titleKey)}
                     </div>
-                  ))}
-                </div>
+                    <div
+                      className="divide-y rounded-md border"
+                      style={{ borderColor: "var(--taut-border)" }}
+                    >
+                      {group.items.map((item) => (
+                        <div
+                          key={item.labelKey}
+                          className="flex items-center justify-between px-3 py-1.5 text-xs"
+                        >
+                          <span>{t(item.labelKey)}</span>
+                          <kbd
+                            className="rounded border px-1.5 py-0.5 font-mono text-[11px]"
+                            style={{
+                              backgroundColor: "var(--taut-bg-subtle)",
+                              borderColor: "var(--taut-border)",
+                              color: "var(--taut-text-muted)",
+                            }}
+                          >
+                            {item.keys.replace("{mod}", modKey)}
+                          </kbd>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </section>

@@ -1,11 +1,18 @@
 import type { Editor } from "@milkdown/kit/core";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { resolveAssetUrl, type Platform } from "@/services/asset-url";
+import type { EditorCommandId, EditorCommandPayload, EditorCommandResult } from "./editor-commands";
 import { createMilkdownEditor } from "./milkdown/createMilkdownEditor";
+import { executeWysiwygCommand, getWysiwygSelectedText } from "./milkdown/executeWysiwygCommand";
 
 export interface WysiwygEditorHandle {
   scrollToHeadingIndex: (index: number) => void;
   getHeadingElements: () => HTMLElement[];
+  executeCommand: (
+    commandId: EditorCommandId,
+    payload?: EditorCommandPayload,
+  ) => Promise<EditorCommandResult>;
+  getSelectedText: () => string;
 }
 
 export interface WysiwygEditorProps {
@@ -34,6 +41,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
     ref,
   ) {
     const containerRef = useRef<HTMLDivElement | null>(null);
+    const editorInstanceRef = useRef<Editor | null>(null);
     const assetTokenRef = useRef(assetToken);
     const platformRef = useRef(platform);
     const onSaveImageRef = useRef(onSaveImage);
@@ -67,6 +75,16 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
             ".ProseMirror h1, .ProseMirror h2, .ProseMirror h3, .ProseMirror h4, .ProseMirror h5, .ProseMirror h6",
           ),
         );
+      },
+      async executeCommand(commandId: EditorCommandId, payload?: EditorCommandPayload) {
+        const editor = editorInstanceRef.current;
+        if (!editor) return { handled: false };
+        return executeWysiwygCommand(editor, commandId, payload);
+      },
+      getSelectedText() {
+        const editor = editorInstanceRef.current;
+        if (!editor) return "";
+        return getWysiwygSelectedText(editor);
       },
     }));
 
@@ -153,6 +171,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
           return;
         }
         instance = editor;
+        editorInstanceRef.current = editor;
         // Enable dirty change tracking only after initial ProseMirror hydration settles.
         queueMicrotask(() => {
           if (!cancelled) {
@@ -166,6 +185,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         hydrated = false;
         const toDestroy = instance;
         instance = null;
+        editorInstanceRef.current = null;
         if (toDestroy) {
           void toDestroy.destroy();
         }

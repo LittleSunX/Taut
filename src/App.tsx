@@ -1,5 +1,6 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useRef } from "react";
+import { isEditorCommandId } from "@/components/editor/editor-commands";
 import { EditorContainer, type EditorContainerHandle } from "@/components/editor/EditorContainer";
 import { SettingsModal } from "@/components/settings/SettingsModal";
 import { Sidebar } from "@/components/sidebar/Sidebar";
@@ -181,6 +182,9 @@ export function App() {
           toggleTypewriterMode();
           break;
         default:
+          if (isEditorCommandId(actionId)) {
+            void editorRef.current?.executeCommand(actionId);
+          }
           break;
       }
     }).then((fn) => {
@@ -259,54 +263,210 @@ export function App() {
     toggleTypewriterMode,
   ]);
 
-  // Global keyboard shortcuts (file, search, export, workspace & view controls).
+  // Global keyboard shortcuts (file, search, export, workspace, paragraph, format & view controls).
   useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      const mod = event.ctrlKey || event.metaKey;
-      if (!mod) return;
+    const isInputControlFocused = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+        return true;
+      }
+      return Boolean(target.closest('[role="dialog"]'));
+    };
 
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing) return;
+
+      const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
+      const code = event.code;
       const tr = translateRef.current;
 
+      // Alt+Shift+5: Strikethrough (Typora standard)
+      if (!mod && event.altKey && event.shiftKey && code === "Digit5") {
+        if (isInputControlFocused(event.target)) return;
+        event.preventDefault();
+        void editorRef.current?.executeCommand("format.strikethrough");
+        return;
+      }
+
+      if (!mod) return;
+
+      // Application-level file, search, print & view shortcuts
       if (key === "/") {
         event.preventDefault();
         toggleMode();
-      } else if (key === ",") {
+        return;
+      }
+      if (key === ",") {
         event.preventDefault();
         toggleSettings();
-      } else if (event.shiftKey && key === "f") {
+        return;
+      }
+      if (event.shiftKey && key === "f") {
         event.preventDefault();
         openWorkspaceSearch();
-      } else if (!event.shiftKey && key === "f") {
+        return;
+      }
+      if (!event.shiftKey && key === "f") {
         event.preventDefault();
         editorRef.current?.openFind();
-      } else if (!event.shiftKey && key === "h") {
+        return;
+      }
+      if (!event.shiftKey && key === "h") {
         event.preventDefault();
         editorRef.current?.openReplace();
-      } else if (!event.shiftKey && key === "p") {
+        return;
+      }
+      if (!event.shiftKey && key === "p") {
         event.preventDefault();
         void exportPrintToPdf();
-      } else if (event.shiftKey && key === "l") {
+        return;
+      }
+      if (event.shiftKey && key === "l") {
         event.preventDefault();
         void toggleSidebarOpen();
-      } else if (event.shiftKey && key === "n") {
+        return;
+      }
+      if (event.shiftKey && key === "n") {
         event.preventDefault();
         void openNewWindow();
-      } else if (!event.shiftKey && key === "n") {
+        return;
+      }
+      if (!event.shiftKey && key === "n") {
         event.preventDefault();
         void createNewDocumentWithGuard(tr);
-      } else if (event.shiftKey && key === "o") {
+        return;
+      }
+      if (event.shiftKey && key === "o") {
         event.preventDefault();
         void openWorkspaceWithDialog(tr);
-      } else if (!event.shiftKey && key === "o") {
+        return;
+      }
+      if (!event.shiftKey && key === "o") {
         event.preventDefault();
         void openDocumentWithGuard(tr);
-      } else if (event.shiftKey && key === "s") {
+        return;
+      }
+      if (event.shiftKey && key === "s") {
         event.preventDefault();
         void saveDocumentAs(tr);
-      } else if (!event.shiftKey && key === "s") {
+        return;
+      }
+      if (!event.shiftKey && key === "s") {
         event.preventDefault();
         void saveCurrentDocument(tr);
+        return;
+      }
+
+      // Skip editor formatting/paragraph shortcuts while typing in inputs, modals, or dialogs
+      if (isInputControlFocused(event.target)) {
+        return;
+      }
+
+      // Paragraph shortcuts (Typora classic bindings)
+      if (!event.shiftKey && !event.altKey) {
+        if (code === "Digit1") {
+          event.preventDefault();
+          void editorRef.current?.executeCommand("paragraph.heading1");
+          return;
+        }
+        if (code === "Digit2") {
+          event.preventDefault();
+          void editorRef.current?.executeCommand("paragraph.heading2");
+          return;
+        }
+        if (code === "Digit3") {
+          event.preventDefault();
+          void editorRef.current?.executeCommand("paragraph.heading3");
+          return;
+        }
+        if (code === "Digit4") {
+          event.preventDefault();
+          void editorRef.current?.executeCommand("paragraph.heading4");
+          return;
+        }
+        if (code === "Digit5") {
+          event.preventDefault();
+          void editorRef.current?.executeCommand("paragraph.heading5");
+          return;
+        }
+        if (code === "Digit6") {
+          event.preventDefault();
+          void editorRef.current?.executeCommand("paragraph.heading6");
+          return;
+        }
+        if (code === "Digit0") {
+          event.preventDefault();
+          void editorRef.current?.executeCommand("paragraph.paragraph");
+          return;
+        }
+        if (code === "Equal") {
+          event.preventDefault();
+          void editorRef.current?.executeCommand("paragraph.upgradeHeading");
+          return;
+        }
+        if (code === "Minus") {
+          event.preventDefault();
+          void editorRef.current?.executeCommand("paragraph.downgradeHeading");
+          return;
+        }
+        if (key === "t") {
+          event.preventDefault();
+          void editorRef.current?.executeCommand("paragraph.table");
+          return;
+        }
+        if (key === "b") {
+          event.preventDefault();
+          void editorRef.current?.executeCommand("format.bold");
+          return;
+        }
+        if (key === "i") {
+          event.preventDefault();
+          void editorRef.current?.executeCommand("format.italic");
+          return;
+        }
+        if (key === "k") {
+          event.preventDefault();
+          void editorRef.current?.executeCommand("format.link");
+          return;
+        }
+        if (code === "Backslash") {
+          event.preventDefault();
+          void editorRef.current?.executeCommand("format.clearFormat");
+          return;
+        }
+      }
+
+      if (event.shiftKey && !event.altKey) {
+        if (key === "c") {
+          event.preventDefault();
+          void editorRef.current?.executeCommand("edit.copyAsMarkdown");
+        } else if (key === "k") {
+          event.preventDefault();
+          void editorRef.current?.executeCommand("paragraph.codeBlock");
+        } else if (key === "m") {
+          event.preventDefault();
+          void editorRef.current?.executeCommand("paragraph.mathBlock");
+        } else if (key === "q") {
+          event.preventDefault();
+          void editorRef.current?.executeCommand("paragraph.blockquote");
+        } else if (code === "BracketLeft") {
+          event.preventDefault();
+          void editorRef.current?.executeCommand("paragraph.orderedList");
+        } else if (code === "BracketRight") {
+          event.preventDefault();
+          void editorRef.current?.executeCommand("paragraph.bulletList");
+        } else if (key === "x") {
+          event.preventDefault();
+          void editorRef.current?.executeCommand("paragraph.taskList");
+        } else if (code === "Backquote") {
+          event.preventDefault();
+          void editorRef.current?.executeCommand("format.inlineCode");
+        } else if (key === "i") {
+          event.preventDefault();
+          void editorRef.current?.executeCommand("format.image");
+        }
       }
     };
 
@@ -378,6 +538,7 @@ export function App() {
         onOpenFind={() => editorRef.current?.openFind()}
         onOpenReplace={() => editorRef.current?.openReplace()}
         onOpenWorkspaceSearch={openWorkspaceSearch}
+        onExecuteCommand={(cmd) => void editorRef.current?.executeCommand(cmd)}
       />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">

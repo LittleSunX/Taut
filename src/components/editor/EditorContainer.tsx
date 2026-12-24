@@ -17,7 +17,10 @@ import { useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { extractHeadingsFromMarkdown, type OutlineHeading } from "@/utils/outline";
 import type { TextMatch } from "@/utils/text-search";
+import type { EditorCommandId, EditorCommandPayload } from "./editor-commands";
+import { EditorContextMenu, type EditorContextMenuState } from "./EditorContextMenu";
 import { FindReplaceBar } from "./FindReplaceBar";
+import { InsertDialog, type InsertDialogKind } from "./InsertDialog";
 import type { SourceEditorHandle } from "./SourceEditor";
 import { WysiwygEditor, type WysiwygEditorHandle } from "./WysiwygEditor";
 
@@ -29,6 +32,7 @@ export interface EditorContainerHandle {
   jumpToLine: (line: number) => void;
   openFind: () => void;
   openReplace: () => void;
+  executeCommand: (commandId: EditorCommandId, payload?: EditorCommandPayload) => Promise<void>;
 }
 
 export const EditorContainer = forwardRef<EditorContainerHandle>(
@@ -69,6 +73,69 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
     const [imageNotice, setImageNotice] = useState<string | null>(null);
     const [findOpen, setFindOpen] = useState(false);
     const [showReplace, setShowReplace] = useState(false);
+    const [contextMenu, setContextMenu] = useState<EditorContextMenuState | null>(null);
+    const [insertDialog, setInsertDialog] = useState<{
+      kind: InsertDialogKind;
+      initialText: string;
+    } | null>(null);
+
+    const modKey = platform === "macos" ? "⌘" : "Ctrl";
+
+    const getActiveSelectionText = useCallback(() => {
+      if (useEditorStore.getState().mode === "source") {
+        return sourceRef.current?.getSelectedText() ?? "";
+      }
+      return wysiwygRef.current?.getSelectedText() ?? "";
+    }, []);
+
+    const dispatchEditorCommand = useCallback(
+      async (commandId: EditorCommandId, payload?: EditorCommandPayload) => {
+        if (!payload) {
+          if (commandId === "paragraph.table") {
+            setInsertDialog({ kind: "table", initialText: "" });
+            return;
+          }
+          if (commandId === "format.link") {
+            setInsertDialog({ kind: "link", initialText: getActiveSelectionText() });
+            return;
+          }
+          if (commandId === "format.image") {
+            setInsertDialog({ kind: "image", initialText: getActiveSelectionText() });
+            return;
+          }
+        }
+
+        const activeMode = useEditorStore.getState().mode;
+        const result =
+          activeMode === "source"
+            ? await sourceRef.current?.executeCommand(commandId, payload)
+            : await wysiwygRef.current?.executeCommand(commandId, payload);
+
+        if (result?.copiedMarkdown) {
+          showNotice({ kind: "info", text: t("editor.copiedAsMarkdown") });
+        }
+      },
+      [getActiveSelectionText, showNotice, t],
+    );
+
+    const handleConfirmInsert = useCallback(
+      (kind: InsertDialogKind, payload: EditorCommandPayload) => {
+        setInsertDialog(null);
+        const commandId: EditorCommandId =
+          kind === "table" ? "paragraph.table" : kind === "link" ? "format.link" : "format.image";
+        void dispatchEditorCommand(commandId, payload);
+      },
+      [dispatchEditorCommand],
+    );
+
+    const handleEditorContextMenu = useCallback((event: React.MouseEvent<HTMLElement>) => {
+      const target = event.target as HTMLElement | null;
+      if (target && target.closest("input, textarea, select")) {
+        return;
+      }
+      event.preventDefault();
+      setContextMenu({ x: event.clientX, y: event.clientY });
+    }, []);
 
     const handleSavePastedImage = useCallback(
       async (bytes: number[], ext: string): Promise<string | null> => {
@@ -125,6 +192,9 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
       openReplace() {
         setFindOpen(true);
         setShowReplace(true);
+      },
+      executeCommand(commandId: EditorCommandId, payload?: EditorCommandPayload) {
+        return dispatchEditorCommand(commandId, payload);
       },
     }));
 
@@ -349,6 +419,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
           <main
             ref={wysiwygScrollRef}
             onScroll={handleWysiwygScroll}
+            onContextMenu={handleEditorContextMenu}
             className="min-h-0 flex-1 overflow-y-auto"
             style={{ backgroundColor: "var(--taut-bg)" }}
           >
@@ -367,6 +438,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
           </main>
         ) : (
           <main
+            onContextMenu={handleEditorContextMenu}
             className="min-h-0 flex-1 overflow-hidden"
             style={{ backgroundColor: "var(--taut-bg)" }}
           >
@@ -392,6 +464,20 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
             </Suspense>
           </main>
         )}
+
+        <EditorContextMenu
+          position={contextMenu}
+          modKey={modKey}
+          onClose={() => setContextMenu(null)}
+          onExecute={(cmd) => void dispatchEditorCommand(cmd)}
+        />
+
+        <InsertDialog
+          kind={insertDialog?.kind ?? null}
+          initialText={insertDialog?.initialText}
+          onCancel={() => setInsertDialog(null)}
+          onConfirm={handleConfirmInsert}
+        />
       </div>
     );
   },
