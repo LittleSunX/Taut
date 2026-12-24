@@ -4,15 +4,23 @@ import {
   Copy,
   FilePlus2,
   Focus,
+  FolderOpen,
   Menu,
   Minus,
   PanelLeft,
+  Save,
   Settings,
   Square,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/i18n/useI18n";
+import {
+  createNewDocumentWithGuard,
+  openDocumentWithGuard,
+  saveCurrentDocument,
+  saveDocumentAs,
+} from "@/services/document-actions";
 import { isTauriRuntime, openNewWindow } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -27,7 +35,6 @@ export function Titlebar() {
   const toggleSidebar = useEditorStore((s) => s.toggleSidebar);
   const toggleMode = useEditorStore((s) => s.toggleMode);
   const toggleFocusMode = useEditorStore((s) => s.toggleFocusMode);
-  const resetDocument = useEditorStore((s) => s.resetDocument);
   const openSettings = useSettingsStore((s) => s.openSettings);
 
   const { t } = useI18n();
@@ -118,7 +125,7 @@ export function Titlebar() {
 
             {menuOpen && (
               <div
-                className="absolute left-0 top-8 z-50 w-52 rounded-md border py-1 shadow-lg"
+                className="absolute left-0 top-8 z-50 w-56 rounded-md border py-1 shadow-lg"
                 style={{
                   backgroundColor: "var(--taut-bg)",
                   borderColor: "var(--taut-border)",
@@ -128,8 +135,8 @@ export function Titlebar() {
                 <button
                   type="button"
                   onClick={() => {
-                    resetDocument(null, "");
                     setMenuOpen(false);
+                    void createNewDocumentWithGuard(t);
                   }}
                   className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-black/5"
                 >
@@ -144,8 +151,48 @@ export function Titlebar() {
                   onClick={handleNewWindow}
                   className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-black/5"
                 >
-                  <span>{t("menu.newWindow")}</span>
+                  <span className="pl-5">{t("menu.newWindow")}</span>
                   <span className="opacity-50">{modKey}+Shift+N</span>
+                </button>
+                <div className="my-1 border-t" style={{ borderColor: "var(--taut-border)" }} />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    void openDocumentWithGuard(t);
+                  }}
+                  className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-black/5"
+                >
+                  <span className="flex items-center gap-2">
+                    <FolderOpen className="h-3.5 w-3.5 opacity-70" />
+                    {t("menu.open")}
+                  </span>
+                  <span className="opacity-50">{modKey}+O</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    void saveCurrentDocument(t);
+                  }}
+                  className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-black/5"
+                >
+                  <span className="flex items-center gap-2">
+                    <Save className="h-3.5 w-3.5 opacity-70" />
+                    {t("menu.save")}
+                  </span>
+                  <span className="opacity-50">{modKey}+S</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    void saveDocumentAs(t);
+                  }}
+                  className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-black/5"
+                >
+                  <span className="pl-5">{t("menu.saveAs")}</span>
+                  <span className="opacity-50">{modKey}+Shift+S</span>
                 </button>
                 <div className="my-1 border-t" style={{ borderColor: "var(--taut-border)" }} />
                 <button
@@ -156,7 +203,9 @@ export function Titlebar() {
                   }}
                   className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-black/5"
                 >
-                  <span>{sidebarOpen ? t("menu.hideSidebar") : t("menu.showSidebar")}</span>
+                  <span className="pl-5">
+                    {sidebarOpen ? t("menu.hideSidebar") : t("menu.showSidebar")}
+                  </span>
                   <span className="opacity-50">{modKey}+Shift+L</span>
                 </button>
                 <button
@@ -167,7 +216,9 @@ export function Titlebar() {
                   }}
                   className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-black/5"
                 >
-                  <span>{mode === "source" ? t("menu.wysiwygMode") : t("menu.sourceMode")}</span>
+                  <span className="pl-5">
+                    {mode === "source" ? t("menu.wysiwygMode") : t("menu.sourceMode")}
+                  </span>
                   <span className="opacity-50">{modKey}+/</span>
                 </button>
                 <button
@@ -178,7 +229,9 @@ export function Titlebar() {
                   }}
                   className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-black/5"
                 >
-                  <span>{focusMode ? t("menu.exitFocusMode") : t("menu.focusMode")}</span>
+                  <span className="pl-5">
+                    {focusMode ? t("menu.exitFocusMode") : t("menu.focusMode")}
+                  </span>
                 </button>
                 <div className="my-1 border-t" style={{ borderColor: "var(--taut-border)" }} />
                 <button

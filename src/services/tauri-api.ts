@@ -3,9 +3,37 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { Locale } from "@/i18n";
 import type { Platform } from "./asset-url";
 
+export type LineEnding = "lf" | "crlf";
+export type UnsavedChoice = "save" | "discard" | "cancel";
+
 export interface SpikeAssetDemo {
   token: string;
   relativePath: string;
+}
+
+export interface DocumentPayload {
+  path: string;
+  fileName: string;
+  content: string;
+  mtimeMs: number;
+  lineEnding: LineEnding;
+  hasBom: boolean;
+  assetToken: string;
+}
+
+export interface SaveResult {
+  path: string;
+  fileName: string;
+  mtimeMs: number;
+  assetToken: string;
+}
+
+export interface ConfirmUnsavedOptions {
+  title: string;
+  message: string;
+  saveLabel: string;
+  discardLabel: string;
+  cancelLabel: string;
 }
 
 export function isTauriRuntime(): boolean {
@@ -45,6 +73,65 @@ export async function syncNativeLocale(locale: Locale): Promise<void> {
     return;
   }
   await invoke("set_app_locale", { locale });
+}
+
+export async function pickOpenMarkdownDialog(
+  title: string,
+  filterName: string,
+): Promise<string | null> {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+  return invoke<string | null>("pick_open_markdown_dialog", { title, filterName });
+}
+
+export async function pickSaveMarkdownDialog(
+  title: string,
+  filterName: string,
+  defaultName?: string,
+): Promise<string | null> {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+  return invoke<string | null>("pick_save_markdown_dialog", {
+    title,
+    filterName,
+    defaultName: defaultName ?? null,
+  });
+}
+
+export async function confirmUnsavedChanges(
+  options: ConfirmUnsavedOptions,
+): Promise<UnsavedChoice> {
+  if (!isTauriRuntime()) {
+    const discard = window.confirm(options.message);
+    return discard ? "discard" : "cancel";
+  }
+  return invoke<UnsavedChoice>("confirm_unsaved_changes", {
+    title: options.title,
+    message: options.message,
+    saveLabel: options.saveLabel,
+    discardLabel: options.discardLabel,
+    cancelLabel: options.cancelLabel,
+  });
+}
+
+export async function readMarkdown(path: string): Promise<DocumentPayload> {
+  return invoke<DocumentPayload>("read_markdown", { path });
+}
+
+export async function saveMarkdown(
+  path: string,
+  content: string,
+  lineEnding: LineEnding,
+  hasBom: boolean,
+): Promise<SaveResult> {
+  return invoke<SaveResult>("save_markdown", {
+    path,
+    content,
+    lineEnding,
+    hasBom,
+  });
 }
 
 export async function onMenuAction(handler: (actionId: string) => void): Promise<UnlistenFn> {

@@ -14,6 +14,7 @@ import type { Platform } from "@/services/asset-url";
 import { frontmatterPlugins } from "./frontmatter";
 import { createImageProxyPlugin } from "./imageNodeView";
 import { imeSafePlugin } from "./imeSafeRules";
+import { rawHtmlViewPlugin } from "./rawHtmlView";
 
 export interface CreateMilkdownEditorOptions {
   root: HTMLElement;
@@ -53,6 +54,7 @@ export async function createMilkdownEditor(options: CreateMilkdownEditorOptions)
     .use(listener)
     .use(frontmatterPlugins)
     .use(imeSafePlugin)
+    .use(rawHtmlViewPlugin)
     .use(
       createImageProxyPlugin({
         getAssetToken: options.getAssetToken,

@@ -4,11 +4,12 @@ import {
   roundtripMarkdown,
 } from "@/components/editor/milkdown/createMilkdownEditor";
 
-describe("Milkdown @milkdown/kit Phase 0 Spike & Round-trip Golden Tests", () => {
+describe("Markdown Round-trip Golden Tests (@milkdown/kit)", () => {
   it("preserves YAML Frontmatter as a dedicated node instead of horizontal rules", async () => {
     const input = [
       "---",
       "title: Taut Architecture",
+      "author: LittleSunX",
       "tags:",
       "  - markdown",
       "  - tauri",
@@ -22,6 +23,7 @@ describe("Milkdown @milkdown/kit Phase 0 Spike & Round-trip Golden Tests", () =>
 
     const { markdown } = await roundtripMarkdown(input);
     expect(markdown).toContain("---\ntitle: Taut Architecture");
+    expect(markdown).toContain("author: LittleSunX");
     expect(markdown).toContain("  - markdown");
     expect(markdown).toContain("# Heading One");
   });
@@ -59,14 +61,24 @@ describe("Milkdown @milkdown/kit Phase 0 Spike & Round-trip Golden Tests", () =>
     expect(markdown).not.toContain("taut-img://");
   });
 
-  it("preserves GFM tables, task lists, strikethrough, and Chinese content on round-trip", async () => {
+  it("preserves GFM tables, task lists, strikethrough, code fences, and blockquotes", async () => {
     const input = [
       "# 中文文档测试",
       "",
-      "- [x] 完成 Phase 0 Spike",
-      "- [ ] 启动 Phase 1 MVP",
+      "> 引用段落：支持 **加粗** 与 `行内代码`。",
       "",
-      "删除线 ~~旧方案~~ 与 `inline code`。",
+      "- [x] 完成 Phase 0 Spike",
+      "- [ ] 完成 Phase 1 MVP",
+      "",
+      "删除线 ~~旧方案~~ 与 [链接](https://example.com)。",
+      "",
+      "```rust",
+      "fn main() {",
+      '    println!("Hello Taut");',
+      "}",
+      "```",
+      "",
+      "---",
       "",
       "| 列 A | 列 B |",
       "| :--- | :--- |",
@@ -76,9 +88,38 @@ describe("Milkdown @milkdown/kit Phase 0 Spike & Round-trip Golden Tests", () =>
 
     const { markdown } = await roundtripMarkdown(input);
     expect(markdown).toContain("# 中文文档测试");
+    expect(markdown).toContain("> 引用段落");
     expect(markdown).toContain("[x] 完成 Phase 0 Spike");
-    expect(markdown).toContain("[ ] 启动 Phase 1 MVP");
+    expect(markdown).toContain("[ ] 完成 Phase 1 MVP");
     expect(markdown).toContain("~~旧方案~~");
+    expect(markdown).toContain("```rust");
+    expect(markdown).toContain('println!("Hello Taut");');
     expect(markdown).toContain("Tauri 2.0");
+  });
+
+  it("sanitizes dangerous raw HTML in DOM while preserving safe HTML tags and source", async () => {
+    const input =
+      "Press <kbd>Ctrl</kbd> + <kbd>S</kbd>.\n\n<script>window.__pwned = true;</script>\n";
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+
+    const editor = await createMilkdownEditor({
+      root,
+      defaultValue: input,
+      getAssetToken: () => null,
+      getPlatform: () => "web",
+    });
+
+    try {
+      expect(root.querySelector("script")).toBeNull();
+      const kbds = root.querySelectorAll(".taut-raw-html kbd");
+      expect(kbds.length).toBeGreaterThanOrEqual(2);
+    } finally {
+      await editor.destroy();
+      root.remove();
+    }
+
+    const { markdown } = await roundtripMarkdown(input);
+    expect(markdown).toContain("<kbd>");
   });
 });

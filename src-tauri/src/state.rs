@@ -2,6 +2,9 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, RwLock};
+use std::time::{Duration, Instant};
+
+const SELF_WRITE_TTL: Duration = Duration::from_millis(500);
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum AssetResolveError {
@@ -14,6 +17,7 @@ pub struct AppState {
     authorized_roots: RwLock<Vec<PathBuf>>,
     authorized_files: RwLock<HashSet<PathBuf>>,
     asset_roots: RwLock<HashMap<String, PathBuf>>,
+    self_write_guard: Mutex<HashMap<PathBuf, Instant>>,
     pending_open_files: Mutex<Vec<String>>,
     next_token_id: AtomicU64,
     next_window_id: AtomicU64,
@@ -55,7 +59,26 @@ impl AppState {
         Ok(canonical)
     }
 
-    #[allow(dead_code)] // Consumed by Phase 1 fs_ops commands (covered by unit tests).
+    /// Authorizes a target file path chosen via native Save Dialog (file may not exist yet).
+    pub fn authorize_save_target(&self, file: &Path) -> Result<PathBuf, String> {
+        let parent = file
+            .parent()
+            .ok_or_else(|| "Save target has no parent directory".to_string())?;
+        let file_name = file
+            .file_name()
+            .ok_or_else(|| "Save target has no file name".to_string())?;
+        let canonical_parent = parent
+            .canonicalize()
+            .map_err(|e| format!("Failed to canonicalize parent directory: {e}"))?;
+        if !canonical_parent.is_dir() {
+            return Err("Parent path is not a directory".to_string());
+        }
+        let normalized_target = canonical_parent.join(file_name);
+        let mut files = self.authorized_files.write().expect("poisoned lock");
+        files.insert(normalized_target.clone());
+        Ok(normalized_target)
+    }
+
     pub fn is_path_authorized(&self, path: &Path) -> bool {
         let Ok(canonical) = path.canonicalize() else {
             return false;
@@ -69,6 +92,49 @@ impl AppState {
 
         let roots = self.authorized_roots.read().expect("poisoned lock");
         roots.iter().any(|root| canonical.starts_with(root))
+    }
+
+    pub fn is_save_target_authorized(&self, path: &Path) -> bool {
+        if self.is_path_authorized(path) {
+            return true;
+        }
+
+        let Some(parent) = path.parent() else {
+            return false;
+        };
+        let Some(file_name) = path.file_name() else {
+            return false;
+        };
+        let Ok(canonical_parent) = parent.canonicalize() else {
+            return false;
+        };
+        let normalized_target = canonical_parent.join(file_name);
+
+        let files = self.authorized_files.read().expect("poisoned lock");
+        if files.contains(&normalized_target) {
+            return true;
+        }
+        drop(files);
+
+        let roots = self.authorized_roots.read().expect("poisoned lock");
+        roots.iter().any(|root| normalized_target.starts_with(root))
+    }
+
+    pub fn record_self_write(&self, path: &Path) {
+        let key = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+        let mut guard = self.self_write_guard.lock().expect("poisoned lock");
+        let now = Instant::now();
+        guard.retain(|_, recorded_at| now.saturating_duration_since(*recorded_at) < SELF_WRITE_TTL);
+        guard.insert(key, now);
+    }
+
+    #[allow(dead_code)] // Consumed by Phase 2 File Watcher (covered by unit tests).
+    pub fn is_recent_self_write(&self, path: &Path) -> bool {
+        let key = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+        let mut guard = self.self_write_guard.lock().expect("poisoned lock");
+        let now = Instant::now();
+        guard.retain(|_, recorded_at| now.saturating_duration_since(*recorded_at) < SELF_WRITE_TTL);
+        guard.contains_key(&key)
     }
 
     pub fn register_asset_root(&self, dir: &Path) -> Result<String, String> {
@@ -192,16 +258,26 @@ mod tests {
     }
 
     #[test]
-    fn tracks_authorized_paths_and_pending_open_queue() {
+    fn tracks_authorized_paths_save_targets_and_self_write_guard() {
         let dir = tempdir().expect("create tempdir");
         let doc = dir.path().join("note.md");
         fs::write(&doc, "# Hello").expect("write note");
+        let new_doc = dir.path().join("draft.md");
 
         let state = AppState::new();
         assert!(!state.is_path_authorized(&doc));
+        assert!(!state.is_save_target_authorized(&new_doc));
 
         state.authorize_file(&doc).expect("authorize file");
         assert!(state.is_path_authorized(&doc));
+
+        state
+            .authorize_save_target(&new_doc)
+            .expect("authorize save target");
+        assert!(state.is_save_target_authorized(&new_doc));
+
+        state.record_self_write(&doc);
+        assert!(state.is_recent_self_write(&doc));
 
         state.push_pending_open_file(doc.to_string_lossy().to_string());
         state.push_pending_open_file(doc.to_string_lossy().to_string());

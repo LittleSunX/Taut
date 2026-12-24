@@ -1,8 +1,8 @@
-import { Languages, SlidersHorizontal, X } from "lucide-react";
+import { Languages, Save, SlidersHorizontal, X } from "lucide-react";
 import { useEffect } from "react";
 import type { LocaleSetting } from "@/i18n";
 import { useI18n } from "@/i18n/useI18n";
-import { useSettingsStore } from "@/stores/settingsStore";
+import { ALLOWED_AUTOSAVE_DELAYS, useSettingsStore } from "@/stores/settingsStore";
 
 const LANGUAGE_OPTIONS: {
   value: LocaleSetting;
@@ -16,6 +16,10 @@ const LANGUAGE_OPTIONS: {
 export function SettingsModal() {
   const settingsOpen = useSettingsStore((s) => s.settingsOpen);
   const closeSettings = useSettingsStore((s) => s.closeSettings);
+  const autoSaveEnabled = useSettingsStore((s) => s.autoSaveEnabled);
+  const autoSaveDelayMs = useSettingsStore((s) => s.autoSaveDelayMs);
+  const setAutoSaveEnabled = useSettingsStore((s) => s.setAutoSaveEnabled);
+  const setAutoSaveDelayMs = useSettingsStore((s) => s.setAutoSaveDelayMs);
   const { t, localeSetting, setLocaleSetting } = useI18n();
 
   useEffect(() => {
@@ -81,7 +85,8 @@ export function SettingsModal() {
             </div>
           </nav>
 
-          <section className="flex-1 overflow-y-auto p-5">
+          <section className="flex-1 space-y-5 overflow-y-auto p-5">
+            {/* Language setting */}
             <div className="flex items-start justify-between gap-4">
               <div className="space-y-1">
                 <label
@@ -113,6 +118,75 @@ export function SettingsModal() {
                   </option>
                 ))}
               </select>
+            </div>
+
+            <div className="border-t" style={{ borderColor: "var(--taut-border)" }} />
+
+            {/* Auto-Save setting */}
+            <div className="space-y-3">
+              <div className="flex items-start justify-between gap-4">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="taut-autosave-toggle"
+                    className="flex items-center gap-1.5 text-sm font-medium"
+                  >
+                    <Save className="h-4 w-4 opacity-70" />
+                    <span>{t("settings.autoSaveLabel")}</span>
+                  </label>
+                  <p
+                    className="text-xs leading-relaxed"
+                    style={{ color: "var(--taut-text-muted)" }}
+                  >
+                    {t("settings.autoSaveDesc")}
+                  </p>
+                </div>
+
+                <button
+                  id="taut-autosave-toggle"
+                  type="button"
+                  role="switch"
+                  aria-checked={autoSaveEnabled}
+                  onClick={() => void setAutoSaveEnabled(!autoSaveEnabled)}
+                  className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                    autoSaveEnabled ? "bg-blue-600" : "bg-slate-300"
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                      autoSaveEnabled ? "translate-x-4.5" : "translate-x-1"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {autoSaveEnabled && (
+                <div className="flex items-center justify-between gap-4 pl-5">
+                  <label
+                    htmlFor="taut-autosave-delay"
+                    className="text-xs"
+                    style={{ color: "var(--taut-text-muted)" }}
+                  >
+                    {t("settings.autoSaveDelayLabel")}
+                  </label>
+                  <select
+                    id="taut-autosave-delay"
+                    value={autoSaveDelayMs}
+                    onChange={(e) => void setAutoSaveDelayMs(Number(e.target.value))}
+                    className="h-7 rounded-md border px-2 text-xs outline-none focus:ring-2 focus:ring-blue-500/30"
+                    style={{
+                      backgroundColor: "var(--taut-bg)",
+                      borderColor: "var(--taut-border)",
+                      color: "var(--taut-text)",
+                    }}
+                  >
+                    {ALLOWED_AUTOSAVE_DELAYS.map((ms) => (
+                      <option key={ms} value={ms}>
+                        {t("settings.seconds", { count: ms / 1000 })}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
           </section>
         </div>

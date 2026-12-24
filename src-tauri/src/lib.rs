@@ -35,14 +35,19 @@ where
 
 fn enqueue_and_emit_files(app: &tauri::AppHandle, paths: Vec<String>) {
     let state = app.state::<AppState>();
+    let main_window = app.get_webview_window("main");
+
     for path in paths {
         let p = Path::new(&path);
         if state.authorize_file(p).is_ok() {
             if let Some(parent) = p.parent() {
                 let _ = state.register_asset_root(parent);
             }
-            state.push_pending_open_file(path.clone());
-            let _ = app.emit("app:open-file-from-os", serde_json::json!({ "path": path }));
+            if let Some(ref main) = main_window {
+                let _ = main.emit("app:open-file-from-os", serde_json::json!({ "path": path }));
+            } else {
+                state.push_pending_open_file(path);
+            }
         }
     }
 }
@@ -94,6 +99,11 @@ pub fn run() {
             window::open_new_window,
             window::get_platform,
             menu::set_app_locale,
+            commands::fs_ops::pick_open_markdown_dialog,
+            commands::fs_ops::pick_save_markdown_dialog,
+            commands::fs_ops::confirm_unsaved_changes,
+            commands::fs_ops::read_markdown,
+            commands::fs_ops::save_markdown,
             commands::spike_ops::init_spike_asset_demo,
             commands::spike_ops::get_pending_open_files,
         ])

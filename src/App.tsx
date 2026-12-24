@@ -1,44 +1,65 @@
-import { useEffect } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useEffect, useRef } from "react";
 import { WysiwygEditor } from "@/components/editor/WysiwygEditor";
 import { SettingsModal } from "@/components/settings/SettingsModal";
+import { Statusbar } from "@/components/statusbar/Statusbar";
 import { Titlebar } from "@/components/titlebar/Titlebar";
 import { useI18n } from "@/i18n/useI18n";
 import {
+  confirmDiscardIfDirty,
+  createNewDocumentWithGuard,
+  handleOsOpenedFile,
+  openDocumentFromPath,
+  openDocumentWithGuard,
+  saveCurrentDocument,
+  saveDocumentAs,
+  saveDocumentToPath,
+} from "@/services/document-actions";
+import {
   getPendingOpenFiles,
   getPlatform,
-  initSpikeAssetDemo,
+  isTauriRuntime,
   onMenuAction,
   onOpenFileFromOs,
   openNewWindow,
 } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
-import { subscribeLocaleChanges, useSettingsStore } from "@/stores/settingsStore";
+import { subscribeSettingsChanges, useSettingsStore } from "@/stores/settingsStore";
 
 export function App() {
   const platform = useEditorStore((s) => s.platform);
+  const filePath = useEditorStore((s) => s.filePath);
   const documentVersion = useEditorStore((s) => s.documentVersion);
   const content = useEditorStore((s) => s.content);
+  const isDirty = useEditorStore((s) => s.isDirty);
+  const lineEnding = useEditorStore((s) => s.lineEnding);
   const assetToken = useEditorStore((s) => s.assetToken);
   const mode = useEditorStore((s) => s.mode);
   const sidebarOpen = useEditorStore((s) => s.sidebarOpen);
   const focusMode = useEditorStore((s) => s.focusMode);
-  const wordCount = useEditorStore((s) => s.wordCount);
-  const lineCount = useEditorStore((s) => s.lineCount);
 
   const setPlatform = useEditorStore((s) => s.setPlatform);
-  const setAssetToken = useEditorStore((s) => s.setAssetToken);
   const updateContent = useEditorStore((s) => s.updateContent);
-  const resetDocument = useEditorStore((s) => s.resetDocument);
   const toggleMode = useEditorStore((s) => s.toggleMode);
   const toggleSidebar = useEditorStore((s) => s.toggleSidebar);
   const toggleFocusMode = useEditorStore((s) => s.toggleFocusMode);
 
   const initSettings = useSettingsStore((s) => s.initSettings);
-  const applyExternalLocaleSetting = useSettingsStore((s) => s.applyExternalLocaleSetting);
+  const applyExternalSettings = useSettingsStore((s) => s.applyExternalSettings);
+  const autoSaveEnabled = useSettingsStore((s) => s.autoSaveEnabled);
+  const autoSaveDelayMs = useSettingsStore((s) => s.autoSaveDelayMs);
   const toggleSettings = useSettingsStore((s) => s.toggleSettings);
   const openSettings = useSettingsStore((s) => s.openSettings);
-  const { t } = useI18n();
 
+  const { t } = useI18n();
+  const translateRef = useRef(t);
+  const closeInProgressRef = useRef(false);
+
+  useEffect(() => {
+    translateRef.current = t;
+  }, [t]);
+
+  // Startup initialization: settings, platform detection, and cold/warm OS file open.
   useEffect(() => {
     let active = true;
 
@@ -48,23 +69,40 @@ export function App() {
       if (!active) return;
       setPlatform(detectedPlatform);
 
-      const spikeDemo = await initSpikeAssetDemo().catch(() => null);
-      if (active && spikeDemo) {
-        setAssetToken(spikeDemo.token);
+      const queryFile = new URLSearchParams(window.location.search).get("file");
+      if (queryFile) {
+        await openDocumentFromPath(queryFile);
+        return;
       }
 
-      // Consume any cold-start OS file-open paths (wired fully to read_markdown in Phase 1).
-      await getPendingOpenFiles().catch(() => []);
+      const pendingFiles = await getPendingOpenFiles().catch(() => []);
+      if (!active || pendingFiles.length === 0) return;
+
+      const [first, ...rest] = pendingFiles;
+      await openDocumentFromPath(first);
+      for (const extraPath of rest) {
+        void openNewWindow(extraPath);
+      }
     })();
 
     let unlistenMenu: (() => void) | undefined;
     let unlistenOsOpen: (() => void) | undefined;
-    let unlistenLocale: (() => void) | undefined;
+    let unlistenSettings: (() => void) | undefined;
 
     void onMenuAction((actionId) => {
+      const tr = translateRef.current;
       switch (actionId) {
         case "file.new":
-          resetDocument(null, "");
+          void createNewDocumentWithGuard(tr);
+          break;
+        case "file.open":
+          void openDocumentWithGuard(tr);
+          break;
+        case "file.save":
+          void saveCurrentDocument(tr);
+          break;
+        case "file.save_as":
+          void saveDocumentAs(tr);
           break;
         case "app.preferences":
           openSettings();
@@ -85,59 +123,131 @@ export function App() {
       unlistenMenu = fn;
     });
 
-    void onOpenFileFromOs((_path) => {
-      // Phase 1 will invoke read_markdown here.
+    void onOpenFileFromOs((openedPath) => {
+      void handleOsOpenedFile(openedPath);
     }).then((fn) => {
       unlistenOsOpen = fn;
     });
 
-    void subscribeLocaleChanges((nextSetting) => {
-      applyExternalLocaleSetting(nextSetting);
+    void subscribeSettingsChanges((patch) => {
+      applyExternalSettings(patch);
     }).then((fn) => {
-      unlistenLocale = fn;
+      unlistenSettings = fn;
     });
 
     return () => {
       active = false;
       unlistenMenu?.();
       unlistenOsOpen?.();
-      unlistenLocale?.();
+      unlistenSettings?.();
     };
   }, [
-    applyExternalLocaleSetting,
+    applyExternalSettings,
     initSettings,
     openSettings,
-    resetDocument,
-    setAssetToken,
     setPlatform,
     toggleFocusMode,
     toggleMode,
     toggleSidebar,
   ]);
 
+  // Global keyboard shortcuts (single-window file & view controls).
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       const mod = event.ctrlKey || event.metaKey;
       if (!mod) return;
 
-      if (event.key === "/") {
+      const key = event.key.toLowerCase();
+      const tr = translateRef.current;
+
+      if (key === "/") {
         event.preventDefault();
         toggleMode();
-      } else if (event.key === ",") {
+      } else if (key === ",") {
         event.preventDefault();
         toggleSettings();
-      } else if (event.shiftKey && event.key.toLowerCase() === "l") {
+      } else if (event.shiftKey && key === "l") {
         event.preventDefault();
         toggleSidebar();
-      } else if (event.shiftKey && event.key.toLowerCase() === "n") {
+      } else if (event.shiftKey && key === "n") {
         event.preventDefault();
         void openNewWindow();
+      } else if (!event.shiftKey && key === "n") {
+        event.preventDefault();
+        void createNewDocumentWithGuard(tr);
+      } else if (!event.shiftKey && key === "o") {
+        event.preventDefault();
+        void openDocumentWithGuard(tr);
+      } else if (event.shiftKey && key === "s") {
+        event.preventDefault();
+        void saveDocumentAs(tr);
+      } else if (!event.shiftKey && key === "s") {
+        event.preventDefault();
+        void saveCurrentDocument(tr);
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [toggleMode, toggleSettings, toggleSidebar]);
+
+  // Debounced auto-save for existing files when enabled in Preferences.
+  useEffect(() => {
+    if (!autoSaveEnabled || !filePath || !isDirty || !isTauriRuntime()) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      void saveDocumentToPath(filePath);
+    }, autoSaveDelayMs);
+
+    return () => window.clearTimeout(timer);
+  }, [autoSaveDelayMs, autoSaveEnabled, content, filePath, isDirty, lineEnding]);
+
+  // Native close confirmation guard when the active document has unsaved edits.
+  useEffect(() => {
+    if (!isTauriRuntime()) {
+      const onBeforeUnload = (event: BeforeUnloadEvent) => {
+        if (useEditorStore.getState().isDirty) {
+          event.preventDefault();
+        }
+      };
+      window.addEventListener("beforeunload", onBeforeUnload);
+      return () => window.removeEventListener("beforeunload", onBeforeUnload);
+    }
+
+    const win = getCurrentWindow();
+    let unlisten: (() => void) | undefined;
+
+    void win
+      .onCloseRequested(async (event) => {
+        if (!useEditorStore.getState().isDirty) {
+          return;
+        }
+        event.preventDefault();
+
+        if (closeInProgressRef.current) {
+          return;
+        }
+        closeInProgressRef.current = true;
+
+        try {
+          const canClose = await confirmDiscardIfDirty(translateRef.current);
+          if (canClose) {
+            await win.destroy();
+          }
+        } finally {
+          closeInProgressRef.current = false;
+        }
+      })
+      .then((fn) => {
+        unlisten = fn;
+      });
+
+    return () => {
+      unlisten?.();
+    };
+  }, []);
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden" data-theme="taut-light">
@@ -161,8 +271,10 @@ export function App() {
               className="mt-4 space-y-1.5 border-t pt-3"
               style={{ borderColor: "var(--taut-border)" }}
             >
+              <div className="truncate" title={filePath ?? undefined}>
+                {t("sidebar.currentFile", { value: filePath ?? t("sidebar.unsavedFile") })}
+              </div>
               <div>{t("sidebar.platform", { value: platform })}</div>
-              <div>{t("sidebar.assetToken", { value: assetToken ?? t("sidebar.webPreview") })}</div>
               <div>
                 {t("sidebar.mode", {
                   value: mode === "wysiwyg" ? t("status.modeWysiwyg") : t("status.modeSource"),
@@ -206,27 +318,7 @@ export function App() {
         </main>
       </div>
 
-      <footer
-        className="flex h-6 shrink-0 select-none items-center justify-between border-t px-3 text-[11px]"
-        style={{
-          backgroundColor: "var(--taut-bg-subtle)",
-          borderColor: "var(--taut-border)",
-          color: "var(--taut-text-muted)",
-        }}
-      >
-        <div className="flex items-center gap-3">
-          <span>{t("status.words", { count: wordCount })}</span>
-          <span>{t("status.lines", { count: lineCount })}</span>
-        </div>
-        <button
-          type="button"
-          onClick={toggleMode}
-          className="rounded px-1.5 py-0.5 transition-colors hover:bg-black/5"
-        >
-          {mode === "wysiwyg" ? t("status.modeWysiwyg") : t("status.modeSource")}
-        </button>
-      </footer>
-
+      <Statusbar />
       <SettingsModal />
     </div>
   );

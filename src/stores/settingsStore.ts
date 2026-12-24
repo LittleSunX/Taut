@@ -5,9 +5,22 @@ import { isValidLocaleSetting, resolveLocale, type Locale, type LocaleSetting } 
 import { isTauriRuntime, syncNativeLocale } from "@/services/tauri-api";
 
 const LOCAL_STORAGE_KEY = "taut.localeSetting";
+const LOCAL_AUTOSAVE_KEY = "taut.autoSaveEnabled";
+const LOCAL_AUTOSAVE_DELAY_KEY = "taut.autoSaveDelayMs";
 const STORE_FILE = "settings.json";
 const STORE_LOCALE_KEY = "localeSetting";
-const LOCALE_CHANGED_EVENT = "settings:locale-changed";
+const STORE_AUTOSAVE_KEY = "autoSaveEnabled";
+const STORE_AUTOSAVE_DELAY_KEY = "autoSaveDelayMs";
+const SETTINGS_SYNC_EVENT = "settings:synced";
+
+export const ALLOWED_AUTOSAVE_DELAYS = [1000, 1500, 3000, 5000] as const;
+const DEFAULT_AUTOSAVE_DELAY_MS = 1500;
+
+interface SyncedSettingsPayload {
+  localeSetting: LocaleSetting;
+  autoSaveEnabled: boolean;
+  autoSaveDelayMs: number;
+}
 
 let tauriStore: LazyStore | null = null;
 
@@ -38,27 +51,49 @@ function getSafeLocalStorage(): Storage | null {
 
 function readLocalStorageSetting(): LocaleSetting {
   const storage = getSafeLocalStorage();
-  if (!storage) {
-    return "system";
-  }
+  if (!storage) return "system";
   try {
     const saved = storage.getItem(LOCAL_STORAGE_KEY);
     if (isValidLocaleSetting(saved)) {
       return saved;
     }
   } catch {
-    // Ignore storage read errors in restricted environments.
+    // Ignore storage read errors.
   }
   return "system";
 }
 
-function writeLocalStorageSetting(setting: LocaleSetting): void {
+function readLocalAutoSaveEnabled(): boolean {
   const storage = getSafeLocalStorage();
-  if (!storage) {
-    return;
-  }
+  if (!storage) return false;
   try {
-    storage.setItem(LOCAL_STORAGE_KEY, setting);
+    return storage.getItem(LOCAL_AUTOSAVE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function readLocalAutoSaveDelay(): number {
+  const storage = getSafeLocalStorage();
+  if (!storage) return DEFAULT_AUTOSAVE_DELAY_MS;
+  try {
+    const parsed = Number(storage.getItem(LOCAL_AUTOSAVE_DELAY_KEY));
+    if (Number.isFinite(parsed) && parsed >= 500 && parsed <= 30000) {
+      return parsed;
+    }
+  } catch {
+    // Fallback to default.
+  }
+  return DEFAULT_AUTOSAVE_DELAY_MS;
+}
+
+function writeLocalSettings(payload: SyncedSettingsPayload): void {
+  const storage = getSafeLocalStorage();
+  if (!storage) return;
+  try {
+    storage.setItem(LOCAL_STORAGE_KEY, payload.localeSetting);
+    storage.setItem(LOCAL_AUTOSAVE_KEY, String(payload.autoSaveEnabled));
+    storage.setItem(LOCAL_AUTOSAVE_DELAY_KEY, String(payload.autoSaveDelayMs));
   } catch {
     // Ignore storage write errors.
   }
@@ -70,75 +105,130 @@ function applyDocumentLang(locale: Locale): void {
   }
 }
 
+async function persistAndBroadcast(payload: SyncedSettingsPayload, locale: Locale): Promise<void> {
+  writeLocalSettings(payload);
+  const store = getTauriStore();
+  if (store) {
+    try {
+      await store.set(STORE_LOCALE_KEY, payload.localeSetting);
+      await store.set(STORE_AUTOSAVE_KEY, payload.autoSaveEnabled);
+      await store.set(STORE_AUTOSAVE_DELAY_KEY, payload.autoSaveDelayMs);
+      await store.save();
+    } catch {
+      // Keep localStorage copy even if store persistence fails.
+    }
+    await emit(SETTINGS_SYNC_EVENT, payload).catch(() => undefined);
+    await syncNativeLocale(locale).catch(() => undefined);
+  }
+}
+
 const initialSetting = readLocalStorageSetting();
 const initialLocale = resolveLocale(initialSetting);
+const initialAutoSaveEnabled = readLocalAutoSaveEnabled();
+const initialAutoSaveDelayMs = readLocalAutoSaveDelay();
 applyDocumentLang(initialLocale);
 
 interface SettingsStoreState {
   localeSetting: LocaleSetting;
   locale: Locale;
+  autoSaveEnabled: boolean;
+  autoSaveDelayMs: number;
   initialized: boolean;
   settingsOpen: boolean;
   initSettings: () => Promise<void>;
   setLocaleSetting: (setting: LocaleSetting) => Promise<void>;
-  applyExternalLocaleSetting: (setting: LocaleSetting) => void;
+  setAutoSaveEnabled: (enabled: boolean) => Promise<void>;
+  setAutoSaveDelayMs: (delayMs: number) => Promise<void>;
+  applyExternalSettings: (payload: Partial<SyncedSettingsPayload>) => void;
   openSettings: () => void;
   closeSettings: () => void;
   toggleSettings: () => void;
 }
 
-export const useSettingsStore = create<SettingsStoreState>((set) => ({
+export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
   localeSetting: initialSetting,
   locale: initialLocale,
+  autoSaveEnabled: initialAutoSaveEnabled,
+  autoSaveDelayMs: initialAutoSaveDelayMs,
   initialized: false,
   settingsOpen: false,
 
   initSettings: async () => {
     const store = getTauriStore();
-    let setting = readLocalStorageSetting();
+    let localeSetting = readLocalStorageSetting();
+    let autoSaveEnabled = readLocalAutoSaveEnabled();
+    let autoSaveDelayMs = readLocalAutoSaveDelay();
 
     if (store) {
       try {
-        const stored = await store.get<unknown>(STORE_LOCALE_KEY);
-        if (isValidLocaleSetting(stored)) {
-          setting = stored;
-          writeLocalStorageSetting(setting);
+        const storedLocale = await store.get<unknown>(STORE_LOCALE_KEY);
+        if (isValidLocaleSetting(storedLocale)) {
+          localeSetting = storedLocale;
+        }
+        const storedAutoSave = await store.get<unknown>(STORE_AUTOSAVE_KEY);
+        if (typeof storedAutoSave === "boolean") {
+          autoSaveEnabled = storedAutoSave;
+        }
+        const storedDelay = await store.get<unknown>(STORE_AUTOSAVE_DELAY_KEY);
+        if (typeof storedDelay === "number" && storedDelay >= 500 && storedDelay <= 30000) {
+          autoSaveDelayMs = storedDelay;
         }
       } catch {
-        // Fallback to localStorage / system default.
+        // Fallback to localStorage / defaults.
       }
     }
 
-    const locale = resolveLocale(setting);
+    const locale = resolveLocale(localeSetting);
     applyDocumentLang(locale);
+    writeLocalSettings({ localeSetting, autoSaveEnabled, autoSaveDelayMs });
     void syncNativeLocale(locale).catch(() => undefined);
-    set({ localeSetting: setting, locale, initialized: true });
+    set({
+      localeSetting,
+      locale,
+      autoSaveEnabled,
+      autoSaveDelayMs,
+      initialized: true,
+    });
   },
 
-  setLocaleSetting: async (setting) => {
-    const locale = resolveLocale(setting);
+  setLocaleSetting: async (localeSetting) => {
+    const locale = resolveLocale(localeSetting);
     applyDocumentLang(locale);
-    writeLocalStorageSetting(setting);
-    set({ localeSetting: setting, locale });
-
-    const store = getTauriStore();
-    if (store) {
-      try {
-        await store.set(STORE_LOCALE_KEY, setting);
-        await store.save();
-      } catch {
-        // Keep localStorage copy even if store persistence fails.
-      }
-      await emit(LOCALE_CHANGED_EVENT, setting).catch(() => undefined);
-      await syncNativeLocale(locale).catch(() => undefined);
-    }
+    const { autoSaveEnabled, autoSaveDelayMs } = get();
+    set({ localeSetting, locale });
+    await persistAndBroadcast({ localeSetting, autoSaveEnabled, autoSaveDelayMs }, locale);
   },
 
-  applyExternalLocaleSetting: (setting) => {
-    const locale = resolveLocale(setting);
+  setAutoSaveEnabled: async (autoSaveEnabled) => {
+    const { localeSetting, locale, autoSaveDelayMs } = get();
+    set({ autoSaveEnabled });
+    await persistAndBroadcast({ localeSetting, autoSaveEnabled, autoSaveDelayMs }, locale);
+  },
+
+  setAutoSaveDelayMs: async (autoSaveDelayMs) => {
+    const { localeSetting, locale, autoSaveEnabled } = get();
+    set({ autoSaveDelayMs });
+    await persistAndBroadcast({ localeSetting, autoSaveEnabled, autoSaveDelayMs }, locale);
+  },
+
+  applyExternalSettings: (payload) => {
+    const current = get();
+    const localeSetting = isValidLocaleSetting(payload.localeSetting)
+      ? payload.localeSetting
+      : current.localeSetting;
+    const autoSaveEnabled =
+      typeof payload.autoSaveEnabled === "boolean"
+        ? payload.autoSaveEnabled
+        : current.autoSaveEnabled;
+    const autoSaveDelayMs =
+      typeof payload.autoSaveDelayMs === "number"
+        ? payload.autoSaveDelayMs
+        : current.autoSaveDelayMs;
+
+    const locale = resolveLocale(localeSetting);
     applyDocumentLang(locale);
-    writeLocalStorageSetting(setting);
-    set({ localeSetting: setting, locale });
+    writeLocalSettings({ localeSetting, autoSaveEnabled, autoSaveDelayMs });
+    set({ localeSetting, locale, autoSaveEnabled, autoSaveDelayMs });
   },
 
   openSettings: () => set({ settingsOpen: true }),
@@ -146,21 +236,28 @@ export const useSettingsStore = create<SettingsStoreState>((set) => ({
   toggleSettings: () => set((state) => ({ settingsOpen: !state.settingsOpen })),
 }));
 
-export async function subscribeLocaleChanges(
-  handler: (setting: LocaleSetting) => void,
+export async function subscribeSettingsChanges(
+  handler: (payload: Partial<SyncedSettingsPayload>) => void,
 ): Promise<UnlistenFn> {
   if (!isTauriRuntime()) {
     const onStorage = (event: StorageEvent) => {
       if (event.key === LOCAL_STORAGE_KEY && isValidLocaleSetting(event.newValue)) {
-        handler(event.newValue);
+        handler({ localeSetting: event.newValue });
+      } else if (event.key === LOCAL_AUTOSAVE_KEY && event.newValue !== null) {
+        handler({ autoSaveEnabled: event.newValue === "true" });
+      } else if (event.key === LOCAL_AUTOSAVE_DELAY_KEY && event.newValue !== null) {
+        const delay = Number(event.newValue);
+        if (Number.isFinite(delay)) {
+          handler({ autoSaveDelayMs: delay });
+        }
       }
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }
 
-  return listen<unknown>(LOCALE_CHANGED_EVENT, (event) => {
-    if (isValidLocaleSetting(event.payload)) {
+  return listen<Partial<SyncedSettingsPayload>>(SETTINGS_SYNC_EVENT, (event) => {
+    if (event.payload && typeof event.payload === "object") {
       handler(event.payload);
     }
   });

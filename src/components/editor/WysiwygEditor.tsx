@@ -51,6 +51,7 @@ export function WysiwygEditor({
     if (!root) return;
 
     let cancelled = false;
+    let hydrated = false;
     let instance: Editor | null = null;
 
     // Clear container in case React 19 StrictMode mounts twice back-to-back.
@@ -61,17 +62,29 @@ export function WysiwygEditor({
       defaultValue: initialContentRef.current,
       getAssetToken: () => assetTokenRef.current,
       getPlatform: () => platformRef.current,
-      onChange: (md) => onChangeRef.current?.(md),
+      onChange: (md) => {
+        if (!hydrated || cancelled) {
+          return;
+        }
+        onChangeRef.current?.(md);
+      },
     }).then((editor) => {
       if (cancelled) {
         void editor.destroy();
         return;
       }
       instance = editor;
+      // Enable dirty change tracking only after initial ProseMirror hydration settles.
+      queueMicrotask(() => {
+        if (!cancelled) {
+          hydrated = true;
+        }
+      });
     });
 
     return () => {
       cancelled = true;
+      hydrated = false;
       const toDestroy = instance;
       instance = null;
       if (toDestroy) {
