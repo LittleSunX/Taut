@@ -11,6 +11,7 @@ import { commonmark } from "@milkdown/kit/preset/commonmark";
 import { gfm } from "@milkdown/kit/preset/gfm";
 import { getMarkdown } from "@milkdown/kit/utils";
 import type { Platform } from "@/services/asset-url";
+import { focusBlockPlugin } from "./focusBlockPlugin";
 import { frontmatterPlugins } from "./frontmatter";
 import { createImageProxyPlugin } from "./imageNodeView";
 import { imeSafePlugin } from "./imeSafeRules";
@@ -53,6 +54,7 @@ export async function createMilkdownEditor(options: CreateMilkdownEditorOptions)
     .use(history)
     .use(listener)
     .use(frontmatterPlugins)
+    .use(focusBlockPlugin)
     .use(imeSafePlugin)
     .use(rawHtmlViewPlugin)
     .use(

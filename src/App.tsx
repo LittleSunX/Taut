@@ -1,7 +1,8 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useRef } from "react";
-import { WysiwygEditor } from "@/components/editor/WysiwygEditor";
+import { EditorContainer, type EditorContainerHandle } from "@/components/editor/EditorContainer";
 import { SettingsModal } from "@/components/settings/SettingsModal";
+import { Sidebar } from "@/components/sidebar/Sidebar";
 import { Statusbar } from "@/components/statusbar/Statusbar";
 import { Titlebar } from "@/components/titlebar/Titlebar";
 import { useI18n } from "@/i18n/useI18n";
@@ -11,6 +12,7 @@ import {
   handleOsOpenedFile,
   openDocumentFromPath,
   openDocumentWithGuard,
+  openWorkspaceWithDialog,
   saveCurrentDocument,
   saveDocumentAs,
   saveDocumentToPath,
@@ -19,47 +21,48 @@ import {
   getPendingOpenFiles,
   getPlatform,
   isTauriRuntime,
+  onActiveFileModified,
   onMenuAction,
   onOpenFileFromOs,
+  onTreeChanged,
   openNewWindow,
+  refreshWorkspaceTree,
 } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
 import { subscribeSettingsChanges, useSettingsStore } from "@/stores/settingsStore";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { normalizePathForCompare } from "@/utils/file-tree";
 
 export function App() {
-  const platform = useEditorStore((s) => s.platform);
   const filePath = useEditorStore((s) => s.filePath);
-  const documentVersion = useEditorStore((s) => s.documentVersion);
   const content = useEditorStore((s) => s.content);
   const isDirty = useEditorStore((s) => s.isDirty);
   const lineEnding = useEditorStore((s) => s.lineEnding);
-  const assetToken = useEditorStore((s) => s.assetToken);
-  const mode = useEditorStore((s) => s.mode);
-  const sidebarOpen = useEditorStore((s) => s.sidebarOpen);
-  const focusMode = useEditorStore((s) => s.focusMode);
 
   const setPlatform = useEditorStore((s) => s.setPlatform);
-  const updateContent = useEditorStore((s) => s.updateContent);
   const toggleMode = useEditorStore((s) => s.toggleMode);
-  const toggleSidebar = useEditorStore((s) => s.toggleSidebar);
   const toggleFocusMode = useEditorStore((s) => s.toggleFocusMode);
+  const toggleTypewriterMode = useEditorStore((s) => s.toggleTypewriterMode);
 
   const initSettings = useSettingsStore((s) => s.initSettings);
   const applyExternalSettings = useSettingsStore((s) => s.applyExternalSettings);
   const autoSaveEnabled = useSettingsStore((s) => s.autoSaveEnabled);
   const autoSaveDelayMs = useSettingsStore((s) => s.autoSaveDelayMs);
+  const sidebarOpen = useSettingsStore((s) => s.sidebarOpen);
+  const toggleSidebarOpen = useSettingsStore((s) => s.toggleSidebarOpen);
   const toggleSettings = useSettingsStore((s) => s.toggleSettings);
   const openSettings = useSettingsStore((s) => s.openSettings);
 
   const { t } = useI18n();
   const translateRef = useRef(t);
   const closeInProgressRef = useRef(false);
+  const editorRef = useRef<EditorContainerHandle | null>(null);
 
   useEffect(() => {
     translateRef.current = t;
   }, [t]);
 
-  // Startup initialization: settings, platform detection, and cold/warm OS file open.
+  // Startup initialization: settings, platform detection, OS file open & watcher events.
   useEffect(() => {
     let active = true;
 
@@ -88,6 +91,9 @@ export function App() {
     let unlistenMenu: (() => void) | undefined;
     let unlistenOsOpen: (() => void) | undefined;
     let unlistenSettings: (() => void) | undefined;
+    let unlistenTree: (() => void) | undefined;
+    let unlistenFileModified: (() => void) | undefined;
+    let treeRefreshTimer: number | null = null;
 
     void onMenuAction((actionId) => {
       const tr = translateRef.current;
@@ -97,6 +103,9 @@ export function App() {
           break;
         case "file.open":
           void openDocumentWithGuard(tr);
+          break;
+        case "file.open_folder":
+          void openWorkspaceWithDialog(tr);
           break;
         case "file.save":
           void saveCurrentDocument(tr);
@@ -108,13 +117,16 @@ export function App() {
           openSettings();
           break;
         case "view.toggle_sidebar":
-          toggleSidebar();
+          void toggleSidebarOpen();
           break;
         case "view.toggle_source":
           toggleMode();
           break;
         case "view.toggle_focus":
           toggleFocusMode();
+          break;
+        case "view.toggle_typewriter":
+          toggleTypewriterMode();
           break;
         default:
           break;
@@ -135,11 +147,52 @@ export function App() {
       unlistenSettings = fn;
     });
 
+    void onTreeChanged((payload) => {
+      const currentRoot = useWorkspaceStore.getState().rootPath;
+      if (!currentRoot) return;
+      if (normalizePathForCompare(payload.root) !== normalizePathForCompare(currentRoot)) {
+        return;
+      }
+      if (treeRefreshTimer !== null) {
+        window.clearTimeout(treeRefreshTimer);
+      }
+      treeRefreshTimer = window.setTimeout(() => {
+        treeRefreshTimer = null;
+        void refreshWorkspaceTree(currentRoot)
+          .then((tree) => useWorkspaceStore.getState().updateTree(tree))
+          .catch(() => undefined);
+      }, 200);
+    }).then((fn) => {
+      unlistenTree = fn;
+    });
+
+    void onActiveFileModified((payload) => {
+      const { filePath: activePath, mtimeMs } = useEditorStore.getState();
+      if (!activePath) return;
+      if (normalizePathForCompare(payload.path) !== normalizePathForCompare(activePath)) {
+        return;
+      }
+      if (mtimeMs !== null && payload.mtimeMs === mtimeMs) {
+        return;
+      }
+      useWorkspaceStore.getState().setExternalConflict({
+        path: payload.path,
+        mtimeMs: payload.mtimeMs,
+      });
+    }).then((fn) => {
+      unlistenFileModified = fn;
+    });
+
     return () => {
       active = false;
+      if (treeRefreshTimer !== null) {
+        window.clearTimeout(treeRefreshTimer);
+      }
       unlistenMenu?.();
       unlistenOsOpen?.();
       unlistenSettings?.();
+      unlistenTree?.();
+      unlistenFileModified?.();
     };
   }, [
     applyExternalSettings,
@@ -148,10 +201,11 @@ export function App() {
     setPlatform,
     toggleFocusMode,
     toggleMode,
-    toggleSidebar,
+    toggleSidebarOpen,
+    toggleTypewriterMode,
   ]);
 
-  // Global keyboard shortcuts (single-window file & view controls).
+  // Global keyboard shortcuts (single-window file, workspace & view controls).
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       const mod = event.ctrlKey || event.metaKey;
@@ -168,13 +222,16 @@ export function App() {
         toggleSettings();
       } else if (event.shiftKey && key === "l") {
         event.preventDefault();
-        toggleSidebar();
+        void toggleSidebarOpen();
       } else if (event.shiftKey && key === "n") {
         event.preventDefault();
         void openNewWindow();
       } else if (!event.shiftKey && key === "n") {
         event.preventDefault();
         void createNewDocumentWithGuard(tr);
+      } else if (event.shiftKey && key === "o") {
+        event.preventDefault();
+        void openWorkspaceWithDialog(tr);
       } else if (!event.shiftKey && key === "o") {
         event.preventDefault();
         void openDocumentWithGuard(tr);
@@ -189,7 +246,7 @@ export function App() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [toggleMode, toggleSettings, toggleSidebar]);
+  }, [toggleMode, toggleSettings, toggleSidebarOpen]);
 
   // Debounced auto-save for existing files when enabled in Preferences.
   useEffect(() => {
@@ -255,67 +312,9 @@ export function App() {
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {sidebarOpen && (
-          <aside
-            className="flex w-60 shrink-0 flex-col border-r p-4 text-xs"
-            style={{
-              backgroundColor: "var(--taut-bg-subtle)",
-              borderColor: "var(--taut-border)",
-              color: "var(--taut-text-muted)",
-            }}
-          >
-            <div className="mb-3 font-semibold uppercase tracking-wider opacity-70">
-              {t("sidebar.title")}
-            </div>
-            <p className="leading-relaxed">{t("sidebar.phase0Hint")}</p>
-            <div
-              className="mt-4 space-y-1.5 border-t pt-3"
-              style={{ borderColor: "var(--taut-border)" }}
-            >
-              <div className="truncate" title={filePath ?? undefined}>
-                {t("sidebar.currentFile", { value: filePath ?? t("sidebar.unsavedFile") })}
-              </div>
-              <div>{t("sidebar.platform", { value: platform })}</div>
-              <div>
-                {t("sidebar.mode", {
-                  value: mode === "wysiwyg" ? t("status.modeWysiwyg") : t("status.modeSource"),
-                })}
-              </div>
-            </div>
-          </aside>
+          <Sidebar onSelectHeading={(heading) => editorRef.current?.scrollToHeading(heading)} />
         )}
-
-        <main
-          className="min-h-0 flex-1 overflow-y-auto"
-          style={{ backgroundColor: "var(--taut-bg)" }}
-        >
-          {mode === "wysiwyg" ? (
-            <WysiwygEditor
-              key={documentVersion}
-              initialContent={content}
-              assetToken={assetToken}
-              platform={platform}
-              focusMode={focusMode}
-              onChange={updateContent}
-            />
-          ) : (
-            <div
-              className="mx-auto h-full w-full px-8 py-8"
-              style={{ maxWidth: "var(--taut-editor-max-width)" }}
-            >
-              <textarea
-                aria-label={t("editor.sourceAriaLabel")}
-                value={content}
-                onChange={(e) => updateContent(e.target.value)}
-                spellCheck={false}
-                className="h-full min-h-[calc(100vh-140px)] w-full resize-none bg-transparent text-sm leading-7 outline-none"
-                style={{
-                  fontFamily: "var(--taut-font-mono)",
-                  color: "var(--taut-text)",
-                }}
-              />
-            </div>
-          )}
-        </main>
+        <EditorContainer ref={editorRef} />
       </div>
 
       <Statusbar />

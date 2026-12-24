@@ -1,0 +1,243 @@
+import { AlertTriangle, Code2, RefreshCw } from "lucide-react";
+import {
+  forwardRef,
+  lazy,
+  Suspense,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
+import { useI18n } from "@/i18n/useI18n";
+import { openDocumentFromPath } from "@/services/document-actions";
+import { useEditorStore } from "@/stores/editorStore";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { extractHeadingsFromMarkdown, type OutlineHeading } from "@/utils/outline";
+import type { SourceEditorHandle } from "./SourceEditor";
+import { WysiwygEditor, type WysiwygEditorHandle } from "./WysiwygEditor";
+
+const LazySourceEditor = lazy(() => import("./SourceEditor"));
+const LARGE_DOCUMENT_LINE_THRESHOLD = 10000;
+
+export interface EditorContainerHandle {
+  scrollToHeading: (heading: OutlineHeading) => void;
+}
+
+export const EditorContainer = forwardRef<EditorContainerHandle>(
+  function EditorContainer(_props, ref) {
+    const platform = useEditorStore((s) => s.platform);
+    const filePath = useEditorStore((s) => s.filePath);
+    const documentVersion = useEditorStore((s) => s.documentVersion);
+    const content = useEditorStore((s) => s.content);
+    const lineCount = useEditorStore((s) => s.lineCount);
+    const assetToken = useEditorStore((s) => s.assetToken);
+    const mode = useEditorStore((s) => s.mode);
+    const focusMode = useEditorStore((s) => s.focusMode);
+    const typewriterMode = useEditorStore((s) => s.typewriterMode);
+    const updateContent = useEditorStore((s) => s.updateContent);
+    const setMode = useEditorStore((s) => s.setMode);
+
+    const headings = useWorkspaceStore((s) => s.headings);
+    const setHeadings = useWorkspaceStore((s) => s.setHeadings);
+    const setActiveHeadingIndex = useWorkspaceStore((s) => s.setActiveHeadingIndex);
+    const externalConflict = useWorkspaceStore((s) => s.externalConflict);
+    const setExternalConflict = useWorkspaceStore((s) => s.setExternalConflict);
+
+    const { t } = useI18n();
+
+    const wysiwygScrollRef = useRef<HTMLDivElement | null>(null);
+    const wysiwygRef = useRef<WysiwygEditorHandle | null>(null);
+    const sourceRef = useRef<SourceEditorHandle | null>(null);
+    const lastScrollRatioRef = useRef(0);
+    const prevModeRef = useRef(mode);
+
+    const [dismissedLargeDocVersion, setDismissedLargeDocVersion] = useState<number | null>(null);
+
+    useImperativeHandle(ref, () => ({
+      scrollToHeading(heading: OutlineHeading) {
+        setActiveHeadingIndex(heading.index);
+        if (mode === "wysiwyg") {
+          wysiwygRef.current?.scrollToHeadingIndex(heading.index);
+        } else {
+          sourceRef.current?.scrollToLine(heading.line);
+        }
+      },
+    }));
+
+    // Throttled Outline extraction (150ms) so typing stays zero-jank
+    useEffect(() => {
+      const timer = window.setTimeout(() => {
+        setHeadings(extractHeadingsFromMarkdown(content));
+      }, 150);
+      return () => window.clearTimeout(timer);
+    }, [content, setHeadings]);
+
+    // Capture & restore approximate scroll ratio when toggling WYSIWYG <-> Source mode
+    useEffect(() => {
+      if (prevModeRef.current === mode) {
+        return;
+      }
+      prevModeRef.current = mode;
+
+      if (mode === "wysiwyg") {
+        requestAnimationFrame(() => {
+          const scroller = wysiwygScrollRef.current;
+          if (!scroller) return;
+          const maxScroll = scroller.scrollHeight - scroller.clientHeight;
+          if (maxScroll > 0) {
+            scroller.scrollTop = lastScrollRatioRef.current * maxScroll;
+          }
+        });
+      }
+    }, [mode]);
+
+    const handleWysiwygScroll = () => {
+      const scroller = wysiwygScrollRef.current;
+      if (!scroller) return;
+
+      const maxScroll = scroller.scrollHeight - scroller.clientHeight;
+      lastScrollRatioRef.current = maxScroll > 0 ? scroller.scrollTop / maxScroll : 0;
+
+      const headingEls = wysiwygRef.current?.getHeadingElements() ?? [];
+      if (headingEls.length === 0) return;
+
+      const scrollerTop = scroller.getBoundingClientRect().top + 80;
+      let currentIndex = 0;
+      for (let i = 0; i < headingEls.length; i++) {
+        if (headingEls[i].getBoundingClientRect().top <= scrollerTop) {
+          currentIndex = i;
+        } else {
+          break;
+        }
+      }
+      setActiveHeadingIndex(currentIndex);
+    };
+
+    const handleSourceTopLineChange = (topLine: number) => {
+      lastScrollRatioRef.current = sourceRef.current?.getScrollRatio() ?? 0;
+      if (headings.length === 0) return;
+      let currentIndex = 0;
+      for (let i = 0; i < headings.length; i++) {
+        if (headings[i].line <= topLine) {
+          currentIndex = i;
+        } else {
+          break;
+        }
+      }
+      setActiveHeadingIndex(currentIndex);
+    };
+
+    const showLargeDocPrompt =
+      mode === "wysiwyg" &&
+      lineCount >= LARGE_DOCUMENT_LINE_THRESHOLD &&
+      dismissedLargeDocVersion !== documentVersion;
+
+    return (
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {/* External modification conflict banner */}
+        {externalConflict && filePath && (
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+              <span>{t("conflict.externalModified")}</span>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setExternalConflict(null);
+                  void openDocumentFromPath(filePath);
+                }}
+                className="flex items-center gap-1 rounded bg-amber-600 px-2.5 py-1 font-medium text-white transition-colors hover:bg-amber-700"
+              >
+                <RefreshCw className="h-3 w-3" />
+                <span>{t("conflict.reload")}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setExternalConflict(null)}
+                className="rounded border border-amber-300 bg-white px-2.5 py-1 font-medium text-amber-900 transition-colors hover:bg-amber-100"
+              >
+                {t("conflict.keepCurrent")}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Friendly large-document recommendation banner (> 10,000 lines) */}
+        {showLargeDocPrompt && (
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-blue-200 bg-blue-50 px-4 py-2 text-xs text-blue-900">
+            <div className="flex items-center gap-2">
+              <Code2 className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+              <span>{t("editor.largeFileHint", { lines: lineCount })}</span>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setMode("source")}
+                className="rounded bg-blue-600 px-2.5 py-1 font-medium text-white transition-colors hover:bg-blue-700"
+              >
+                {t("editor.switchToSource")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDismissedLargeDocVersion(documentVersion)}
+                className="rounded border border-blue-200 bg-white px-2 py-1 text-blue-900 hover:bg-blue-100"
+              >
+                {t("settings.close")}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Main editor surface */}
+        {mode === "wysiwyg" ? (
+          <main
+            ref={wysiwygScrollRef}
+            onScroll={handleWysiwygScroll}
+            className="min-h-0 flex-1 overflow-y-auto"
+            style={{ backgroundColor: "var(--taut-bg)" }}
+          >
+            <WysiwygEditor
+              ref={wysiwygRef}
+              key={documentVersion}
+              initialContent={content}
+              assetToken={assetToken}
+              platform={platform}
+              focusMode={focusMode}
+              typewriterMode={typewriterMode}
+              scrollContainerRef={wysiwygScrollRef}
+              onChange={updateContent}
+            />
+          </main>
+        ) : (
+          <main
+            className="min-h-0 flex-1 overflow-hidden"
+            style={{ backgroundColor: "var(--taut-bg)" }}
+          >
+            <Suspense
+              fallback={
+                <div
+                  className="flex h-full items-center justify-center text-xs opacity-60"
+                  style={{ color: "var(--taut-text-muted)" }}
+                >
+                  {t("editor.loadingSource")}
+                </div>
+              }
+            >
+              <LazySourceEditor
+                ref={sourceRef}
+                key={documentVersion}
+                value={content}
+                initialScrollRatio={lastScrollRatioRef.current}
+                typewriterMode={typewriterMode}
+                onChange={updateContent}
+                onTopVisibleLineChange={handleSourceTopLineChange}
+              />
+            </Suspense>
+          </main>
+        )}
+      </div>
+    );
+  },
+);

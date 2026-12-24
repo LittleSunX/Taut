@@ -14,6 +14,8 @@ pub const MENU_NEW_FILE: &str = "file.new";
 #[cfg(target_os = "macos")]
 pub const MENU_OPEN_FILE: &str = "file.open";
 #[cfg(target_os = "macos")]
+pub const MENU_OPEN_FOLDER: &str = "file.open_folder";
+#[cfg(target_os = "macos")]
 pub const MENU_SAVE_FILE: &str = "file.save";
 #[cfg(target_os = "macos")]
 pub const MENU_SAVE_AS: &str = "file.save_as";
@@ -49,6 +51,18 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
             &MenuItemBuilder::with_id(MENU_OPEN_FILE, if is_zh { "打开…" } else { "Open…" })
                 .accelerator("CmdOrCtrl+O")
                 .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_OPEN_FOLDER,
+                if is_zh {
+                    "打开文件夹…"
+                } else {
+                    "Open Folder…"
+                },
+            )
+            .accelerator("CmdOrCtrl+Shift+O")
+            .build(app)?,
         )
         .separator()
         .item(

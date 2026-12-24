@@ -3,12 +3,17 @@ import {
   confirmUnsavedChanges,
   isTauriRuntime,
   openNewWindow,
+  openWorkspace,
   pickOpenMarkdownDialog,
+  pickOpenWorkspaceDialog,
   pickSaveMarkdownDialog,
   readMarkdown,
   saveMarkdown,
+  watchStandaloneFile,
 } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
+import { useSettingsStore } from "@/stores/settingsStore";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 type TranslateFn = (key: TranslationKey, params?: Record<string, string | number>) => string;
 
@@ -50,6 +55,7 @@ export async function saveDocumentToPath(targetPath: string): Promise<boolean> {
         hasBomSnapshot,
       );
       useEditorStore.getState().markSaved(result, contentSnapshot, lineEndingSnapshot);
+      useWorkspaceStore.getState().setExternalConflict(null);
       return true;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -108,6 +114,7 @@ export async function createNewDocumentWithGuard(t: TranslateFn): Promise<boolea
   if (!canProceed) {
     return false;
   }
+  useWorkspaceStore.getState().setExternalConflict(null);
   useEditorStore.getState().newDocument();
   return true;
 }
@@ -115,7 +122,10 @@ export async function createNewDocumentWithGuard(t: TranslateFn): Promise<boolea
 export async function openDocumentFromPath(path: string): Promise<boolean> {
   try {
     const payload = await readMarkdown(path);
+    useWorkspaceStore.getState().setExternalConflict(null);
     useEditorStore.getState().loadDocument(payload);
+    useWorkspaceStore.getState().expandAncestorsForFile(payload.path);
+    void watchStandaloneFile(payload.path).catch(() => undefined);
     return true;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -148,6 +158,22 @@ export async function openDocumentWithGuard(t: TranslateFn): Promise<boolean> {
   }
 
   return openDocumentFromPath(targetPath);
+}
+
+export async function openWorkspaceWithDialog(t: TranslateFn): Promise<boolean> {
+  if (!isTauriRuntime()) {
+    return false;
+  }
+  const folder = await pickOpenWorkspaceDialog(t("dialog.openFolderTitle"));
+  if (!folder) {
+    return false;
+  }
+  const tree = await openWorkspace(folder);
+  const ws = useWorkspaceStore.getState();
+  ws.setWorkspace(tree);
+  ws.setActiveTab("files");
+  await useSettingsStore.getState().setSidebarOpen(true);
+  return true;
 }
 
 /**

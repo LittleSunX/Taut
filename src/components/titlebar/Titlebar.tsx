@@ -1,10 +1,12 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
+  AlignCenterVertical,
   Code2,
   Copy,
   FilePlus2,
   Focus,
   FolderOpen,
+  FolderTree,
   Menu,
   Minus,
   PanelLeft,
@@ -18,6 +20,7 @@ import { useI18n } from "@/i18n/useI18n";
 import {
   createNewDocumentWithGuard,
   openDocumentWithGuard,
+  openWorkspaceWithDialog,
   saveCurrentDocument,
   saveDocumentAs,
 } from "@/services/document-actions";
@@ -29,12 +32,15 @@ export function Titlebar() {
   const platform = useEditorStore((s) => s.platform);
   const title = useEditorStore((s) => s.title);
   const isDirty = useEditorStore((s) => s.isDirty);
-  const sidebarOpen = useEditorStore((s) => s.sidebarOpen);
   const focusMode = useEditorStore((s) => s.focusMode);
+  const typewriterMode = useEditorStore((s) => s.typewriterMode);
   const mode = useEditorStore((s) => s.mode);
-  const toggleSidebar = useEditorStore((s) => s.toggleSidebar);
   const toggleMode = useEditorStore((s) => s.toggleMode);
   const toggleFocusMode = useEditorStore((s) => s.toggleFocusMode);
+  const toggleTypewriterMode = useEditorStore((s) => s.toggleTypewriterMode);
+
+  const sidebarOpen = useSettingsStore((s) => s.sidebarOpen);
+  const toggleSidebarOpen = useSettingsStore((s) => s.toggleSidebarOpen);
   const openSettings = useSettingsStore((s) => s.openSettings);
 
   const { t } = useI18n();
@@ -173,6 +179,20 @@ export function Titlebar() {
                   type="button"
                   onClick={() => {
                     setMenuOpen(false);
+                    void openWorkspaceWithDialog(t);
+                  }}
+                  className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-black/5"
+                >
+                  <span className="flex items-center gap-2">
+                    <FolderTree className="h-3.5 w-3.5 opacity-70" />
+                    {t("menu.openFolder")}
+                  </span>
+                  <span className="opacity-50">{modKey}+Shift+O</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
                     void saveCurrentDocument(t);
                   }}
                   className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-black/5"
@@ -198,7 +218,7 @@ export function Titlebar() {
                 <button
                   type="button"
                   onClick={() => {
-                    toggleSidebar();
+                    void toggleSidebarOpen();
                     setMenuOpen(false);
                   }}
                   className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-black/5"
@@ -233,6 +253,18 @@ export function Titlebar() {
                     {focusMode ? t("menu.exitFocusMode") : t("menu.focusMode")}
                   </span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleTypewriterMode();
+                    setMenuOpen(false);
+                  }}
+                  className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs hover:bg-black/5"
+                >
+                  <span className="pl-5">
+                    {typewriterMode ? t("menu.exitTypewriterMode") : t("menu.typewriterMode")}
+                  </span>
+                </button>
                 <div className="my-1 border-t" style={{ borderColor: "var(--taut-border)" }} />
                 <button
                   type="button"
@@ -257,7 +289,7 @@ export function Titlebar() {
           type="button"
           title={t("titlebar.toggleSidebar", { shortcut: `${modKey}+Shift+L` })}
           aria-label={t("titlebar.toggleSidebar", { shortcut: `${modKey}+Shift+L` })}
-          onClick={toggleSidebar}
+          onClick={() => void toggleSidebarOpen()}
           className={`flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-black/5 ${
             sidebarOpen ? "bg-black/5 text-slate-900" : ""
           }`}
@@ -307,6 +339,18 @@ export function Titlebar() {
           }`}
         >
           <Focus className="h-3.5 w-3.5" />
+        </button>
+
+        <button
+          type="button"
+          title={t("titlebar.typewriterMode")}
+          aria-label={t("titlebar.typewriterMode")}
+          onClick={toggleTypewriterMode}
+          className={`flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-black/5 ${
+            typewriterMode ? "text-blue-600" : ""
+          }`}
+        >
+          <AlignCenterVertical className="h-3.5 w-3.5" />
         </button>
 
         <button

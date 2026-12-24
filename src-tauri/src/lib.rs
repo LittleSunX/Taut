@@ -2,12 +2,14 @@ mod commands;
 mod menu;
 mod protocol;
 mod state;
+mod watcher;
 mod window;
 
 use std::path::Path;
 use tauri::{Emitter, Manager};
 
 use crate::state::AppState;
+use crate::watcher::WatcherManager;
 
 fn is_markdown_file(path: &Path) -> bool {
     path.extension()
@@ -66,7 +68,9 @@ pub fn run() {
         }
     }
 
-    let builder = tauri::Builder::default().manage(app_state);
+    let builder = tauri::Builder::default()
+        .manage(app_state)
+        .manage(WatcherManager::new());
 
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
@@ -104,6 +108,16 @@ pub fn run() {
             commands::fs_ops::confirm_unsaved_changes,
             commands::fs_ops::read_markdown,
             commands::fs_ops::save_markdown,
+            commands::workspace_ops::pick_open_workspace_dialog,
+            commands::workspace_ops::open_workspace,
+            commands::workspace_ops::refresh_workspace_tree,
+            commands::workspace_ops::watch_standalone_file,
+            commands::workspace_ops::create_file,
+            commands::workspace_ops::create_dir,
+            commands::workspace_ops::rename_entry,
+            commands::workspace_ops::move_entry,
+            commands::workspace_ops::delete_entry,
+            commands::workspace_ops::reveal_in_explorer,
             commands::spike_ops::init_spike_asset_demo,
             commands::spike_ops::get_pending_open_files,
         ])

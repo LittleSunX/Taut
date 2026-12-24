@@ -28,6 +28,23 @@ export interface SaveResult {
   assetToken: string;
 }
 
+export interface FileNode {
+  path: string;
+  name: string;
+  isDir: boolean;
+  children?: FileNode[];
+}
+
+export interface TreeChangedPayload {
+  root: string;
+  paths: string[];
+}
+
+export interface ActiveFileModifiedPayload {
+  path: string;
+  mtimeMs: number;
+}
+
 export interface ConfirmUnsavedOptions {
   title: string;
   message: string;
@@ -134,6 +151,55 @@ export async function saveMarkdown(
   });
 }
 
+export async function pickOpenWorkspaceDialog(title: string): Promise<string | null> {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+  return invoke<string | null>("pick_open_workspace_dialog", { title });
+}
+
+export async function openWorkspace(path: string): Promise<FileNode> {
+  return invoke<FileNode>("open_workspace", { path });
+}
+
+export async function refreshWorkspaceTree(root: string): Promise<FileNode> {
+  return invoke<FileNode>("refresh_workspace_tree", { root });
+}
+
+export async function watchStandaloneFile(path: string): Promise<void> {
+  if (!isTauriRuntime()) {
+    return;
+  }
+  await invoke("watch_standalone_file", { path });
+}
+
+export async function createWorkspaceFile(parent: string, name: string): Promise<FileNode> {
+  return invoke<FileNode>("create_file", { parent, name });
+}
+
+export async function createWorkspaceDir(parent: string, name: string): Promise<FileNode> {
+  return invoke<FileNode>("create_dir", { parent, name });
+}
+
+export async function renameWorkspaceEntry(from: string, newName: string): Promise<FileNode> {
+  return invoke<FileNode>("rename_entry", { from, newName });
+}
+
+export async function moveWorkspaceEntry(from: string, targetDir: string): Promise<FileNode> {
+  return invoke<FileNode>("move_entry", { from, targetDir });
+}
+
+export async function deleteWorkspaceEntry(path: string): Promise<void> {
+  await invoke("delete_entry", { path });
+}
+
+export async function revealInExplorer(path: string): Promise<void> {
+  if (!isTauriRuntime()) {
+    return;
+  }
+  await invoke("reveal_in_explorer", { path });
+}
+
 export async function onMenuAction(handler: (actionId: string) => void): Promise<UnlistenFn> {
   if (!isTauriRuntime()) {
     return () => {};
@@ -146,4 +212,24 @@ export async function onOpenFileFromOs(handler: (path: string) => void): Promise
     return () => {};
   }
   return listen<{ path: string }>("app:open-file-from-os", (event) => handler(event.payload.path));
+}
+
+export async function onTreeChanged(
+  handler: (payload: TreeChangedPayload) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) {
+    return () => {};
+  }
+  return listen<TreeChangedPayload>("fs:tree-changed", (event) => handler(event.payload));
+}
+
+export async function onActiveFileModified(
+  handler: (payload: ActiveFileModifiedPayload) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) {
+    return () => {};
+  }
+  return listen<ActiveFileModifiedPayload>("fs:active-file-modified", (event) =>
+    handler(event.payload),
+  );
 }

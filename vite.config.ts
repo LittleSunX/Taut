@@ -18,6 +18,12 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (!id.includes("node_modules")) return;
+          if (id.includes("@lezer")) {
+            return "lezer";
+          }
+          if (id.includes("@codemirror")) {
+            return "codemirror";
+          }
           if (id.includes("@milkdown") || id.includes("prosemirror")) {
             return "milkdown-prose";
           }

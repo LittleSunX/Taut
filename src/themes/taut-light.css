@@ -181,11 +181,11 @@
 }
 
 .taut-focus-mode .ProseMirror > * {
-  opacity: 0.45;
-  transition: opacity 150ms ease;
+  opacity: 0.36;
+  transition: opacity 160ms ease;
 }
 
-.taut-focus-mode .ProseMirror > *:focus-within,
+.taut-focus-mode .ProseMirror > *.taut-active-block,
 .taut-focus-mode .ProseMirror > *:hover {
   opacity: 1;
 }

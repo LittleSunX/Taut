@@ -50,7 +50,6 @@ interface EditorStoreState {
   saveError: string | null;
   assetToken: string | null;
   mode: EditorMode;
-  sidebarOpen: boolean;
   focusMode: boolean;
   typewriterMode: boolean;
   wordCount: number;
@@ -65,7 +64,6 @@ interface EditorStoreState {
   markSaved: (result: SaveResult, savedContent: string, savedLineEnding: LineEnding) => void;
   setMode: (mode: EditorMode) => void;
   toggleMode: () => void;
-  toggleSidebar: () => void;
   toggleFocusMode: () => void;
   toggleTypewriterMode: () => void;
 }
@@ -87,7 +85,6 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
   saveError: null,
   assetToken: null,
   mode: "wysiwyg",
-  sidebarOpen: false,
   focusMode: false,
   typewriterMode: false,
   wordCount: countWords(INITIAL_WELCOME_MARKDOWN),
@@ -195,7 +192,6 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
 
   setMode: (mode) => set({ mode }),
   toggleMode: () => set((state) => ({ mode: state.mode === "wysiwyg" ? "source" : "wysiwyg" })),
-  toggleSidebar: () => set((state) => ({ sidebarOpen: !state.sidebarOpen })),
   toggleFocusMode: () => set((state) => ({ focusMode: !state.focusMode })),
   toggleTypewriterMode: () => set((state) => ({ typewriterMode: !state.typewriterMode })),
 }));

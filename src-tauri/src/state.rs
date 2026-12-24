@@ -128,7 +128,6 @@ impl AppState {
         guard.insert(key, now);
     }
 
-    #[allow(dead_code)] // Consumed by Phase 2 File Watcher (covered by unit tests).
     pub fn is_recent_self_write(&self, path: &Path) -> bool {
         let key = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
         let mut guard = self.self_write_guard.lock().expect("poisoned lock");
