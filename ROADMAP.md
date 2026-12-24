@@ -1,3 +1,7 @@
+<p align="center">
+  <strong>English</strong> | <a href="ROADMAP.zh-CN.md">简体中文</a>
+</p>
+
 # Taut Roadmap
 
 Taut aims to deliver a fast, open-source, local-first Typora-class Markdown writing experience without Electron bloat.
@@ -30,6 +34,8 @@ All core foundation and daily writing features are implemented and ready for ini
 - [ ] **Optional BYOK AI Writing Assistant**: Bring-your-own-key integration (OpenAI / Claude / local Ollama) strictly as an opt-in module, keeping the core editor lean and offline-first.
 
 ---
+
+<a id="good-first-issues"></a>
 
 ## Good First Issues (Welcome Contributors!)
 

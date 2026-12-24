@@ -1,3 +1,7 @@
+<p align="center">
+  <strong>English</strong> | <a href="SHORTCUTS.zh-CN.md">简体中文</a>
+</p>
+
 # Keyboard Shortcuts
 
 This guide lists the keyboard shortcuts available in Taut across Windows, Linux, and macOS. You can also view this list inside the app under **Preferences → Shortcuts**.

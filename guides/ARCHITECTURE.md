@@ -1,3 +1,7 @@
+<p align="center">
+  <strong>English</strong> | <a href="ARCHITECTURE.zh-CN.md">简体中文</a>
+</p>
+
 # Taut Architecture
 
 This document describes Taut's system architecture, security model, Markdown round-trip guarantees, and performance strategy.

@@ -80,7 +80,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 ## Contributing
 
-Contributions, themes, translations, and bug reports are very welcome! Check [ROADMAP.md](ROADMAP.md#good-first-issues-welcome-contributors) for starter ideas and read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+Contributions, themes, translations, and bug reports are very welcome! Check [ROADMAP.md](ROADMAP.md#good-first-issues) for starter ideas and read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
 ## License
 

@@ -1,3 +1,7 @@
+<p align="center">
+  <strong>English</strong> | <a href="CONTRIBUTING.zh-CN.md">简体中文</a>
+</p>
+
 # Contributing to Taut
 
 Thank you for your interest in contributing to **Taut**!

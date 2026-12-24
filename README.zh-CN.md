@@ -29,11 +29,11 @@
 
 ## 文档指南
 
-- [架构与安全设计（Architecture）](guides/ARCHITECTURE.md)
-- [自定义主题编写规范（Themes）](guides/THEMES.md)
-- [快捷键一览（Shortcuts）](guides/SHORTCUTS.md)
-- [演进路线与新手任务（Roadmap）](ROADMAP.md)
-- [贡献指南（Contributing）](CONTRIBUTING.md)
+- [架构与安全设计](guides/ARCHITECTURE.zh-CN.md)
+- [自定义主题编写规范](guides/THEMES.zh-CN.md)
+- [快捷键一览](guides/SHORTCUTS.zh-CN.md)
+- [演进路线与新手任务](ROADMAP.zh-CN.md)
+- [贡献指南](CONTRIBUTING.zh-CN.md)
 
 ## 下载安装
 
@@ -80,7 +80,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 ## 参与贡献
 
-欢迎提交 PR、主题样式、多语言翻译与问题反馈！你可以在 [ROADMAP.md](ROADMAP.md#good-first-issues-welcome-contributors) 查看适合上手的 `good first issue` 方向，并在提交前阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。
+欢迎提交 PR、主题样式、多语言翻译与问题反馈！你可以在 [演进路线图](ROADMAP.zh-CN.md#good-first-issues) 查看适合上手的 `good first issue` 方向，并在提交前阅读 [贡献指南](CONTRIBUTING.zh-CN.md)。
 
 ## 开源协议
 

@@ -1,3 +1,7 @@
+<p align="center">
+  <strong>English</strong> | <a href="THEMES.zh-CN.md">简体中文</a>
+</p>
+
 # Custom Themes Guide
 
 Taut ships with three built-in Typora-inspired themes and supports dropping custom `.css` files directly into your local configuration directory.
