@@ -68,9 +68,57 @@ jobs:
           cargo clippy --all-targets -- -D warnings
           cargo test
 
-  publish-tauri:
-    name: Build & Publish (${{ matrix.platform }})
+  create-release:
+    name: Create Draft Release
     needs: verify
+    runs-on: ubuntu-latest
+    outputs:
+      release_id: ${{ steps.create.outputs.result }}
+    steps:
+      - name: Create or Reuse Release
+        id: create
+        uses: actions/github-script@v7
+        env:
+          TAG_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }}
+        with:
+          script: |
+            const tagName = process.env.TAG_NAME;
+            const isPrerelease = tagName.includes("-");
+            const body = [
+              `## Taut ${tagName}`,
+              "",
+              "Download the installer for your platform from the assets below / 请从下方附件下载对应平台的安装包：",
+              "- **Windows**: `.msi` or `-setup.exe` (NSIS)",
+              "- **macOS**: `.dmg` (Universal binary for Apple Silicon & Intel)",
+              "- **Linux**: `.AppImage` or `.deb`",
+              "",
+              "> Pre-release build generated automatically by GitHub Actions.",
+            ].join("\n");
+
+            const existing = await github.rest.repos.listReleases({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              per_page: 50,
+            });
+            const matched = existing.data.find((r) => r.tag_name === tagName);
+            if (matched) {
+              return matched.id;
+            }
+
+            const { data } = await github.rest.repos.createRelease({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              tag_name: tagName,
+              name: `Taut ${tagName}`,
+              body,
+              draft: true,
+              prerelease: isPrerelease,
+            });
+            return data.id;
+
+  publish-tauri:
+    name: Build & Upload (${{ matrix.platform }})
+    needs: create-release
     strategy:
       fail-fast: false
       matrix:
@@ -94,7 +142,7 @@ jobs:
         if: matrix.platform == 'ubuntu-22.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -123,15 +171,26 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }}
-          releaseName: "Taut ${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }}"
-          releaseBody: |
-            ## Taut ${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }}
-
-            Download the installer for your platform from the assets below:
-            - **Windows**: `.msi` or `-setup.exe` (NSIS)
-            - **macOS**: `.dmg` (Universal binary for Apple Silicon & Intel)
-            - **Linux**: `.AppImage` or `.deb`
-          releaseDraft: true
-          prerelease: ${{ contains(github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name, '-') }}
+          releaseId: ${{ needs.create-release.outputs.release_id }}
           args: ${{ matrix.args }}
+
+  finalize-release:
+    name: Publish Release
+    needs: [create-release, publish-tauri]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mark Release as Published
+        uses: actions/github-script@v7
+        env:
+          RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
+          TAG_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }}
+        with:
+          script: |
+            const tagName = process.env.TAG_NAME;
+            await github.rest.repos.updateRelease({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              release_id: Number(process.env.RELEASE_ID),
+              draft: false,
+              prerelease: tagName.includes("-"),
+            });
