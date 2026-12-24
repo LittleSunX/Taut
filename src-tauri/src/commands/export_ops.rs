@@ -193,14 +193,17 @@ fn resolve_pandoc_binary(custom_path: Option<&str>) -> String {
         .unwrap_or_else(|| "pandoc".to_string())
 }
 
+#[cfg(target_os = "windows")]
 fn build_hidden_command(program: &str) -> tokio::process::Command {
     let mut cmd = tokio::process::Command::new(program);
-    #[cfg(target_os = "windows")]
-    {
-        // CREATE_NO_WINDOW prevents flashing a console window when running Pandoc.
-        cmd.creation_flags(0x0800_0000);
-    }
+    // CREATE_NO_WINDOW prevents flashing a console window when running Pandoc.
+    cmd.creation_flags(0x0800_0000);
     cmd
+}
+
+#[cfg(not(target_os = "windows"))]
+fn build_hidden_command(program: &str) -> tokio::process::Command {
+    tokio::process::Command::new(program)
 }
 
 #[tauri::command]
