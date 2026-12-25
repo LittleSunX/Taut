@@ -685,9 +685,37 @@
   text-underline-offset: 2px;
 }
 
+.taut-editor .ProseMirror .taut-raw-html {
+  white-space: normal;
+}
+
+.taut-editor .ProseMirror .taut-raw-html pre {
+  white-space: pre-wrap;
+}
+
+.taut-editor .ProseMirror p:has(> .taut-raw-html-block) {
+  line-height: 0;
+  font-size: 0;
+}
+
+.taut-editor .ProseMirror > * + p:has(> .taut-raw-html-block),
+.taut-editor .ProseMirror > p:has(> .taut-raw-html-block) + * {
+  margin-top: 0.9rem;
+}
+
 .taut-editor .ProseMirror .taut-raw-html-block {
   display: block;
   width: 100%;
+  font-size: var(--taut-editor-font-size, 16px);
+  line-height: 1.75;
+}
+
+.taut-editor .ProseMirror .taut-raw-html-block > :first-child {
+  margin-top: 0;
+}
+
+.taut-editor .ProseMirror .taut-raw-html-block > :last-child {
+  margin-bottom: 0;
 }
 
 .taut-editor .ProseMirror .taut-raw-html-block p[align="center"],
@@ -712,10 +740,19 @@
   max-width: 100%;
 }
 
+.taut-editor .ProseMirror .taut-raw-html-block img {
+  margin: 2px 0;
+}
+
 .taut-editor .ProseMirror .taut-raw-html-block a + a,
 .taut-editor .ProseMirror .taut-raw-html-block a + img,
 .taut-editor .ProseMirror .taut-raw-html-block img + a {
   margin-left: 4px;
+}
+
+.taut-editor .ProseMirror .taut-raw-html-block sub {
+  font-size: 0.82em;
+  color: var(--taut-text-muted);
 }
 
 .taut-editor .ProseMirror .taut-raw-html kbd {

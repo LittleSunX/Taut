@@ -96,7 +96,10 @@ function collectActiveThemeCss(): string {
 .ProseMirror table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
 .ProseMirror th, .ProseMirror td { border: 1px solid var(--taut-border); padding: 0.5rem 0.75rem; text-align: left; }
 .ProseMirror th { background: var(--taut-bg-subtle); }
-.ProseMirror img { max-width: 100%; height: auto; border-radius: 6px; }
+.ProseMirror img { display: inline-block; vertical-align: middle; max-width: 100%; height: auto; }
+.ProseMirror img.taut-image { border-radius: 6px; }
+.ProseMirror .taut-raw-html { white-space: normal; }
+.ProseMirror .taut-raw-html-block { display: block; width: 100%; }
 .ProseMirror a { color: var(--taut-accent); }
 ${userStyle}`;
 }

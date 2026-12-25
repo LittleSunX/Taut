@@ -32,6 +32,11 @@
   line-height: 1.85;
 }
 
+[data-theme="newsprint"] .taut-editor .ProseMirror .taut-raw-html-block {
+  font-size: 17px;
+  line-height: 1.85;
+}
+
 [data-theme="newsprint"] .taut-editor .ProseMirror h1 {
   font-weight: 700;
   letter-spacing: -0.02em;
