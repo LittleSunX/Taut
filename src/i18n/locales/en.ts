@@ -163,7 +163,10 @@ export const en = {
   "editor.sourceAriaLabel": "Markdown Source Editor",
   "editor.largeFileHint":
     "This file has {lines} lines. Switching to Source Mode (CodeMirror 6) provides smoother editing.",
+  "editor.largeFileAutoSource":
+    "Large document ({lines} lines) opened directly in Source Mode (CodeMirror 6) to keep editing fast.",
   "editor.switchToSource": "Switch to Source Mode",
+  "editor.switchToWysiwyg": "Open in WYSIWYG Anyway",
   "editor.loadingSource": "Loading source editor…",
   "editor.imageNeedsSave": "Please save this document first (Ctrl+S) before pasting local images.",
   "editor.copiedAsMarkdown": "Copied Markdown to clipboard",

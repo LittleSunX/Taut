@@ -163,7 +163,10 @@ export const zhCN: TranslationMessages = {
   "editor.sourceAriaLabel": "Markdown 源码编辑器",
   "editor.largeFileHint":
     "当前文档共 {lines} 行，建议切换至源代码模式（CodeMirror 6）以获得更流畅的编辑体验。",
+  "editor.largeFileAutoSource":
+    "检测到超大文档（共 {lines} 行），已自动以源代码模式打开以避免卡顿。",
   "editor.switchToSource": "切换至源代码模式",
+  "editor.switchToWysiwyg": "仍切换所见即所得",
   "editor.loadingSource": "正在加载源码编辑器…",
   "editor.imageNeedsSave": "请先保存当前文档（Ctrl+S），再粘贴或拖拽本地图片。",
   "editor.copiedAsMarkdown": "已复制 Markdown 到剪贴板",

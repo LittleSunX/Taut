@@ -11,7 +11,15 @@ export interface EditorNotice {
 }
 
 const LARGE_TEXT_THROTTLE_BYTES = 50_000;
+export const LARGE_DOCUMENT_LINE_THRESHOLD = 10_000;
+export const LARGE_DOCUMENT_BYTE_THRESHOLD = 512_000;
 let metricsTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function isLargeDocument(content: string, lineCount: number): boolean {
+  return (
+    lineCount >= LARGE_DOCUMENT_LINE_THRESHOLD || content.length >= LARGE_DOCUMENT_BYTE_THRESHOLD
+  );
+}
 
 const INITIAL_WELCOME_MARKDOWN = `---
 title: Welcome to Taut
@@ -28,18 +36,89 @@ title: Welcome to Taut
 - Press \`Ctrl+,\` to customize Theme, Typography, Language, Auto-Save, Image rules & Pandoc
 `;
 
-export function countWords(markdown: string): number {
-  const withoutFrontmatter = markdown.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
-  const cjkChars = withoutFrontmatter.match(/[\u4e00-\u9fff\u3400-\u4dbf]/g)?.length ?? 0;
-  const latinWords =
-    withoutFrontmatter.replace(/[\u4e00-\u9fff\u3400-\u4dbf]/g, " ").match(/[A-Za-z0-9_'-]+/g)
-      ?.length ?? 0;
-  return cjkChars + latinWords;
+function skipLeadingFrontmatterOffset(markdown: string): number {
+  const len = markdown.length;
+  if (
+    len < 7 ||
+    markdown.charCodeAt(0) !== 45 ||
+    markdown.charCodeAt(1) !== 45 ||
+    markdown.charCodeAt(2) !== 45
+  ) {
+    return 0;
+  }
+  let pos = 3;
+  if (pos < len && markdown.charCodeAt(pos) === 13) pos++;
+  if (pos >= len || markdown.charCodeAt(pos) !== 10) return 0;
+  pos++;
+
+  while (pos < len) {
+    const lineEnd = markdown.indexOf("\n", pos);
+    const end = lineEnd === -1 ? len : lineEnd;
+    const trimmedEnd = end > pos && markdown.charCodeAt(end - 1) === 13 ? end - 1 : end;
+    if (
+      trimmedEnd - pos === 3 &&
+      markdown.charCodeAt(pos) === 45 &&
+      markdown.charCodeAt(pos + 1) === 45 &&
+      markdown.charCodeAt(pos + 2) === 45
+    ) {
+      return lineEnd === -1 ? len : lineEnd + 1;
+    }
+    if (lineEnd === -1) break;
+    pos = lineEnd + 1;
+  }
+  return 0;
 }
 
+function isWordAsciiCode(code: number): boolean {
+  return (
+    (code >= 48 && code <= 57) || // 0-9
+    (code >= 65 && code <= 90) || // A-Z
+    (code >= 97 && code <= 122) || // a-z
+    code === 95 || // _
+    code === 39 || // '
+    code === 45 // -
+  );
+}
+
+/**
+ * Zero-allocation single-pass word counter supporting CJK characters and Latin/numeric tokens.
+ */
+export function countWords(markdown: string): number {
+  const start = skipLeadingFrontmatterOffset(markdown);
+  const len = markdown.length;
+  let words = 0;
+  let inLatinWord = false;
+
+  for (let i = start; i < len; i++) {
+    const code = markdown.charCodeAt(i);
+    if ((code >= 0x4e00 && code <= 0x9fff) || (code >= 0x3400 && code <= 0x4dbf)) {
+      words++;
+      inLatinWord = false;
+    } else if (isWordAsciiCode(code)) {
+      if (!inLatinWord) {
+        words++;
+        inLatinWord = true;
+      }
+    } else {
+      inLatinWord = false;
+    }
+  }
+  return words;
+}
+
+/**
+ * Zero-allocation single-pass line counter.
+ */
 export function countLines(markdown: string): number {
-  if (!markdown) return 0;
-  return markdown.split(/\r?\n/).length;
+  const len = markdown.length;
+  if (len === 0) return 0;
+  let lines = 1;
+  for (let i = 0; i < len; i++) {
+    if (markdown.charCodeAt(i) === 10) {
+      lines++;
+    }
+  }
+  return lines;
 }
 
 interface EditorStoreState {
@@ -60,6 +139,7 @@ interface EditorStoreState {
   notice: EditorNotice | null;
   assetToken: string | null;
   mode: EditorMode;
+  autoSwitchedLargeDoc: boolean;
   focusMode: boolean;
   typewriterMode: boolean;
   wordCount: number;
@@ -98,6 +178,7 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
   notice: null,
   assetToken: null,
   mode: "wysiwyg",
+  autoSwitchedLargeDoc: false,
   focusMode: false,
   typewriterMode: false,
   wordCount: countWords(INITIAL_WELCOME_MARKDOWN),
@@ -184,24 +265,30 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
     })),
 
   loadDocument: (payload) =>
-    set((state) => ({
-      filePath: payload.path,
-      title: payload.fileName,
-      documentVersion: state.documentVersion + 1,
-      baselineContent: payload.content,
-      baselineLineEnding: payload.lineEnding,
-      content: payload.content,
-      isDirty: false,
-      isInitialWelcome: false,
-      lineEnding: payload.lineEnding,
-      hasBom: payload.hasBom,
-      mtimeMs: payload.mtimeMs,
-      saveStatus: "idle",
-      saveError: null,
-      assetToken: payload.assetToken,
-      wordCount: countWords(payload.content),
-      lineCount: countLines(payload.content),
-    })),
+    set((state) => {
+      const lines = countLines(payload.content);
+      const large = isLargeDocument(payload.content, lines);
+      return {
+        filePath: payload.path,
+        title: payload.fileName,
+        documentVersion: state.documentVersion + 1,
+        baselineContent: payload.content,
+        baselineLineEnding: payload.lineEnding,
+        content: payload.content,
+        isDirty: false,
+        isInitialWelcome: false,
+        lineEnding: payload.lineEnding,
+        hasBom: payload.hasBom,
+        mtimeMs: payload.mtimeMs,
+        saveStatus: "idle",
+        saveError: null,
+        assetToken: payload.assetToken,
+        mode: large ? "source" : state.mode,
+        autoSwitchedLargeDoc: large,
+        wordCount: countWords(payload.content),
+        lineCount: lines,
+      };
+    }),
 
   newDocument: () =>
     set((state) => {
@@ -221,6 +308,7 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
         saveStatus: "idle",
         saveError: null,
         assetToken: null,
+        autoSwitchedLargeDoc: false,
         wordCount: 0,
         lineCount: 0,
       };
@@ -246,8 +334,19 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
       };
     }),
 
-  setMode: (mode) => set({ mode }),
-  toggleMode: () => set((state) => ({ mode: state.mode === "wysiwyg" ? "source" : "wysiwyg" })),
+  setMode: (mode) =>
+    set((state) => ({
+      mode,
+      autoSwitchedLargeDoc: mode === "wysiwyg" ? false : state.autoSwitchedLargeDoc,
+    })),
+  toggleMode: () =>
+    set((state) => {
+      const next = state.mode === "wysiwyg" ? "source" : "wysiwyg";
+      return {
+        mode: next,
+        autoSwitchedLargeDoc: next === "wysiwyg" ? false : state.autoSwitchedLargeDoc,
+      };
+    }),
   toggleFocusMode: () => set((state) => ({ focusMode: !state.focusMode })),
   toggleTypewriterMode: () => set((state) => ({ typewriterMode: !state.typewriterMode })),
 }));

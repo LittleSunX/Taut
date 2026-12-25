@@ -21,6 +21,9 @@ const IGNORED_NAMES: &[&str] = &[
     "desktop.ini",
 ];
 
+const MAX_TREE_DEPTH: usize = 32;
+const MAX_TREE_NODES: usize = 20_000;
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileNode {
@@ -76,46 +79,64 @@ pub fn scan_workspace_tree(dir: &Path) -> Result<FileNode, String> {
         return Err("Workspace path is not a directory".to_string());
     }
 
-    let name = canonical
+    let mut total_nodes = 0usize;
+    scan_dir_recursive(&canonical, 0, &mut total_nodes)
+}
+
+fn scan_dir_recursive(
+    canonical_dir: &Path,
+    depth: usize,
+    total_nodes: &mut usize,
+) -> Result<FileNode, String> {
+    let name = canonical_dir
         .file_name()
         .and_then(|n| n.to_str())
         .map(ToOwned::to_owned)
-        .unwrap_or_else(|| canonical.to_string_lossy().to_string());
+        .unwrap_or_else(|| canonical_dir.to_string_lossy().to_string());
 
     let mut children = Vec::new();
-    let entries = fs::read_dir(&canonical)
-        .map_err(|e| format!("Failed to read directory {}: {e}", canonical.display()))?;
+    if depth < MAX_TREE_DEPTH && *total_nodes < MAX_TREE_NODES {
+        let entries = fs::read_dir(canonical_dir)
+            .map_err(|e| format!("Failed to read directory {}: {e}", canonical_dir.display()))?;
 
-    for entry in entries.flatten() {
-        let entry_path = entry.path();
-        let Some(entry_name) = entry.file_name().to_str().map(ToOwned::to_owned) else {
-            continue;
-        };
-
-        if should_skip_entry_name(&entry_name) {
-            continue;
-        }
-
-        let Ok(file_type) = entry.file_type() else {
-            continue;
-        };
-
-        if file_type.is_symlink() {
-            continue;
-        }
-
-        if file_type.is_dir() {
-            if let Ok(child_dir) = scan_workspace_tree(&entry_path) {
-                children.push(child_dir);
+        for entry in entries.flatten() {
+            if *total_nodes >= MAX_TREE_NODES {
+                break;
             }
-        } else if file_type.is_file() && is_supported_note_file(&entry_path) {
-            let resolved = entry_path.canonicalize().unwrap_or(entry_path);
-            children.push(FileNode {
-                path: resolved.to_string_lossy().to_string(),
-                name: entry_name,
-                is_dir: false,
-                children: None,
-            });
+            let Some(entry_name) = entry.file_name().to_str().map(ToOwned::to_owned) else {
+                continue;
+            };
+
+            if should_skip_entry_name(&entry_name) {
+                continue;
+            }
+
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+
+            if file_type.is_symlink() {
+                continue;
+            }
+
+            // Parent directory is already canonical and symlinks are skipped,
+            // so joining the entry name avoids an expensive per-file canonicalize syscall.
+            let child_path = canonical_dir.join(&entry_name);
+
+            if file_type.is_dir() {
+                *total_nodes += 1;
+                if let Ok(child_dir) = scan_dir_recursive(&child_path, depth + 1, total_nodes) {
+                    children.push(child_dir);
+                }
+            } else if file_type.is_file() && is_supported_note_file(&child_path) {
+                *total_nodes += 1;
+                children.push(FileNode {
+                    path: child_path.to_string_lossy().to_string(),
+                    name: entry_name,
+                    is_dir: false,
+                    children: None,
+                });
+            }
         }
     }
 
@@ -126,7 +147,7 @@ pub fn scan_workspace_tree(dir: &Path) -> Result<FileNode, String> {
     });
 
     Ok(FileNode {
-        path: canonical.to_string_lossy().to_string(),
+        path: canonical_dir.to_string_lossy().to_string(),
         name,
         is_dir: true,
         children: Some(children),
@@ -529,6 +550,35 @@ mod tests {
         // Cannot move directory into itself
         assert!(
             move_entry_inner(&state, Path::new(&folder.path), Path::new(&folder.path)).is_err()
+        );
+    }
+
+    #[test]
+    fn scans_large_1000_file_nested_workspace_quickly() {
+        let dir = tempdir().expect("create tempdir");
+        for folder_idx in 0..20 {
+            let sub = dir.path().join(format!("dir_{folder_idx:02}"));
+            fs::create_dir_all(&sub).expect("create sub");
+            for file_idx in 0..50 {
+                fs::write(sub.join(format!("note_{file_idx:02}.md")), "# Note\n")
+                    .expect("write note");
+            }
+        }
+
+        let started = std::time::Instant::now();
+        let tree = scan_workspace_tree(dir.path()).expect("scan 1000 files");
+        let elapsed = started.elapsed();
+
+        let top_dirs = tree.children.expect("top dirs");
+        assert_eq!(top_dirs.len(), 20);
+        let total_files: usize = top_dirs
+            .iter()
+            .map(|d| d.children.as_ref().map_or(0, Vec::len))
+            .sum();
+        assert_eq!(total_files, 1000);
+        assert!(
+            elapsed.as_secs() < 5,
+            "1000-file scan took too long: {elapsed:?}"
         );
     }
 }

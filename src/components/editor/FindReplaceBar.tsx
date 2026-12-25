@@ -31,15 +31,32 @@ export function FindReplaceBar({
   const findInputRef = useRef<HTMLInputElement | null>(null);
 
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [replacement, setReplacement] = useState("");
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [useRegex, setUseRegex] = useState(false);
   const [activeIdx, setActiveIdx] = useState(0);
 
-  const result = useMemo(
-    () => findTextMatches(content, query, { caseSensitive, useRegex }),
-    [content, query, caseSensitive, useRegex],
-  );
+  // Debounce search query on large documents (>100KB) so typing in Find stays 60fps.
+  useEffect(() => {
+    if (!open || !query) {
+      setDebouncedQuery(query);
+      return;
+    }
+    if (content.length <= 100_000) {
+      setDebouncedQuery(query);
+      return;
+    }
+    const timer = window.setTimeout(() => setDebouncedQuery(query), 120);
+    return () => window.clearTimeout(timer);
+  }, [content.length, open, query]);
+
+  const result = useMemo(() => {
+    if (!open || !debouncedQuery) {
+      return { matches: [], truncated: false, error: null };
+    }
+    return findTextMatches(content, debouncedQuery, { caseSensitive, useRegex });
+  }, [open, content, debouncedQuery, caseSensitive, useRegex]);
 
   const safeIndex = result.matches.length > 0 ? Math.min(activeIdx, result.matches.length - 1) : 0;
 
@@ -72,8 +89,8 @@ export function FindReplaceBar({
 
   const handleReplaceCurrent = () => {
     const target = result.matches[safeIndex];
-    if (!target) return;
-    const nextContent = replaceMatchAt(content, target, replacement, query, {
+    if (!target || !debouncedQuery) return;
+    const nextContent = replaceMatchAt(content, target, replacement, debouncedQuery, {
       caseSensitive,
       useRegex,
     });
@@ -81,7 +98,11 @@ export function FindReplaceBar({
   };
 
   const handleReplaceAll = () => {
-    const res = replaceAllMatches(content, query, replacement, { caseSensitive, useRegex });
+    if (!debouncedQuery) return;
+    const res = replaceAllMatches(content, debouncedQuery, replacement, {
+      caseSensitive,
+      useRegex,
+    });
     if (res.count > 0) {
       onApplyContent(res.nextContent);
       setActiveIdx(0);
@@ -174,11 +195,11 @@ export function FindReplaceBar({
           >
             {result.error
               ? t("find.invalidRegex")
-              : !query
+              : !debouncedQuery
                 ? ""
                 : result.matches.length === 0
                   ? t("find.noResults")
-                  : `${safeIndex + 1} / ${result.matches.length}`}
+                  : `${safeIndex + 1} / ${result.matches.length}${result.truncated ? "+" : ""}`}
           </span>
 
           <button

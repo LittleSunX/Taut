@@ -95,6 +95,7 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
   const onTopVisibleLineRef = useRef(onTopVisibleLineChange);
   const typewriterRef = useRef(typewriterMode);
   const initialValueRef = useRef(value);
+  const lastEmittedValueRef = useRef(value);
   const initialScrollRatioRef = useRef(initialScrollRatio);
 
   useEffect(() => {
@@ -171,7 +172,9 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
         keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
-            onChangeRef.current(update.state.doc.toString());
+            const nextDoc = update.state.doc.toString();
+            lastEmittedValueRef.current = nextDoc;
+            onChangeRef.current(nextDoc);
           }
           if (typewriterRef.current && (update.selectionSet || update.docChanged)) {
             const head = update.state.selection.main.head;
@@ -224,11 +227,13 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
   }, []);
 
   // Keep external reloads (e.g. Open / Reload after external edit) synced into CodeMirror
+  // while skipping O(N) doc.toString() checks during normal typing.
   useEffect(() => {
     const view = viewRef.current;
-    if (!view) return;
+    if (!view || value === lastEmittedValueRef.current) return;
     const currentDoc = view.state.doc.toString();
     if (value !== currentDoc) {
+      lastEmittedValueRef.current = value;
       view.dispatch({
         changes: { from: 0, to: currentDoc.length, insert: value },
       });

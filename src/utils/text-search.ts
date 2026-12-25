@@ -14,8 +14,11 @@ export interface TextMatch {
 
 export interface FindResult {
   matches: TextMatch[];
+  truncated: boolean;
   error: string | null;
 }
+
+export const MAX_TEXT_MATCHES = 10_000;
 
 function escapeRegExp(literal: string): string {
   return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -27,40 +30,13 @@ function buildSearchRegex(query: string, options: FindOptions): RegExp {
   return new RegExp(source, flags);
 }
 
-function buildLineStarts(text: string): number[] {
-  const starts = [0];
-  for (let i = 0; i < text.length; i++) {
-    if (text.charCodeAt(i) === 10) {
-      starts.push(i + 1);
-    }
-  }
-  return starts;
-}
-
-function offsetToLineColumn(
-  lineStarts: number[],
-  offset: number,
-): { line: number; column: number } {
-  let lo = 0;
-  let hi = lineStarts.length - 1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if (lineStarts[mid] <= offset) {
-      lo = mid + 1;
-    } else {
-      hi = mid - 1;
-    }
-  }
-  const lineIdx = Math.max(0, hi);
-  return {
-    line: lineIdx + 1,
-    column: offset - lineStarts[lineIdx],
-  };
-}
-
+/**
+ * Single-pass incremental search that tracks 1-based line and 0-based column
+ * without allocating a full-file line-offset index array, capped at `MAX_TEXT_MATCHES`.
+ */
 export function findTextMatches(content: string, query: string, options: FindOptions): FindResult {
   if (!query) {
-    return { matches: [], error: null };
+    return { matches: [], truncated: false, error: null };
   }
 
   let regex: RegExp;
@@ -69,26 +45,46 @@ export function findTextMatches(content: string, query: string, options: FindOpt
   } catch (err) {
     return {
       matches: [],
+      truncated: false,
       error: err instanceof Error ? err.message : "Invalid regular expression",
     };
   }
 
-  const lineStarts = buildLineStarts(content);
   const matches: TextMatch[] = [];
+  let truncated = false;
+  let line = 1;
+  let lineStart = 0;
+  let scannedUpTo = 0;
   let execMatch: RegExpExecArray | null;
 
   while ((execMatch = regex.exec(content)) !== null) {
+    if (matches.length >= MAX_TEXT_MATCHES) {
+      truncated = true;
+      break;
+    }
+
     const matchedText = execMatch[0];
     const start = execMatch.index;
     const end = start + matchedText.length;
-    const { line, column } = offsetToLineColumn(lineStarts, start);
+
+    // Advance line counter incrementally from previous match offset
+    while (scannedUpTo < start) {
+      const nl = content.indexOf("\n", scannedUpTo);
+      if (nl === -1 || nl >= start) {
+        scannedUpTo = start;
+        break;
+      }
+      line++;
+      lineStart = nl + 1;
+      scannedUpTo = lineStart;
+    }
 
     matches.push({
       index: matches.length,
       start,
       end,
       line,
-      column,
+      column: start - lineStart,
       text: matchedText,
     });
 
@@ -96,12 +92,9 @@ export function findTextMatches(content: string, query: string, options: FindOpt
     if (matchedText.length === 0) {
       regex.lastIndex += 1;
     }
-    if (matches.length >= 10000) {
-      break;
-    }
   }
 
-  return { matches, error: null };
+  return { matches, truncated, error: null };
 }
 
 export function replaceMatchAt(
@@ -131,15 +124,36 @@ export function replaceAllMatches(
   replacement: string,
   options: FindOptions,
 ): { nextContent: string; count: number; error: string | null } {
-  const { matches, error } = findTextMatches(content, query, options);
-  if (error || matches.length === 0) {
-    return { nextContent: content, count: 0, error };
+  if (!query) {
+    return { nextContent: content, count: 0, error: null };
   }
 
-  const regex = buildSearchRegex(query, options);
-  const nextContent = options.useRegex
-    ? content.replace(regex, replacement)
-    : content.replace(regex, () => replacement);
+  let regex: RegExp;
+  try {
+    regex = buildSearchRegex(query, options);
+  } catch (err) {
+    return {
+      nextContent: content,
+      count: 0,
+      error: err instanceof Error ? err.message : "Invalid regular expression",
+    };
+  }
 
-  return { nextContent, count: matches.length, error: null };
+  let count = 0;
+  const nextContent = options.useRegex
+    ? content.replace(regex, (...args) => {
+        count++;
+        const matched = String(args[0] ?? "");
+        try {
+          return matched.replace(new RegExp(query, options.caseSensitive ? "" : "i"), replacement);
+        } catch {
+          return replacement;
+        }
+      })
+    : content.replace(regex, () => {
+        count++;
+        return replacement;
+      });
+
+  return { nextContent, count, error: null };
 }

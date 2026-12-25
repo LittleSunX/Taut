@@ -440,4 +440,33 @@ mod tests {
             "# Fresh\n"
         );
     }
+
+    #[test]
+    fn atomically_reads_and_writes_large_5mb_document_with_bom_and_crlf() {
+        let dir = tempdir().expect("create tempdir");
+        let file = dir.path().join("large-5mb.md");
+
+        // Build ~5MB / 100,000-line Markdown document
+        let line = "- Stress test line with中文 and ASCII 1234567890.\n";
+        let big_content = line.repeat(100_000);
+        assert!(big_content.len() > 4_800_000);
+
+        let state = AppState::new();
+        state
+            .authorize_save_target(&file)
+            .expect("authorize save target");
+
+        let started_write = std::time::Instant::now();
+        let saved = save_markdown_inner(&state, &file, &big_content, LineEnding::Crlf, true)
+            .expect("save 5mb doc");
+        assert!(started_write.elapsed().as_secs() < 5);
+        assert_eq!(saved.file_name, "large-5mb.md");
+
+        let started_read = std::time::Instant::now();
+        let loaded = read_markdown_inner(&state, &file).expect("read 5mb doc");
+        assert!(started_read.elapsed().as_secs() < 5);
+        assert!(loaded.has_bom);
+        assert_eq!(loaded.line_ending, LineEnding::Crlf);
+        assert_eq!(loaded.content.len(), big_content.len());
+    }
 }

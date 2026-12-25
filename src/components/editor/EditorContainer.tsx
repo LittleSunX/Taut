@@ -12,7 +12,7 @@ import {
 import { useI18n } from "@/i18n/useI18n";
 import { openDocumentFromPath } from "@/services/document-actions";
 import { savePastedImage } from "@/services/tauri-api";
-import { useEditorStore } from "@/stores/editorStore";
+import { isLargeDocument, useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { extractHeadingsFromMarkdown, type OutlineHeading } from "@/utils/outline";
@@ -25,7 +25,6 @@ import type { SourceEditorHandle } from "./SourceEditor";
 import { WysiwygEditor, type WysiwygEditorHandle } from "./WysiwygEditor";
 
 const LazySourceEditor = lazy(() => import("./SourceEditor"));
-const LARGE_DOCUMENT_LINE_THRESHOLD = 10000;
 
 export interface EditorContainerHandle {
   scrollToHeading: (heading: OutlineHeading) => void;
@@ -44,6 +43,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
     const lineCount = useEditorStore((s) => s.lineCount);
     const assetToken = useEditorStore((s) => s.assetToken);
     const mode = useEditorStore((s) => s.mode);
+    const autoSwitchedLargeDoc = useEditorStore((s) => s.autoSwitchedLargeDoc);
     const focusMode = useEditorStore((s) => s.focusMode);
     const typewriterMode = useEditorStore((s) => s.typewriterMode);
     const notice = useEditorStore((s) => s.notice);
@@ -198,11 +198,12 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
       },
     }));
 
-    // Throttled Outline extraction (150ms) so typing stays zero-jank
+    // Adaptive throttled Outline extraction (150ms normally, 450ms for >100KB documents)
     useEffect(() => {
+      const delayMs = content.length > 100_000 ? 450 : 150;
       const timer = window.setTimeout(() => {
         setHeadings(extractHeadingsFromMarkdown(content));
-      }, 150);
+      }, delayMs);
       return () => window.clearTimeout(timer);
     }, [content, setHeadings]);
 
@@ -290,10 +291,11 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
       [mode, replaceContentWithReload, updateContent],
     );
 
+    const isLarge = isLargeDocument(content, lineCount);
     const showLargeDocPrompt =
-      mode === "wysiwyg" &&
-      lineCount >= LARGE_DOCUMENT_LINE_THRESHOLD &&
-      dismissedLargeDocVersion !== documentVersion;
+      mode === "wysiwyg" && isLarge && dismissedLargeDocVersion !== documentVersion;
+    const showAutoSourceBanner =
+      mode === "source" && autoSwitchedLargeDoc && dismissedLargeDocVersion !== documentVersion;
 
     return (
       <div className="taut-print-container flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -396,7 +398,38 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
           </div>
         )}
 
-        {/* Friendly large-document recommendation banner (> 10,000 lines) */}
+        {/* Friendly auto-source notice when a huge document opened safely in Source Mode */}
+        {showAutoSourceBanner && (
+          <div
+            style={{ color: "var(--taut-text)" }}
+            className="taut-no-print flex shrink-0 items-center justify-between gap-3 border-b border-blue-500/35 bg-blue-500/10 px-4 py-2 text-xs"
+          >
+            <div className="flex items-center gap-2">
+              <Code2 className="h-3.5 w-3.5 shrink-0 text-blue-500" />
+              <span>{t("editor.largeFileAutoSource", { lines: lineCount })}</span>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setMode("wysiwyg")}
+                style={{ borderColor: "var(--taut-border)" }}
+                className="taut-hover rounded border px-2.5 py-1 font-medium"
+              >
+                {t("editor.switchToWysiwyg")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDismissedLargeDocVersion(documentVersion)}
+                style={{ borderColor: "var(--taut-border)" }}
+                className="taut-hover rounded border px-2 py-1"
+              >
+                {t("settings.close")}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Friendly large-document recommendation banner (> 10,000 lines or > 512KB) */}
         {showLargeDocPrompt && (
           <div
             style={{ color: "var(--taut-text)" }}

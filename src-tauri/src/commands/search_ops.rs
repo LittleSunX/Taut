@@ -12,6 +12,7 @@ use crate::state::AppState;
 
 const MAX_SEARCH_RESULTS: usize = 500;
 const MAX_LINE_PREVIEW_CHARS: usize = 220;
+const MAX_SEARCH_FILE_BYTES: u64 = 16 * 1024 * 1024; // 16 MB per file safety cap
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -46,13 +47,36 @@ fn is_searchable_markdown(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-fn truncate_snippet(line: &str) -> String {
-    if line.chars().count() <= MAX_LINE_PREVIEW_CHARS {
-        return line.to_string();
+/// Builds a bounded preview snippet centered around the match so matches far into
+/// very long lines (e.g. minified blocks or inline base64) stay visible and highlighted.
+/// Returns `(adjusted_char_column, snippet_text)`.
+fn build_centered_snippet(line: &str, char_col: usize, match_len: usize) -> (usize, String) {
+    let total_chars = line.chars().count();
+    if total_chars <= MAX_LINE_PREVIEW_CHARS {
+        return (char_col, line.to_string());
     }
-    let mut out: String = line.chars().take(MAX_LINE_PREVIEW_CHARS).collect();
-    out.push('…');
-    out
+
+    let leading_context = 48usize;
+    let start_char = char_col.saturating_sub(leading_context);
+    let prefix_ellipsis = start_char > 0;
+    let budget = MAX_LINE_PREVIEW_CHARS
+        .saturating_sub(if prefix_ellipsis { 1 } else { 0 })
+        .max(match_len.min(MAX_LINE_PREVIEW_CHARS));
+
+    let window: String = line.chars().skip(start_char).take(budget).collect();
+    let has_trailing = start_char + budget < total_chars;
+
+    let mut out = String::with_capacity(window.len() + 6);
+    if prefix_ellipsis {
+        out.push('…');
+    }
+    out.push_str(&window);
+    if has_trailing {
+        out.push('…');
+    }
+
+    let adjusted_col = char_col.saturating_sub(start_char) + usize::from(prefix_ellipsis);
+    (adjusted_col, out)
 }
 
 pub fn search_workspace_inner(
@@ -139,6 +163,12 @@ pub fn search_workspace_inner(
                 return WalkState::Continue;
             }
 
+            if let Ok(meta) = entry.metadata() {
+                if meta.len() > MAX_SEARCH_FILE_BYTES {
+                    return WalkState::Continue;
+                }
+            }
+
             scanned_files.fetch_add(1, Ordering::Relaxed);
 
             let Ok(content) = fs::read_to_string(path) else {
@@ -160,18 +190,25 @@ pub fn search_workspace_inner(
             let full_path = canonical_file.to_string_lossy().to_string();
 
             for (idx, raw_line) in content.lines().enumerate() {
+                if truncated_flag.load(Ordering::Relaxed) {
+                    break;
+                }
                 if let Some(m) = regex.find(raw_line) {
                     let col = raw_line[..m.start()].chars().count();
                     let match_len = m.as_str().chars().count();
+                    let (snippet_col, line_text) = build_centered_snippet(raw_line, col, match_len);
                     local_matches.push(SearchMatch {
                         path: full_path.clone(),
                         relative_path: rel_path.clone(),
                         file_name: file_name.clone(),
                         line: idx + 1,
-                        column: col,
+                        column: snippet_col,
                         match_len,
-                        line_text: truncate_snippet(raw_line),
+                        line_text,
                     });
+                    if local_matches.len() > max_results {
+                        break;
+                    }
                 }
             }
 
@@ -278,5 +315,55 @@ mod tests {
 
         // Invalid regex returns clean error
         assert!(search_workspace_inner(dir.path(), "[unclosed", false, true, 100).is_err());
+    }
+
+    #[test]
+    fn centers_long_line_snippets_and_handles_large_10mb_workspace_quickly() {
+        let dir = tempdir().expect("create tempdir");
+
+        // Long single-line file (> 5000 chars) with target near the end
+        let long_line = format!("{}NEEDLE_HERE{}", "x".repeat(4000), "y".repeat(1000));
+        fs::write(dir.path().join("longline.md"), &long_line).expect("write longline");
+
+        let long_res =
+            search_workspace_inner(dir.path(), "NEEDLE_HERE", true, false, 100).expect("search");
+        assert_eq!(long_res.matches.len(), 1);
+        let m = &long_res.matches[0];
+        let chars: Vec<char> = m.line_text.chars().collect();
+        let extracted: String = chars[m.column..m.column + m.match_len].iter().collect();
+        assert_eq!(extracted, "NEEDLE_HERE");
+        assert!(chars.len() <= MAX_LINE_PREVIEW_CHARS + 2);
+
+        // Build ~10MB workspace (200 files x ~50KB each)
+        let block =
+            "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Markdown text.\n".repeat(700);
+        for folder_idx in 0..10 {
+            let sub = dir.path().join(format!("section_{folder_idx:02}"));
+            fs::create_dir_all(&sub).expect("create sub");
+            for file_idx in 0..20 {
+                let extra = if file_idx % 4 == 0 {
+                    "TARGET_MARKER_10MB_BENCH\n"
+                } else {
+                    ""
+                };
+                fs::write(
+                    sub.join(format!("doc_{file_idx:02}.md")),
+                    format!("{block}{extra}"),
+                )
+                .expect("write doc");
+            }
+        }
+
+        // Literal search across 10MB should find all 50 markers quickly
+        let res = search_workspace_inner(dir.path(), "TARGET_MARKER_10MB_BENCH", true, false, 500)
+            .expect("10mb search");
+        assert_eq!(res.matches.len(), 50);
+        assert!(!res.truncated);
+
+        // High-frequency match must truncate cleanly at cap without OOM
+        let capped =
+            search_workspace_inner(dir.path(), "Lorem", true, false, 500).expect("capped search");
+        assert_eq!(capped.matches.len(), 500);
+        assert!(capped.truncated);
     }
 }
