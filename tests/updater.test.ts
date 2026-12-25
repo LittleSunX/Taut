@@ -1,4 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import {
+  clearSkippedUpdateVersion,
+  shouldNotifyUpdate,
+  skipCurrentAvailableUpdate,
+} from "@/services/updater-actions";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { computeDownloadPercent, formatBytes, useUpdaterStore } from "@/stores/updaterStore";
 
@@ -86,5 +91,26 @@ describe("updater helpers & state machine", () => {
     // Restore default for subsequent tests
     await useSettingsStore.getState().setAutoCheckUpdates(true);
     useSettingsStore.getState().closeSettings();
+  });
+
+  it("persists skipped update version, suppresses silent check for that version only, and allows manual/newer checks", async () => {
+    expect(shouldNotifyUpdate("0.2.0", null, true)).toBe(true);
+    expect(shouldNotifyUpdate("0.2.0", "0.2.0", true)).toBe(false);
+    expect(shouldNotifyUpdate("0.2.1", "0.2.0", true)).toBe(true);
+    expect(shouldNotifyUpdate("0.2.0", "0.2.0", false)).toBe(true);
+
+    useUpdaterStore.getState().setAvailable({
+      version: "0.2.0",
+      notes: "Optional update",
+      date: "2026-12-25T00:00:00Z",
+    });
+
+    await skipCurrentAvailableUpdate();
+    expect(useSettingsStore.getState().skippedUpdateVersion).toBe("0.2.0");
+    expect(useUpdaterStore.getState().status).toBe("idle");
+    expect(useUpdaterStore.getState().dismissedVersion).toBe("0.2.0");
+
+    await clearSkippedUpdateVersion();
+    expect(useSettingsStore.getState().skippedUpdateVersion).toBeNull();
   });
 });

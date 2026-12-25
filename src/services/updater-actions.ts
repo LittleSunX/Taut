@@ -6,12 +6,22 @@ import type { TranslationKey } from "@/i18n";
 import { confirmDiscardIfDirty } from "@/services/document-actions";
 import { isTauriRuntime } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
+import { useSettingsStore } from "@/stores/settingsStore";
 import { useUpdaterStore } from "@/stores/updaterStore";
 
 type TranslateFn = (key: TranslationKey, params?: Record<string, string | number>) => string;
 
 export const RELEASES_URL = "https://github.com/LittleSunX/Taut/releases";
 const UPDATE_CHECK_TIMEOUT_MS = 15_000;
+
+export function shouldNotifyUpdate(
+  version: string,
+  skippedVersion: string | null,
+  silent: boolean,
+): boolean {
+  if (!silent) return true;
+  return !skippedVersion || version !== skippedVersion;
+}
 
 let activeUpdate: Update | null = null;
 
@@ -81,6 +91,12 @@ export async function checkForAppUpdates(options?: {
   try {
     const update = await check({ timeout: UPDATE_CHECK_TIMEOUT_MS });
     if (update) {
+      const skippedVersion = useSettingsStore.getState().skippedUpdateVersion;
+      if (!shouldNotifyUpdate(update.version, skippedVersion, silent)) {
+        await update.close().catch(() => undefined);
+        return false;
+      }
+
       await disposeActiveUpdate();
       activeUpdate = update;
       useUpdaterStore.getState().setAvailable({
@@ -103,6 +119,20 @@ export async function checkForAppUpdates(options?: {
     }
     return false;
   }
+}
+
+export async function skipCurrentAvailableUpdate(): Promise<void> {
+  const { availableVersion } = useUpdaterStore.getState();
+  if (!availableVersion) return;
+
+  await useSettingsStore.getState().setSkippedUpdateVersion(availableVersion);
+  useUpdaterStore.getState().dismissVersion(availableVersion);
+  await disposeActiveUpdate();
+  useUpdaterStore.getState().setIdle();
+}
+
+export async function clearSkippedUpdateVersion(): Promise<void> {
+  await useSettingsStore.getState().setSkippedUpdateVersion(null);
 }
 
 export async function downloadAndInstallUpdate(t: TranslateFn): Promise<boolean> {
@@ -165,6 +195,9 @@ export async function downloadAndInstallUpdate(t: TranslateFn): Promise<boolean>
     }
 
     useUpdaterStore.getState().setInstalling();
+    if (useSettingsStore.getState().skippedUpdateVersion === update.version) {
+      await useSettingsStore.getState().setSkippedUpdateVersion(null);
+    }
     await update.install();
     await relaunch();
     return true;

@@ -16,6 +16,7 @@ const LOCAL_FONT_SIZE_KEY = "taut.editorFontSize";
 const LOCAL_MAX_WIDTH_KEY = "taut.editorMaxWidth";
 const LOCAL_PANDOC_PATH_KEY = "taut.pandocPath";
 const LOCAL_AUTO_CHECK_UPDATES_KEY = "taut.autoCheckUpdates";
+const LOCAL_SKIPPED_UPDATE_VERSION_KEY = "taut.skippedUpdateVersion";
 
 const STORE_FILE = "settings.json";
 const STORE_LOCALE_KEY = "localeSetting";
@@ -29,6 +30,7 @@ const STORE_FONT_SIZE_KEY = "editorFontSize";
 const STORE_MAX_WIDTH_KEY = "editorMaxWidth";
 const STORE_PANDOC_PATH_KEY = "pandocPath";
 const STORE_AUTO_CHECK_UPDATES_KEY = "autoCheckUpdates";
+const STORE_SKIPPED_UPDATE_VERSION_KEY = "skippedUpdateVersion";
 const SETTINGS_SYNC_EVENT = "settings:synced";
 
 export type SettingsTab = "general" | "appearance" | "images" | "export" | "shortcuts";
@@ -53,6 +55,7 @@ interface SyncedSettingsPayload {
   editorMaxWidth: number;
   pandocPath: string;
   autoCheckUpdates: boolean;
+  skippedUpdateVersion: string | null;
 }
 
 let tauriStore: LazyStore | null = null;
@@ -163,6 +166,7 @@ function writeLocalSettings(payload: SyncedSettingsPayload): void {
     storage.setItem(LOCAL_MAX_WIDTH_KEY, String(payload.editorMaxWidth));
     storage.setItem(LOCAL_PANDOC_PATH_KEY, payload.pandocPath);
     storage.setItem(LOCAL_AUTO_CHECK_UPDATES_KEY, String(payload.autoCheckUpdates));
+    storage.setItem(LOCAL_SKIPPED_UPDATE_VERSION_KEY, payload.skippedUpdateVersion ?? "");
   } catch {
     // Ignore storage write errors.
   }
@@ -197,6 +201,7 @@ async function persistAndBroadcast(payload: SyncedSettingsPayload, locale: Local
       await store.set(STORE_MAX_WIDTH_KEY, payload.editorMaxWidth);
       await store.set(STORE_PANDOC_PATH_KEY, payload.pandocPath);
       await store.set(STORE_AUTO_CHECK_UPDATES_KEY, payload.autoCheckUpdates);
+      await store.set(STORE_SKIPPED_UPDATE_VERSION_KEY, payload.skippedUpdateVersion ?? "");
       await store.save();
     } catch {
       // Keep localStorage copy even if store persistence fails.
@@ -228,6 +233,8 @@ const initialFontSize = readLocalNumber(LOCAL_FONT_SIZE_KEY, 13, 22, DEFAULT_FON
 const initialMaxWidth = readLocalNumber(LOCAL_MAX_WIDTH_KEY, 600, 1100, DEFAULT_MAX_WIDTH);
 const initialPandocPath = readLocalString(LOCAL_PANDOC_PATH_KEY, "");
 const initialAutoCheckUpdates = readLocalBoolean(LOCAL_AUTO_CHECK_UPDATES_KEY, true);
+const initialSkippedUpdateVersion =
+  readLocalString(LOCAL_SKIPPED_UPDATE_VERSION_KEY, "").trim() || null;
 
 applyDocumentLang(initialLocale);
 applyTypographyVars(initialFontSize, initialMaxWidth);
@@ -246,6 +253,7 @@ interface SettingsStoreState {
   editorMaxWidth: number;
   pandocPath: string;
   autoCheckUpdates: boolean;
+  skippedUpdateVersion: string | null;
   initialized: boolean;
   settingsOpen: boolean;
   settingsTab: SettingsTab;
@@ -263,6 +271,7 @@ interface SettingsStoreState {
   setEditorMaxWidth: (maxWidth: number) => Promise<void>;
   setPandocPath: (path: string) => Promise<void>;
   setAutoCheckUpdates: (enabled: boolean) => Promise<void>;
+  setSkippedUpdateVersion: (version: string | null) => Promise<void>;
   applyExternalSettings: (payload: Partial<SyncedSettingsPayload>) => void;
   openSettings: (tab?: SettingsTab) => void;
   setSettingsTab: (tab: SettingsTab) => void;
@@ -283,6 +292,7 @@ function snapshotSynced(state: SettingsStoreState): SyncedSettingsPayload {
     editorMaxWidth: state.editorMaxWidth,
     pandocPath: state.pandocPath,
     autoCheckUpdates: state.autoCheckUpdates,
+    skippedUpdateVersion: state.skippedUpdateVersion,
   };
 }
 
@@ -299,6 +309,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
   editorMaxWidth: initialMaxWidth,
   pandocPath: initialPandocPath,
   autoCheckUpdates: initialAutoCheckUpdates,
+  skippedUpdateVersion: initialSkippedUpdateVersion,
   initialized: false,
   settingsOpen: false,
   settingsTab: "general",
@@ -321,6 +332,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     let editorMaxWidth = readLocalNumber(LOCAL_MAX_WIDTH_KEY, 600, 1100, DEFAULT_MAX_WIDTH);
     let pandocPath = readLocalString(LOCAL_PANDOC_PATH_KEY, "");
     let autoCheckUpdates = readLocalBoolean(LOCAL_AUTO_CHECK_UPDATES_KEY, true);
+    let skippedUpdateVersion = readLocalString(LOCAL_SKIPPED_UPDATE_VERSION_KEY, "").trim() || null;
 
     if (store) {
       try {
@@ -372,6 +384,11 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
         if (typeof storedAutoCheckUpdates === "boolean") {
           autoCheckUpdates = storedAutoCheckUpdates;
         }
+
+        const storedSkippedVersion = await store.get<unknown>(STORE_SKIPPED_UPDATE_VERSION_KEY);
+        if (typeof storedSkippedVersion === "string") {
+          skippedUpdateVersion = storedSkippedVersion.trim() || null;
+        }
       } catch {
         // Fallback to localStorage / defaults.
       }
@@ -393,6 +410,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       editorMaxWidth,
       pandocPath,
       autoCheckUpdates,
+      skippedUpdateVersion,
     });
     void syncNativeLocale(locale).catch(() => undefined);
     set({
@@ -408,6 +426,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       editorMaxWidth,
       pandocPath,
       autoCheckUpdates,
+      skippedUpdateVersion,
       initialized: true,
     });
   },
@@ -481,6 +500,12 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     await persistAndBroadcast(snapshotSynced(get()), get().locale);
   },
 
+  setSkippedUpdateVersion: async (version) => {
+    const normalized = version && version.trim().length > 0 ? version.trim() : null;
+    set({ skippedUpdateVersion: normalized });
+    await persistAndBroadcast(snapshotSynced(get()), get().locale);
+  },
+
   applyExternalSettings: (payload) => {
     const current = get();
     const localeSetting = isValidLocaleSetting(payload.localeSetting)
@@ -521,6 +546,12 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       typeof payload.autoCheckUpdates === "boolean"
         ? payload.autoCheckUpdates
         : current.autoCheckUpdates;
+    const skippedUpdateVersion =
+      payload.skippedUpdateVersion === null
+        ? null
+        : typeof payload.skippedUpdateVersion === "string"
+          ? payload.skippedUpdateVersion.trim() || null
+          : current.skippedUpdateVersion;
 
     const locale = resolveLocale(localeSetting);
     applyDocumentLang(locale);
@@ -538,6 +569,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       editorMaxWidth,
       pandocPath,
       autoCheckUpdates,
+      skippedUpdateVersion,
     });
     set({
       localeSetting,
@@ -552,6 +584,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       editorMaxWidth,
       pandocPath,
       autoCheckUpdates,
+      skippedUpdateVersion,
     });
   },
 

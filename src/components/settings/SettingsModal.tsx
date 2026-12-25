@@ -27,8 +27,10 @@ import {
 import { BUILTIN_THEMES, type BuiltinThemeId } from "@/services/theme-manager";
 import {
   checkForAppUpdates,
+  clearSkippedUpdateVersion,
   downloadAndInstallUpdate,
   openReleasesPage,
+  skipCurrentAvailableUpdate,
 } from "@/services/updater-actions";
 import { useEditorStore } from "@/stores/editorStore";
 import { ALLOWED_AUTOSAVE_DELAYS, useSettingsStore } from "@/stores/settingsStore";
@@ -132,6 +134,7 @@ export function SettingsModal() {
   const editorMaxWidth = useSettingsStore((s) => s.editorMaxWidth);
   const pandocPath = useSettingsStore((s) => s.pandocPath);
   const autoCheckUpdates = useSettingsStore((s) => s.autoCheckUpdates);
+  const skippedUpdateVersion = useSettingsStore((s) => s.skippedUpdateVersion);
   const setAutoSaveEnabled = useSettingsStore((s) => s.setAutoSaveEnabled);
   const setAutoSaveDelayMs = useSettingsStore((s) => s.setAutoSaveDelayMs);
   const setThemeId = useSettingsStore((s) => s.setThemeId);
@@ -450,6 +453,32 @@ export function SettingsModal() {
                     </button>
                   </div>
 
+                  {skippedUpdateVersion &&
+                    updateStatus !== "available" &&
+                    updateStatus !== "downloading" &&
+                    updateStatus !== "installing" && (
+                      <div
+                        className="flex items-center justify-between gap-2 rounded-md border px-3 py-1.5 text-xs"
+                        style={{
+                          borderColor: "var(--taut-border)",
+                          backgroundColor: "var(--taut-bg-subtle)",
+                          color: "var(--taut-text-muted)",
+                        }}
+                      >
+                        <span>
+                          {t("settings.updateSkippedHint", { version: skippedUpdateVersion })}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void clearSkippedUpdateVersion()}
+                          style={{ color: "var(--taut-accent)" }}
+                          className="shrink-0 whitespace-nowrap font-medium hover:underline"
+                        >
+                          {t("settings.updateClearSkipped")}
+                        </button>
+                      </div>
+                    )}
+
                   {updateStatus === "up-to-date" && (
                     <div
                       className="flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs"
@@ -480,16 +509,29 @@ export function SettingsModal() {
                             {t("settings.updateAvailableTitle", { version: availableVersion })}
                           </span>
                           {updateStatus === "available" && (
-                            <button
-                              type="button"
-                              onClick={() => void downloadAndInstallUpdate(t)}
-                              style={{ backgroundColor: "var(--taut-accent)" }}
-                              className="shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium text-white transition-opacity hover:opacity-90"
-                            >
-                              {downloadedReady
-                                ? t("settings.updateInstallRestart")
-                                : t("settings.updateDownloadInstall")}
-                            </button>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => void skipCurrentAvailableUpdate()}
+                                style={{
+                                  borderColor: "var(--taut-border)",
+                                  color: "var(--taut-text-muted)",
+                                }}
+                                className="shrink-0 whitespace-nowrap rounded-md border px-2 py-1 text-xs font-medium transition-colors taut-hover"
+                              >
+                                {t("settings.updateSkipVersion")}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void downloadAndInstallUpdate(t)}
+                                style={{ backgroundColor: "var(--taut-accent)" }}
+                                className="shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium text-white transition-opacity hover:opacity-90"
+                              >
+                                {downloadedReady
+                                  ? t("settings.updateInstallRestart")
+                                  : t("settings.updateDownloadInstall")}
+                              </button>
+                            </div>
                           )}
                         </div>
 

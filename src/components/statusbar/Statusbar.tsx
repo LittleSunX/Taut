@@ -15,6 +15,7 @@ export function Statusbar() {
   const setLineEnding = useEditorStore((s) => s.setLineEnding);
   const toggleMode = useEditorStore((s) => s.toggleMode);
   const openSettings = useSettingsStore((s) => s.openSettings);
+  const skippedUpdateVersion = useSettingsStore((s) => s.skippedUpdateVersion);
 
   const updateStatus = useUpdaterStore((s) => s.status);
   const availableVersion = useUpdaterStore((s) => s.availableVersion);
@@ -27,7 +28,8 @@ export function Statusbar() {
   const showUpdateBadge =
     (updateStatus === "available" &&
       Boolean(availableVersion) &&
-      dismissedVersion !== availableVersion) ||
+      dismissedVersion !== availableVersion &&
+      skippedUpdateVersion !== availableVersion) ||
     updateStatus === "downloading" ||
     updateStatus === "installing";
 
