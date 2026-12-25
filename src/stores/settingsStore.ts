@@ -18,6 +18,7 @@ const LOCAL_PANDOC_PATH_KEY = "taut.pandocPath";
 const LOCAL_AUTO_CHECK_UPDATES_KEY = "taut.autoCheckUpdates";
 const LOCAL_SKIPPED_UPDATE_VERSION_KEY = "taut.skippedUpdateVersion";
 const LOCAL_RESTORE_SESSION_KEY = "taut.restoreLastSession";
+const LOCAL_OPEN_IN_NEW_TAB_KEY = "taut.openFilesInNewTab";
 
 const STORE_FILE = "settings.json";
 const STORE_LOCALE_KEY = "localeSetting";
@@ -33,6 +34,7 @@ const STORE_PANDOC_PATH_KEY = "pandocPath";
 const STORE_AUTO_CHECK_UPDATES_KEY = "autoCheckUpdates";
 const STORE_SKIPPED_UPDATE_VERSION_KEY = "skippedUpdateVersion";
 const STORE_RESTORE_SESSION_KEY = "restoreLastSession";
+const STORE_OPEN_IN_NEW_TAB_KEY = "openFilesInNewTab";
 const SETTINGS_SYNC_EVENT = "settings:synced";
 
 export type SettingsTab = "general" | "appearance" | "images" | "export" | "shortcuts";
@@ -59,6 +61,7 @@ interface SyncedSettingsPayload {
   autoCheckUpdates: boolean;
   skippedUpdateVersion: string | null;
   restoreLastSession: boolean;
+  openFilesInNewTab: boolean;
 }
 
 let tauriStore: LazyStore | null = null;
@@ -171,6 +174,7 @@ function writeLocalSettings(payload: SyncedSettingsPayload): void {
     storage.setItem(LOCAL_AUTO_CHECK_UPDATES_KEY, String(payload.autoCheckUpdates));
     storage.setItem(LOCAL_SKIPPED_UPDATE_VERSION_KEY, payload.skippedUpdateVersion ?? "");
     storage.setItem(LOCAL_RESTORE_SESSION_KEY, String(payload.restoreLastSession));
+    storage.setItem(LOCAL_OPEN_IN_NEW_TAB_KEY, String(payload.openFilesInNewTab));
   } catch {
     // Ignore storage write errors.
   }
@@ -207,6 +211,7 @@ async function persistAndBroadcast(payload: SyncedSettingsPayload, locale: Local
       await store.set(STORE_AUTO_CHECK_UPDATES_KEY, payload.autoCheckUpdates);
       await store.set(STORE_SKIPPED_UPDATE_VERSION_KEY, payload.skippedUpdateVersion ?? "");
       await store.set(STORE_RESTORE_SESSION_KEY, payload.restoreLastSession);
+      await store.set(STORE_OPEN_IN_NEW_TAB_KEY, payload.openFilesInNewTab);
       await store.save();
     } catch {
       // Keep localStorage copy even if store persistence fails.
@@ -241,6 +246,7 @@ const initialAutoCheckUpdates = readLocalBoolean(LOCAL_AUTO_CHECK_UPDATES_KEY, t
 const initialSkippedUpdateVersion =
   readLocalString(LOCAL_SKIPPED_UPDATE_VERSION_KEY, "").trim() || null;
 const initialRestoreLastSession = readLocalBoolean(LOCAL_RESTORE_SESSION_KEY, true);
+const initialOpenFilesInNewTab = readLocalBoolean(LOCAL_OPEN_IN_NEW_TAB_KEY, true);
 
 applyDocumentLang(initialLocale);
 applyTypographyVars(initialFontSize, initialMaxWidth);
@@ -261,6 +267,7 @@ interface SettingsStoreState {
   autoCheckUpdates: boolean;
   skippedUpdateVersion: string | null;
   restoreLastSession: boolean;
+  openFilesInNewTab: boolean;
   initialized: boolean;
   settingsOpen: boolean;
   settingsTab: SettingsTab;
@@ -282,6 +289,7 @@ interface SettingsStoreState {
   setAutoCheckUpdates: (enabled: boolean) => Promise<void>;
   setSkippedUpdateVersion: (version: string | null) => Promise<void>;
   setRestoreLastSession: (enabled: boolean) => Promise<void>;
+  setOpenFilesInNewTab: (enabled: boolean) => Promise<void>;
   applyExternalSettings: (payload: Partial<SyncedSettingsPayload>) => void;
   openSettings: (tab?: SettingsTab) => void;
   setSettingsTab: (tab: SettingsTab) => void;
@@ -309,6 +317,7 @@ function snapshotSynced(state: SettingsStoreState): SyncedSettingsPayload {
     autoCheckUpdates: state.autoCheckUpdates,
     skippedUpdateVersion: state.skippedUpdateVersion,
     restoreLastSession: state.restoreLastSession,
+    openFilesInNewTab: state.openFilesInNewTab,
   };
 }
 
@@ -327,6 +336,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
   autoCheckUpdates: initialAutoCheckUpdates,
   skippedUpdateVersion: initialSkippedUpdateVersion,
   restoreLastSession: initialRestoreLastSession,
+  openFilesInNewTab: initialOpenFilesInNewTab,
   initialized: false,
   settingsOpen: false,
   settingsTab: "general",
@@ -353,6 +363,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     let autoCheckUpdates = readLocalBoolean(LOCAL_AUTO_CHECK_UPDATES_KEY, true);
     let skippedUpdateVersion = readLocalString(LOCAL_SKIPPED_UPDATE_VERSION_KEY, "").trim() || null;
     let restoreLastSession = readLocalBoolean(LOCAL_RESTORE_SESSION_KEY, true);
+    let openFilesInNewTab = readLocalBoolean(LOCAL_OPEN_IN_NEW_TAB_KEY, true);
 
     if (store) {
       try {
@@ -414,6 +425,11 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
         if (typeof storedRestoreSession === "boolean") {
           restoreLastSession = storedRestoreSession;
         }
+
+        const storedOpenInNewTab = await store.get<unknown>(STORE_OPEN_IN_NEW_TAB_KEY);
+        if (typeof storedOpenInNewTab === "boolean") {
+          openFilesInNewTab = storedOpenInNewTab;
+        }
       } catch {
         // Fallback to localStorage / defaults.
       }
@@ -437,6 +453,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       autoCheckUpdates,
       skippedUpdateVersion,
       restoreLastSession,
+      openFilesInNewTab,
     });
     void syncNativeLocale(locale).catch(() => undefined);
     set({
@@ -454,6 +471,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       autoCheckUpdates,
       skippedUpdateVersion,
       restoreLastSession,
+      openFilesInNewTab,
       initialized: true,
     });
   },
@@ -538,6 +556,11 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     await persistAndBroadcast(snapshotSynced(get()), get().locale);
   },
 
+  setOpenFilesInNewTab: async (openFilesInNewTab) => {
+    set({ openFilesInNewTab });
+    await persistAndBroadcast(snapshotSynced(get()), get().locale);
+  },
+
   applyExternalSettings: (payload) => {
     const current = get();
     const localeSetting = isValidLocaleSetting(payload.localeSetting)
@@ -588,6 +611,10 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       typeof payload.restoreLastSession === "boolean"
         ? payload.restoreLastSession
         : current.restoreLastSession;
+    const openFilesInNewTab =
+      typeof payload.openFilesInNewTab === "boolean"
+        ? payload.openFilesInNewTab
+        : current.openFilesInNewTab;
 
     const locale = resolveLocale(localeSetting);
     applyDocumentLang(locale);
@@ -607,6 +634,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       autoCheckUpdates,
       skippedUpdateVersion,
       restoreLastSession,
+      openFilesInNewTab,
     });
     set({
       localeSetting,
@@ -623,6 +651,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       autoCheckUpdates,
       skippedUpdateVersion,
       restoreLastSession,
+      openFilesInNewTab,
     });
   },
 

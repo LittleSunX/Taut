@@ -8,17 +8,20 @@ This guide lists the keyboard shortcuts available in Taut across Windows, Linux,
 
 ## File & Window
 
-| Action                | Windows / Linux    | macOS           |
-| :-------------------- | :----------------- | :-------------- |
-| New Document          | `Ctrl + N`         | `⌘ + N`         |
-| New Window            | `Ctrl + Shift + N` | `⌘ + Shift + N` |
-| Open File             | `Ctrl + O`         | `⌘ + O`         |
-| Open Workspace Folder | `Ctrl + Shift + O` | `⌘ + Shift + O` |
-| Quick Open            | `Ctrl + E`         | `⌘ + E`         |
-| Save                  | `Ctrl + S`         | `⌘ + S`         |
-| Save As               | `Ctrl + Shift + S` | `⌘ + Shift + S` |
-| Print / Export PDF    | `Ctrl + P`         | `⌘ + P`         |
-| Open Preferences      | `Ctrl + ,`         | `⌘ + ,`         |
+| Action                | Windows / Linux                     | macOS                               |
+| :-------------------- | :---------------------------------- | :---------------------------------- |
+| New Document          | `Ctrl + N`                          | `⌘ + N`                             |
+| New Window            | `Ctrl + Shift + N`                  | `⌘ + Shift + N`                     |
+| Open File             | `Ctrl + O`                          | `⌘ + O`                             |
+| Open Workspace Folder | `Ctrl + Shift + O`                  | `⌘ + Shift + O`                     |
+| Quick Open            | `Ctrl + E`                          | `⌘ + E`                             |
+| Close Active Tab      | `Ctrl + W`                          | `⌘ + W`                             |
+| Reopen Closed Tab     | `Ctrl + Shift + T`                  | `⌘ + Shift + T`                     |
+| Next / Previous Tab   | `Ctrl + Tab` / `Ctrl + Shift + Tab` | `Ctrl + Tab` / `Ctrl + Shift + Tab` |
+| Save                  | `Ctrl + S`                          | `⌘ + S`                             |
+| Save As               | `Ctrl + Shift + S`                  | `⌘ + Shift + S`                     |
+| Print / Export PDF    | `Ctrl + P`                          | `⌘ + P`                             |
+| Open Preferences      | `Ctrl + ,`                          | `⌘ + ,`                             |
 
 ## Edit & Search
 

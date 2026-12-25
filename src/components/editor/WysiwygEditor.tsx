@@ -2,9 +2,12 @@ import { editorViewCtx, type Editor } from "@milkdown/kit/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { resolveAssetUrl, type Platform } from "@/services/asset-url";
-import { isTauriRuntime } from "@/services/tauri-api";
+import { isTauriRuntime, revealLocalImage, trashLocalImage } from "@/services/tauri-api";
+import { useEditorStore } from "@/stores/editorStore";
 import type { EditorCommandId, EditorCommandPayload, EditorCommandResult } from "./editor-commands";
+import { ImagePopover, type ImagePopoverTarget } from "./ImagePopover";
 import { LinkPopover, type LinkPopoverState } from "./LinkPopover";
+import { deleteBlockNode } from "./milkdown/blockNodeUtils";
 import { createMilkdownEditor } from "./milkdown/createMilkdownEditor";
 import { executeWysiwygCommand, getWysiwygSelectedText } from "./milkdown/executeWysiwygCommand";
 import {
@@ -83,6 +86,9 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
     const initialContentRef = useRef(initialContent);
     const [tableToolbarPos, setTableToolbarPos] = useState<TableToolbarPosition | null>(null);
     const [linkPopoverState, setLinkPopoverState] = useState<LinkPopoverState | null>(null);
+    const [imagePopoverTarget, setImagePopoverTarget] = useState<ImagePopoverTarget | null>(null);
+    const activeImageElRef = useRef<HTMLImageElement | null>(null);
+    const docFilePath = useEditorStore((s) => s.filePath);
 
     const updateTableToolbar = useCallback(() => {
       const container = containerRef.current;
@@ -268,6 +274,137 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       view.focus();
     }, []);
 
+    const openImagePopoverForElement = useCallback(
+      (imgEl: HTMLImageElement) => {
+        const container = containerRef.current;
+        const editor = editorInstanceRef.current;
+        if (!container || !editor || !container.contains(imgEl)) {
+          setImagePopoverTarget(null);
+          activeImageElRef.current = null;
+          return;
+        }
+        let view;
+        try {
+          view = editor.ctx.get(editorViewCtx);
+        } catch {
+          setImagePopoverTarget(null);
+          return;
+        }
+        let pos: number;
+        try {
+          pos = view.posAtDOM(imgEl, 0);
+        } catch {
+          setImagePopoverTarget(null);
+          return;
+        }
+        let node = view.state.doc.nodeAt(pos);
+        if (!node || node.type.name !== "image") {
+          const prevNode = pos > 0 ? view.state.doc.nodeAt(pos - 1) : null;
+          if (prevNode && prevNode.type.name === "image") {
+            pos -= 1;
+            node = prevNode;
+          } else {
+            setImagePopoverTarget(null);
+            return;
+          }
+        }
+        const rect = imgEl.getBoundingClientRect();
+        const scroller = scrollContainerRef?.current;
+        const scrollerRect = scroller
+          ? scroller.getBoundingClientRect()
+          : { top: 44, bottom: window.innerHeight - 28 };
+        if (rect.bottom < scrollerRect.top + 8 || rect.top > scrollerRect.bottom - 8) {
+          setImagePopoverTarget(null);
+          return;
+        }
+
+        activeImageElRef.current = imgEl;
+        setLinkPopoverState(null);
+        setImagePopoverTarget({
+          pos,
+          nodeSize: node.nodeSize,
+          src: String(node.attrs.src ?? ""),
+          alt: String(node.attrs.alt ?? ""),
+          title: String(node.attrs.title ?? ""),
+          anchorRect: {
+            top: rect.top,
+            bottom: rect.bottom,
+            left: rect.left,
+            right: rect.right,
+          },
+        });
+      },
+      [scrollContainerRef],
+    );
+
+    const handleUpdateImage = useCallback(
+      (target: ImagePopoverTarget, next: { src: string; alt: string }) => {
+        const editor = editorInstanceRef.current;
+        if (!editor) return;
+        const view = editor.ctx.get(editorViewCtx);
+        const node = view.state.doc.nodeAt(target.pos);
+        if (!node || node.type.name !== "image") {
+          setImagePopoverTarget(null);
+          return;
+        }
+        view.dispatch(
+          view.state.tr.setNodeMarkup(target.pos, undefined, {
+            ...node.attrs,
+            src: next.src,
+            alt: next.alt,
+          }),
+        );
+        view.focus();
+        requestAnimationFrame(() => {
+          const el = activeImageElRef.current;
+          if (el && containerRef.current?.contains(el)) {
+            openImagePopoverForElement(el);
+          } else {
+            setImagePopoverTarget(null);
+          }
+        });
+      },
+      [openImagePopoverForElement],
+    );
+
+    const handleRevealImage = useCallback((rawSrc: string) => {
+      const token = assetTokenRef.current;
+      if (!token) return;
+      void revealLocalImage(token, rawSrc).catch((err) => {
+        useEditorStore.getState().showNotice({
+          kind: "error",
+          text: err instanceof Error ? err.message : String(err),
+        });
+      });
+    }, []);
+
+    const handleDeleteImageNode = useCallback((target: ImagePopoverTarget) => {
+      const editor = editorInstanceRef.current;
+      if (!editor) return;
+      const view = editor.ctx.get(editorViewCtx);
+      const node = view.state.doc.nodeAt(target.pos);
+      if (node && node.type.name === "image") {
+        deleteBlockNode(view, target.pos, node.nodeSize);
+      }
+      activeImageElRef.current = null;
+      setImagePopoverTarget(null);
+    }, []);
+
+    const handleDeleteAndTrashImage = useCallback(
+      (target: ImagePopoverTarget) => {
+        const currentDocPath = useEditorStore.getState().filePath;
+        handleDeleteImageNode(target);
+        if (!currentDocPath) return;
+        void trashLocalImage(currentDocPath, target.src).catch((err) => {
+          useEditorStore.getState().showNotice({
+            kind: "error",
+            text: err instanceof Error ? err.message : String(err),
+          });
+        });
+      },
+      [handleDeleteImageNode],
+    );
+
     const handleTableAction = useCallback(
       (commandId: EditorCommandId) => {
         const editor = editorInstanceRef.current;
@@ -399,6 +536,15 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
 
       const handleClick = (event: MouseEvent) => {
         const target = event.target instanceof HTMLElement ? event.target : null;
+        const imgEl = target?.closest<HTMLImageElement>("img.taut-image");
+        if (imgEl) {
+          event.preventDefault();
+          openImagePopoverForElement(imgEl);
+          return;
+        }
+        activeImageElRef.current = null;
+        setImagePopoverTarget(null);
+
         const anchor = target?.closest<HTMLAnchorElement>("a[href]");
         if (anchor) {
           event.preventDefault();
@@ -422,13 +568,29 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       const handleOutsideMouseDown = (event: MouseEvent) => {
         const target = event.target as Node | null;
         if (!target) return;
-        if (target instanceof HTMLElement && target.closest('[data-taut-link-popover="true"]')) {
+        if (
+          target instanceof HTMLElement &&
+          (target.closest('[data-taut-link-popover="true"]') ||
+            target.closest('[data-taut-image-popover="true"]'))
+        ) {
           return;
         }
         if (!container.contains(target)) {
           setLinkPopoverState(null);
+          activeImageElRef.current = null;
+          setImagePopoverTarget(null);
         }
       };
+
+      const handleScrollOrResize = () =>
+        requestAnimationFrame(() => {
+          updateTableToolbar();
+          updateLinkPopover();
+          const el = activeImageElRef.current;
+          if (el && container.contains(el)) {
+            openImagePopoverForElement(el);
+          }
+        });
 
       const scheduleUpdate = () =>
         requestAnimationFrame(() => {
@@ -440,20 +602,26 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       document.addEventListener("mousedown", handleOutsideMouseDown);
       container.addEventListener("click", handleClick);
       container.addEventListener("keyup", scheduleUpdate);
-      scroller?.addEventListener("scroll", scheduleUpdate, { passive: true });
-      window.addEventListener("scroll", scheduleUpdate, { capture: true, passive: true });
-      window.addEventListener("resize", scheduleUpdate);
+      scroller?.addEventListener("scroll", handleScrollOrResize, { passive: true });
+      window.addEventListener("scroll", handleScrollOrResize, { capture: true, passive: true });
+      window.addEventListener("resize", handleScrollOrResize);
 
       return () => {
         document.removeEventListener("selectionchange", scheduleUpdate);
         document.removeEventListener("mousedown", handleOutsideMouseDown);
         container.removeEventListener("click", handleClick);
         container.removeEventListener("keyup", scheduleUpdate);
-        scroller?.removeEventListener("scroll", scheduleUpdate);
-        window.removeEventListener("scroll", scheduleUpdate, { capture: true });
-        window.removeEventListener("resize", scheduleUpdate);
+        scroller?.removeEventListener("scroll", handleScrollOrResize);
+        window.removeEventListener("scroll", handleScrollOrResize, { capture: true });
+        window.removeEventListener("resize", handleScrollOrResize);
       };
-    }, [handleOpenLinkHref, scrollContainerRef, updateLinkPopover, updateTableToolbar]);
+    }, [
+      handleOpenLinkHref,
+      openImagePopoverForElement,
+      scrollContainerRef,
+      updateLinkPopover,
+      updateTableToolbar,
+    ]);
 
     useEffect(() => {
       const root = containerRef.current;
@@ -524,6 +692,19 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
           onSave={handleSaveLink}
           onUnlink={handleUnlink}
           onClose={() => setLinkPopoverState(null)}
+        />
+        <ImagePopover
+          target={imagePopoverTarget}
+          canRevealLocal={Boolean(assetToken)}
+          canTrashLocal={Boolean(docFilePath)}
+          onUpdate={handleUpdateImage}
+          onRevealLocal={handleRevealImage}
+          onDeleteNode={handleDeleteImageNode}
+          onDeleteAndTrash={handleDeleteAndTrashImage}
+          onClose={() => {
+            activeImageElRef.current = null;
+            setImagePopoverTarget(null);
+          }}
         />
       </>
     );

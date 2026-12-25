@@ -1,6 +1,36 @@
 export type Platform = "windows" | "macos" | "linux" | "web";
+export type ImageWidthPreset = 25 | 50 | 75 | null;
 
 const EXTERNAL_PROTOCOL_RE = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
+const IMAGE_WIDTH_FRAGMENT_RE = /#w=(25|50|75)%?$/i;
+
+export function parseImageWidthPercent(rawSrc: string): ImageWidthPreset {
+  const match = IMAGE_WIDTH_FRAGMENT_RE.exec(rawSrc.trim());
+  if (!match) return null;
+  const parsed = Number(match[1]);
+  if (parsed === 25 || parsed === 50 || parsed === 75) {
+    return parsed;
+  }
+  return null;
+}
+
+export function setImageWidthPercent(rawSrc: string, width: ImageWidthPreset): string {
+  const stripped = rawSrc.trim().replace(IMAGE_WIDTH_FRAGMENT_RE, "");
+  if (!stripped || width === null) {
+    return stripped;
+  }
+  return `${stripped}#w=${width}%`;
+}
+
+export function isLocalAssetsImageSrc(rawSrc: string): boolean {
+  if (!isRelativeAssetSrc(rawSrc)) return false;
+  const normalized = normalizeRelativeAssetPath(rawSrc).toLowerCase();
+  const segments = normalized.split("/");
+  if (segments.length < 2) return false;
+  return segments
+    .slice(0, -1)
+    .some((seg) => seg === "assets" || (seg.endsWith(".assets") && seg.length > ".assets".length));
+}
 
 export function isRelativeAssetSrc(src: string): boolean {
   const trimmed = src.trim();

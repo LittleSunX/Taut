@@ -213,12 +213,15 @@ export function QuickOpenModal() {
         return;
       }
 
-      const active = useEditorStore.getState().filePath;
-      if (active && normalizePathForCompare(active) === normalizePathForCompare(item.path)) {
+      const existing = useEditorStore.getState().findTabByPath(item.path);
+      if (existing) {
+        useEditorStore.getState().switchTab(existing.id);
         return;
       }
-      const ok = await confirmDiscardIfDirty(t);
-      if (!ok) return;
+      if (!useSettingsStore.getState().openFilesInNewTab) {
+        const ok = await confirmDiscardIfDirty(t);
+        if (!ok) return;
+      }
       await openDocumentFromPath(item.path);
     },
     [closeQuickOpen, t],

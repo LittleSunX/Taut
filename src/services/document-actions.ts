@@ -17,7 +17,6 @@ import { useEditorStore } from "@/stores/editorStore";
 import { useRecentStore } from "@/stores/recentStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
-import { normalizePathForCompare } from "@/utils/file-tree";
 
 type TranslateFn = (key: TranslationKey, params?: Record<string, string | number>) => string;
 
@@ -114,6 +113,16 @@ export async function confirmDiscardIfDirty(t: TranslateFn): Promise<boolean> {
 }
 
 export async function createNewDocumentWithGuard(t: TranslateFn): Promise<boolean> {
+  if (useSettingsStore.getState().openFilesInNewTab) {
+    const state = useEditorStore.getState();
+    if (!state.filePath && !state.isDirty && !state.isInitialWelcome && state.content === "") {
+      return true;
+    }
+    useWorkspaceStore.getState().setExternalConflict(null);
+    useEditorStore.getState().openNewTab();
+    return true;
+  }
+
   const canProceed = await confirmDiscardIfDirty(t);
   if (!canProceed) {
     return false;
@@ -123,11 +132,33 @@ export async function createNewDocumentWithGuard(t: TranslateFn): Promise<boolea
   return true;
 }
 
-export async function openDocumentFromPath(path: string): Promise<boolean> {
+export async function openDocumentFromPath(
+  path: string,
+  options?: { forceReload?: boolean; openInNewTab?: boolean },
+): Promise<boolean> {
+  const editor = useEditorStore.getState();
+  const openInNewTab = options?.openInNewTab ?? useSettingsStore.getState().openFilesInNewTab;
+
+  // If the file is already open in another tab and this is not a forced reload, switch straight to it.
+  if (!options?.forceReload) {
+    const existingTab = editor.findTabByPath(path);
+    if (existingTab) {
+      if (existingTab.id !== editor.activeTabId) {
+        editor.switchTab(existingTab.id);
+        useWorkspaceStore.getState().setExternalConflict(null);
+        useWorkspaceStore.getState().expandAncestorsForFile(path);
+      }
+      return true;
+    }
+  }
+
   try {
     const payload = await readMarkdown(path);
     useWorkspaceStore.getState().setExternalConflict(null);
-    useEditorStore.getState().loadDocument(payload);
+    useEditorStore.getState().loadDocument(payload, {
+      openInNewTab,
+      forceReload: options?.forceReload,
+    });
     useWorkspaceStore.getState().expandAncestorsForFile(payload.path);
     void watchStandaloneFile(payload.path).catch(() => undefined);
     return true;
@@ -152,13 +183,17 @@ export async function openDocumentWithGuard(t: TranslateFn): Promise<boolean> {
   }
 
   const state = useEditorStore.getState();
-  if (state.filePath === targetPath && !state.isDirty) {
+  const existingTab = state.findTabByPath(targetPath);
+  if (existingTab) {
+    state.switchTab(existingTab.id);
     return true;
   }
 
-  const canProceed = await confirmDiscardIfDirty(t);
-  if (!canProceed) {
-    return false;
+  if (!useSettingsStore.getState().openFilesInNewTab) {
+    const canProceed = await confirmDiscardIfDirty(t);
+    if (!canProceed) {
+      return false;
+    }
   }
 
   return openDocumentFromPath(targetPath);
@@ -198,14 +233,16 @@ export async function openRecentFileWithGuard(path: string, t: TranslateFn): Pro
     return false;
   }
   const state = useEditorStore.getState();
-  if (state.filePath && normalizePathForCompare(state.filePath) === normalizePathForCompare(path)) {
-    if (!state.isDirty) {
-      return true;
-    }
+  const existing = state.findTabByPath(path);
+  if (existing) {
+    state.switchTab(existing.id);
+    return true;
   }
-  const canProceed = await confirmDiscardIfDirty(t);
-  if (!canProceed) {
-    return false;
+  if (!useSettingsStore.getState().openFilesInNewTab) {
+    const canProceed = await confirmDiscardIfDirty(t);
+    if (!canProceed) {
+      return false;
+    }
   }
   try {
     const authorized = await authorizeRecentFile(path);
@@ -216,6 +253,59 @@ export async function openRecentFileWithGuard(path: string, t: TranslateFn): Pro
     void useRecentStore.getState().refreshRecent();
     return false;
   }
+}
+
+export async function closeTabWithGuard(tabId: string, t: TranslateFn): Promise<boolean> {
+  const store = useEditorStore.getState();
+  const target = store.tabs.find((tab) => tab.id === tabId);
+  if (!target) return true;
+
+  if (target.isDirty) {
+    if (store.activeTabId !== tabId) {
+      store.switchTab(tabId);
+    }
+    const canClose = await confirmDiscardIfDirty(t);
+    if (!canClose) {
+      return false;
+    }
+  }
+
+  useWorkspaceStore.getState().setExternalConflict(null);
+  useEditorStore.getState().closeTab(tabId);
+  return true;
+}
+
+export async function confirmCloseWindowWithDirtyTabs(t: TranslateFn): Promise<boolean> {
+  const dirtyIds = useEditorStore
+    .getState()
+    .tabs.filter((tab) => tab.isDirty)
+    .map((tab) => tab.id);
+
+  for (const tabId of dirtyIds) {
+    const tab = useEditorStore.getState().tabs.find((item) => item.id === tabId);
+    if (!tab || !tab.isDirty) continue;
+    if (useEditorStore.getState().activeTabId !== tabId) {
+      useEditorStore.getState().switchTab(tabId);
+    }
+    const canProceed = await confirmDiscardIfDirty(t);
+    if (!canProceed) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export async function reopenLastClosedTab(t: TranslateFn): Promise<boolean> {
+  const record = useEditorStore.getState().popClosedTab();
+  if (!record) return false;
+  if (record.filePath) {
+    if (isTauriRuntime()) {
+      return openRecentFileWithGuard(record.filePath, t);
+    }
+    return false;
+  }
+  useEditorStore.getState().restoreUntitledTab(record);
+  return true;
 }
 
 export async function openRecentFileInNewWindow(path: string): Promise<boolean> {

@@ -29,6 +29,7 @@ import {
   type FileNode,
 } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
+import { useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { flattenFileTree, normalizePathForCompare } from "@/utils/file-tree";
 
@@ -140,8 +141,15 @@ export function FileTree() {
     if (normalizedActive === normalizePathForCompare(node.path)) {
       return;
     }
-    const ok = await confirmDiscardIfDirty(t);
-    if (!ok) return;
+    const existingTab = useEditorStore.getState().findTabByPath(node.path);
+    if (existingTab) {
+      useEditorStore.getState().switchTab(existingTab.id);
+      return;
+    }
+    if (!useSettingsStore.getState().openFilesInNewTab) {
+      const ok = await confirmDiscardIfDirty(t);
+      if (!ok) return;
+    }
     await openDocumentFromPath(node.path);
   };
 

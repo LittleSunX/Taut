@@ -12,6 +12,26 @@ export interface SaveImageResult {
   assetToken: string;
 }
 
+export interface UnusedImageEntry {
+  path: string;
+  relativePath: string;
+  fileName: string;
+  sizeBytes: number;
+}
+
+export interface UnusedImagesReport {
+  scopeRoot: string;
+  scannedMarkdownFiles: number;
+  totalImages: number;
+  unused: UnusedImageEntry[];
+  totalUnusedBytes: number;
+}
+
+export interface TrashImagesResult {
+  trashedCount: number;
+  freedBytes: number;
+}
+
 export interface UserThemeMeta {
   id: string;
   name: string;
@@ -249,6 +269,25 @@ export async function savePastedImage(
     ext,
     strategy,
   });
+}
+
+export async function scanUnusedImages(scopePath: string): Promise<UnusedImagesReport> {
+  return invoke<UnusedImagesReport>("scan_unused_images", { scopePath });
+}
+
+export async function trashUnusedImages(
+  scopePath: string,
+  imagePaths: string[],
+): Promise<TrashImagesResult> {
+  return invoke<TrashImagesResult>("trash_unused_images", { scopePath, imagePaths });
+}
+
+export async function revealLocalImage(assetToken: string, relativePath: string): Promise<void> {
+  await invoke("reveal_local_image", { assetToken, relativePath });
+}
+
+export async function trashLocalImage(docPath: string, relativePath: string): Promise<void> {
+  await invoke("trash_local_image", { docPath, relativePath });
 }
 
 export async function listUserThemes(): Promise<UserThemeMeta[]> {

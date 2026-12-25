@@ -10,6 +10,8 @@ import { Statusbar } from "@/components/statusbar/Statusbar";
 import { Titlebar } from "@/components/titlebar/Titlebar";
 import { useI18n } from "@/i18n/useI18n";
 import {
+  closeTabWithGuard,
+  confirmCloseWindowWithDirtyTabs,
   confirmDiscardIfDirty,
   createNewDocumentWithGuard,
   handleOsOpenedFile,
@@ -18,6 +20,7 @@ import {
   openRecentFileWithGuard,
   openRecentWorkspace,
   openWorkspaceWithDialog,
+  reopenLastClosedTab,
   restorePreviousSessionIfEnabled,
   saveCurrentDocument,
   saveDocumentAs,
@@ -102,10 +105,17 @@ export function App() {
   const handleSelectSearchMatch = useCallback(async (matchPath: string, line: number) => {
     const active = useEditorStore.getState().filePath;
     if (!active || normalizePathForCompare(active) !== normalizePathForCompare(matchPath)) {
-      const ok = await confirmDiscardIfDirty(translateRef.current);
-      if (!ok) return;
-      const loaded = await openDocumentFromPath(matchPath);
-      if (!loaded) return;
+      const existingTab = useEditorStore.getState().findTabByPath(matchPath);
+      if (existingTab) {
+        useEditorStore.getState().switchTab(existingTab.id);
+      } else {
+        if (!useSettingsStore.getState().openFilesInNewTab) {
+          const ok = await confirmDiscardIfDirty(translateRef.current);
+          if (!ok) return;
+        }
+        const loaded = await openDocumentFromPath(matchPath);
+        if (!loaded) return;
+      }
     }
     window.setTimeout(() => {
       editorRef.current?.jumpToLine(line);
@@ -455,6 +465,27 @@ export function App() {
         toggleQuickOpen();
         return;
       }
+      if (!event.shiftKey && !event.altKey && key === "w") {
+        const state = useEditorStore.getState();
+        if (state.tabs.length > 1) {
+          event.preventDefault();
+          void closeTabWithGuard(state.activeTabId, tr);
+          return;
+        }
+      }
+      if (event.shiftKey && !event.altKey && key === "t") {
+        event.preventDefault();
+        void reopenLastClosedTab(tr);
+        return;
+      }
+      if (code === "Tab" && !event.altKey) {
+        const state = useEditorStore.getState();
+        if (state.tabs.length > 1) {
+          event.preventDefault();
+          state.cycleTab(event.shiftKey ? -1 : 1);
+          return;
+        }
+      }
       if (event.shiftKey && key === "s") {
         event.preventDefault();
         void saveDocumentAs(tr);
@@ -618,11 +649,11 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [autoSaveDelayMs, autoSaveEnabled, content, externalConflict, filePath, isDirty, lineEnding]);
 
-  // Native close confirmation guard when the active document has unsaved edits.
+  // Native close confirmation guard when any open tab has unsaved edits.
   useEffect(() => {
     if (!isTauriRuntime()) {
       const onBeforeUnload = (event: BeforeUnloadEvent) => {
-        if (useEditorStore.getState().isDirty) {
+        if (useEditorStore.getState().hasAnyDirtyTab()) {
           event.preventDefault();
         }
       };
@@ -635,7 +666,7 @@ export function App() {
 
     void win
       .onCloseRequested(async (event) => {
-        if (!useEditorStore.getState().isDirty) {
+        if (!useEditorStore.getState().hasAnyDirtyTab()) {
           return;
         }
         event.preventDefault();
@@ -646,7 +677,7 @@ export function App() {
         closeInProgressRef.current = true;
 
         try {
-          const canClose = await confirmDiscardIfDirty(translateRef.current);
+          const canClose = await confirmCloseWindowWithDirtyTabs(translateRef.current);
           if (canClose) {
             await win.destroy();
           }

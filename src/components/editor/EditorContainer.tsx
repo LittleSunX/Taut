@@ -32,6 +32,7 @@ import { FindReplaceBar, type ActiveSearchPayload } from "./FindReplaceBar";
 import { InsertDialog, type InsertDialogKind } from "./InsertDialog";
 import type { SearchMatchSummary } from "./milkdown/searchHighlightPlugin";
 import type { SourceEditorHandle } from "./SourceEditor";
+import { TabBar } from "@/components/tabs/TabBar";
 import { WysiwygEditor, type WysiwygEditorHandle } from "./WysiwygEditor";
 
 const LazySourceEditor = lazy(() => import("./SourceEditor"));
@@ -276,12 +277,27 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
       }
     }, [mode]);
 
+    // Restore saved scroll ratio whenever switching tabs (documentVersion changes) in WYSIWYG.
+    useEffect(() => {
+      const savedRatio = useEditorStore.getState().activeScrollRatio;
+      lastScrollRatioRef.current = savedRatio;
+      if (mode !== "wysiwyg") return;
+      requestAnimationFrame(() => {
+        const scroller = wysiwygScrollRef.current;
+        if (!scroller) return;
+        const maxScroll = scroller.scrollHeight - scroller.clientHeight;
+        scroller.scrollTop = maxScroll > 0 ? savedRatio * maxScroll : 0;
+      });
+    }, [documentVersion, mode]);
+
     const handleWysiwygScroll = () => {
       const scroller = wysiwygScrollRef.current;
       if (!scroller) return;
 
       const maxScroll = scroller.scrollHeight - scroller.clientHeight;
-      lastScrollRatioRef.current = maxScroll > 0 ? scroller.scrollTop / maxScroll : 0;
+      const ratio = maxScroll > 0 ? scroller.scrollTop / maxScroll : 0;
+      lastScrollRatioRef.current = ratio;
+      useEditorStore.getState().setActiveScrollRatio(ratio);
 
       const headingEls = wysiwygRef.current?.getHeadingElements() ?? [];
       if (headingEls.length === 0) return;
@@ -299,7 +315,9 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
     };
 
     const handleSourceTopLineChange = (topLine: number) => {
-      lastScrollRatioRef.current = sourceRef.current?.getScrollRatio() ?? 0;
+      const ratio = sourceRef.current?.getScrollRatio() ?? 0;
+      lastScrollRatioRef.current = ratio;
+      useEditorStore.getState().setActiveScrollRatio(ratio);
       if (headings.length === 0) return;
       let currentIndex = 0;
       for (let i = 0; i < headings.length; i++) {
@@ -423,6 +441,9 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
 
     return (
       <div className="taut-print-container flex min-h-0 flex-1 flex-col overflow-hidden">
+        {/* Lightweight multi-document tab bar (auto-hidden when only 1 document is open) */}
+        <TabBar />
+
         {/* In-file Find & Replace bar (Ctrl+F / Ctrl+H) */}
         <FindReplaceBar
           open={findOpen}
@@ -486,7 +507,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
                 type="button"
                 onClick={() => {
                   setExternalConflict(null);
-                  void openDocumentFromPath(filePath);
+                  void openDocumentFromPath(filePath, { forceReload: true });
                 }}
                 className="flex items-center gap-1 rounded bg-amber-600 px-2.5 py-1 font-medium text-white transition-colors hover:bg-amber-700"
               >

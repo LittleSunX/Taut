@@ -96,6 +96,9 @@ export const en = {
   "settings.restoreSessionLabel": "Restore previous session on startup",
   "settings.restoreSessionDesc":
     "Reopen your last workspace folder and document automatically when launching Taut.",
+  "settings.openInNewTabLabel": "Open files in tabs",
+  "settings.openInNewTabDesc":
+    "Open multiple documents as tabs inside one window (tab bar stays hidden when only one document is open).",
   "settings.updatesTitle": "Software Updates",
   "settings.currentVersion": "Current version: v{version}",
   "settings.autoCheckUpdatesLabel": "Check for updates on startup",
@@ -127,6 +130,20 @@ export const en = {
     "Where local images pasted (Ctrl+V) or dropped into a saved Markdown file are stored.",
   "settings.imageStrategyAssets": "Fixed subfolder (./assets)",
   "settings.imageStrategySameName": "Document-named subfolder (./${filename}.assets)",
+  "settings.unusedImagesTitle": "Unused Local Images",
+  "settings.unusedImagesDesc":
+    "Scan assets folders in the active workspace (or current saved document) for unreferenced images and safely move them to Trash.",
+  "settings.unusedImagesScanBtn": "Scan Unused Images",
+  "settings.unusedImagesScanning": "Scanning…",
+  "settings.unusedImagesNoScope":
+    "Open a workspace folder or save the current document first to scan its assets folder.",
+  "settings.unusedImagesNone":
+    "All {images} images across {files} Markdown files are referenced. Nothing to clean up.",
+  "settings.unusedImagesSummary": "{count} unused images ({size})",
+  "settings.unusedImagesSelectAll": "Select All",
+  "settings.unusedImagesDeselectAll": "Clear Selection",
+  "settings.unusedImagesTrashBtn": "Move {count} to Trash",
+  "settings.unusedImagesTrashed": "Moved {count} unused images to Trash ({size} freed).",
   "settings.pandocPathLabel": "Pandoc Executable Path",
   "settings.pandocPathDesc":
     "Leave blank to use system PATH `pandoc`, or enter a custom binary path for .docx / .epub export.",
@@ -278,6 +295,20 @@ export const en = {
   "link.cancel": "Cancel",
   "link.textPlaceholder": "Display text",
   "link.urlPlaceholder": "https://example.com",
+  "tabs.ariaLabel": "Open document tabs",
+  "tabs.newTab": "New Tab",
+  "tabs.closeTab": "Close Tab",
+  "tabs.reopenClosedTab": "Reopen Closed Tab",
+  "tabs.nextTab": "Next Tab",
+  "image.popoverAria": "Image actions",
+  "image.widthPreset": "Display width: {width}",
+  "image.edit": "Edit image alt & source",
+  "image.reveal": "Reveal image in file manager",
+  "image.delete": "Delete image",
+  "image.deleteNodeOnly": "Remove from Doc",
+  "image.deleteAndTrash": "Remove & Move File to Trash",
+  "image.altPlaceholder": "Alternative text (Alt)",
+  "image.srcPlaceholder": "./assets/image.png or https://…",
 } as const;
 
 export type TranslationKey = keyof typeof en;

@@ -8,10 +8,13 @@ import {
   Image,
   Keyboard,
   Languages,
+  Layers,
   Palette,
   RefreshCw,
   Save,
+  Search,
   SlidersHorizontal,
+  Trash2,
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -19,10 +22,14 @@ import type { LocaleSetting, TranslationKey } from "@/i18n";
 import { useI18n } from "@/i18n/useI18n";
 import {
   detectPandoc,
+  isTauriRuntime,
   listUserThemes,
   openThemesDir,
+  scanUnusedImages,
+  trashUnusedImages,
   type ImageSaveStrategy,
   type PandocInfo,
+  type UnusedImagesReport,
   type UserThemeMeta,
 } from "@/services/tauri-api";
 import { BUILTIN_THEMES, type BuiltinThemeId } from "@/services/theme-manager";
@@ -36,6 +43,7 @@ import {
 import { useEditorStore } from "@/stores/editorStore";
 import { ALLOWED_AUTOSAVE_DELAYS, useSettingsStore } from "@/stores/settingsStore";
 import { computeDownloadPercent, formatBytes, useUpdaterStore } from "@/stores/updaterStore";
+import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 const LANGUAGE_OPTIONS: {
   value: LocaleSetting;
@@ -67,6 +75,9 @@ const SHORTCUT_GROUPS: readonly {
       { labelKey: "menu.open", keys: "{mod}+O" },
       { labelKey: "menu.openFolder", keys: "{mod}+Shift+O" },
       { labelKey: "menu.quickOpen", keys: "{mod}+E" },
+      { labelKey: "tabs.closeTab", keys: "{mod}+W" },
+      { labelKey: "tabs.reopenClosedTab", keys: "{mod}+Shift+T" },
+      { labelKey: "tabs.nextTab", keys: "{mod}+Tab" },
       { labelKey: "menu.save", keys: "{mod}+S" },
       { labelKey: "menu.saveAs", keys: "{mod}+Shift+S" },
       { labelKey: "menu.exportPdf", keys: "{mod}+P" },
@@ -139,6 +150,7 @@ export function SettingsModal() {
   const pandocPath = useSettingsStore((s) => s.pandocPath);
   const autoCheckUpdates = useSettingsStore((s) => s.autoCheckUpdates);
   const restoreLastSession = useSettingsStore((s) => s.restoreLastSession);
+  const openFilesInNewTab = useSettingsStore((s) => s.openFilesInNewTab);
   const skippedUpdateVersion = useSettingsStore((s) => s.skippedUpdateVersion);
   const setAutoSaveEnabled = useSettingsStore((s) => s.setAutoSaveEnabled);
   const setAutoSaveDelayMs = useSettingsStore((s) => s.setAutoSaveDelayMs);
@@ -149,7 +161,10 @@ export function SettingsModal() {
   const setPandocPath = useSettingsStore((s) => s.setPandocPath);
   const setAutoCheckUpdates = useSettingsStore((s) => s.setAutoCheckUpdates);
   const setRestoreLastSession = useSettingsStore((s) => s.setRestoreLastSession);
+  const setOpenFilesInNewTab = useSettingsStore((s) => s.setOpenFilesInNewTab);
   const platform = useEditorStore((s) => s.platform);
+  const activeFilePath = useEditorStore((s) => s.filePath);
+  const workspaceRoot = useWorkspaceStore((s) => s.rootPath);
   const { t, localeSetting, setLocaleSetting } = useI18n();
 
   const currentVersion = useUpdaterStore((s) => s.currentVersion);
@@ -165,6 +180,55 @@ export function SettingsModal() {
   const [pandocDraft, setPandocDraft] = useState(pandocPath);
   const [pandocInfo, setPandocInfo] = useState<PandocInfo | null>(null);
   const [checkingPandoc, setCheckingPandoc] = useState(false);
+  const [scanningImages, setScanningImages] = useState(false);
+  const [trashingImages, setTrashingImages] = useState(false);
+  const [unusedReport, setUnusedReport] = useState<UnusedImagesReport | null>(null);
+  const [selectedUnusedPaths, setSelectedUnusedPaths] = useState<Set<string>>(new Set());
+  const [imageScanNotice, setImageScanNotice] = useState<string | null>(null);
+  const [imageScanError, setImageScanError] = useState<string | null>(null);
+
+  const imageScanScope = workspaceRoot ?? activeFilePath;
+
+  const runUnusedImageScan = async () => {
+    if (!imageScanScope || !isTauriRuntime()) return;
+    setScanningImages(true);
+    setImageScanError(null);
+    setImageScanNotice(null);
+    try {
+      const report = await scanUnusedImages(imageScanScope);
+      setUnusedReport(report);
+      setSelectedUnusedPaths(new Set(report.unused.map((u) => u.path)));
+    } catch (err) {
+      setImageScanError(err instanceof Error ? err.message : String(err));
+      setUnusedReport(null);
+      setSelectedUnusedPaths(new Set());
+    } finally {
+      setScanningImages(false);
+    }
+  };
+
+  const handleTrashSelectedImages = async () => {
+    if (!imageScanScope || selectedUnusedPaths.size === 0 || !isTauriRuntime()) return;
+    setTrashingImages(true);
+    setImageScanError(null);
+    try {
+      const paths = Array.from(selectedUnusedPaths);
+      const res = await trashUnusedImages(imageScanScope, paths);
+      setImageScanNotice(
+        t("settings.unusedImagesTrashed", {
+          count: res.trashedCount,
+          size: formatBytes(res.freedBytes),
+        }),
+      );
+      const nextReport = await scanUnusedImages(imageScanScope);
+      setUnusedReport(nextReport);
+      setSelectedUnusedPaths(new Set(nextReport.unused.map((u) => u.path)));
+    } catch (err) {
+      setImageScanError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setTrashingImages(false);
+    }
+  };
 
   const modKey = platform === "macos" ? "⌘" : "Ctrl";
   const downloadPercent = computeDownloadPercent(downloadedBytes, totalBytes);
@@ -422,6 +486,41 @@ export function SettingsModal() {
                     <span
                       className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
                         restoreLastSession ? "translate-x-4.5" : "translate-x-1"
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                <div className="flex items-start justify-between gap-4">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="taut-open-tabs-toggle"
+                      className="flex items-center gap-1.5 text-sm font-medium"
+                    >
+                      <Layers className="h-4 w-4 opacity-70" />
+                      <span>{t("settings.openInNewTabLabel")}</span>
+                    </label>
+                    <p
+                      className="text-xs leading-relaxed"
+                      style={{ color: "var(--taut-text-muted)" }}
+                    >
+                      {t("settings.openInNewTabDesc")}
+                    </p>
+                  </div>
+
+                  <button
+                    id="taut-open-tabs-toggle"
+                    type="button"
+                    role="switch"
+                    aria-checked={openFilesInNewTab}
+                    onClick={() => void setOpenFilesInNewTab(!openFilesInNewTab)}
+                    className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                      openFilesInNewTab ? "bg-blue-600" : "bg-slate-400/60"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                        openFilesInNewTab ? "translate-x-4.5" : "translate-x-1"
                       }`}
                     />
                   </button>
@@ -839,6 +938,176 @@ export function SettingsModal() {
                   <option value="assets">{t("settings.imageStrategyAssets")}</option>
                   <option value="same-name-assets">{t("settings.imageStrategySameName")}</option>
                 </select>
+
+                <div className="border-t" style={{ borderColor: "var(--taut-border)" }} />
+
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="text-sm font-medium">{t("settings.unusedImagesTitle")}</div>
+                      <p
+                        className="text-xs leading-relaxed"
+                        style={{ color: "var(--taut-text-muted)" }}
+                      >
+                        {t("settings.unusedImagesDesc")}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!imageScanScope || scanningImages || !isTauriRuntime()}
+                      onClick={() => void runUnusedImageScan()}
+                      style={{
+                        borderColor: "var(--taut-border)",
+                        backgroundColor: "var(--taut-bg-subtle)",
+                        color: "var(--taut-text)",
+                      }}
+                      className="taut-hover flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-medium disabled:opacity-45"
+                    >
+                      <Search className="h-3.5 w-3.5 shrink-0" />
+                      <span>
+                        {scanningImages
+                          ? t("settings.unusedImagesScanning")
+                          : t("settings.unusedImagesScanBtn")}
+                      </span>
+                    </button>
+                  </div>
+
+                  {!imageScanScope && (
+                    <div
+                      className="rounded-md border border-dashed p-3 text-xs"
+                      style={{
+                        borderColor: "var(--taut-border)",
+                        color: "var(--taut-text-muted)",
+                      }}
+                    >
+                      {t("settings.unusedImagesNoScope")}
+                    </div>
+                  )}
+
+                  {imageScanError && (
+                    <div className="rounded-md border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs text-red-600">
+                      {imageScanError}
+                    </div>
+                  )}
+
+                  {imageScanNotice && (
+                    <div className="rounded-md border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
+                      {imageScanNotice}
+                    </div>
+                  )}
+
+                  {unusedReport && (
+                    <div
+                      className="space-y-2 rounded-lg border p-3"
+                      style={{
+                        borderColor: "var(--taut-border)",
+                        backgroundColor: "var(--taut-bg-subtle)",
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span style={{ color: "var(--taut-text-muted)" }}>
+                          {unusedReport.unused.length === 0
+                            ? t("settings.unusedImagesNone", {
+                                files: unusedReport.scannedMarkdownFiles,
+                                images: unusedReport.totalImages,
+                              })
+                            : t("settings.unusedImagesSummary", {
+                                count: unusedReport.unused.length,
+                                size: formatBytes(unusedReport.totalUnusedBytes),
+                              })}
+                        </span>
+                        {unusedReport.unused.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (selectedUnusedPaths.size === unusedReport.unused.length) {
+                                setSelectedUnusedPaths(new Set());
+                              } else {
+                                setSelectedUnusedPaths(
+                                  new Set(unusedReport.unused.map((u) => u.path)),
+                                );
+                              }
+                            }}
+                            style={{ color: "var(--taut-accent)" }}
+                            className="shrink-0 font-medium hover:underline"
+                          >
+                            {selectedUnusedPaths.size === unusedReport.unused.length
+                              ? t("settings.unusedImagesDeselectAll")
+                              : t("settings.unusedImagesSelectAll")}
+                          </button>
+                        )}
+                      </div>
+
+                      {unusedReport.unused.length > 0 && (
+                        <>
+                          <div
+                            className="max-h-36 space-y-1 overflow-y-auto rounded border p-1.5"
+                            style={{
+                              borderColor: "var(--taut-border)",
+                              backgroundColor: "var(--taut-bg)",
+                            }}
+                          >
+                            {unusedReport.unused.map((item) => {
+                              const checked = selectedUnusedPaths.has(item.path);
+                              return (
+                                <label
+                                  key={item.path}
+                                  className="taut-hover flex cursor-pointer items-center justify-between gap-2 rounded px-1.5 py-1 text-xs"
+                                >
+                                  <span className="flex min-w-0 items-center gap-2">
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={() => {
+                                        setSelectedUnusedPaths((prev) => {
+                                          const next = new Set(prev);
+                                          if (next.has(item.path)) {
+                                            next.delete(item.path);
+                                          } else {
+                                            next.add(item.path);
+                                          }
+                                          return next;
+                                        });
+                                      }}
+                                    />
+                                    <span
+                                      className="truncate font-mono text-[11px]"
+                                      title={item.relativePath}
+                                    >
+                                      {item.relativePath}
+                                    </span>
+                                  </span>
+                                  <span
+                                    className="shrink-0 font-mono text-[11px]"
+                                    style={{ color: "var(--taut-text-muted)" }}
+                                  >
+                                    {formatBytes(item.sizeBytes)}
+                                  </span>
+                                </label>
+                              );
+                            })}
+                          </div>
+
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              disabled={selectedUnusedPaths.size === 0 || trashingImages}
+                              onClick={() => void handleTrashSelectedImages()}
+                              className="flex h-7 items-center gap-1.5 rounded-md bg-red-600 px-3 text-xs font-medium text-white transition-colors hover:bg-red-700 disabled:opacity-45"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>
+                                {t("settings.unusedImagesTrashBtn", {
+                                  count: selectedUnusedPaths.size,
+                                })}
+                              </span>
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
