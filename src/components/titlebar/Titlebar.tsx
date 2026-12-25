@@ -26,6 +26,7 @@ import {
   exportPrintToPdf,
 } from "@/services/export-actions";
 import { isTauriRuntime, openNewWindow } from "@/services/tauri-api";
+import { checkForAppUpdates } from "@/services/updater-actions";
 import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 
@@ -242,7 +243,16 @@ export function Titlebar({
           type: "item",
           label: t("menu.preferences"),
           shortcut: `${modKey}+,`,
-          action: () => runAction(openSettings),
+          action: () => runAction(() => openSettings()),
+        },
+        {
+          type: "item",
+          label: t("menu.checkUpdates"),
+          action: () =>
+            runAction(() => {
+              openSettings("general");
+              void checkForAppUpdates({ silent: false, t });
+            }),
         },
       ],
     },

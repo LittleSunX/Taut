@@ -15,6 +15,7 @@ const LOCAL_IMAGE_STRATEGY_KEY = "taut.imageSaveStrategy";
 const LOCAL_FONT_SIZE_KEY = "taut.editorFontSize";
 const LOCAL_MAX_WIDTH_KEY = "taut.editorMaxWidth";
 const LOCAL_PANDOC_PATH_KEY = "taut.pandocPath";
+const LOCAL_AUTO_CHECK_UPDATES_KEY = "taut.autoCheckUpdates";
 
 const STORE_FILE = "settings.json";
 const STORE_LOCALE_KEY = "localeSetting";
@@ -27,7 +28,10 @@ const STORE_IMAGE_STRATEGY_KEY = "imageSaveStrategy";
 const STORE_FONT_SIZE_KEY = "editorFontSize";
 const STORE_MAX_WIDTH_KEY = "editorMaxWidth";
 const STORE_PANDOC_PATH_KEY = "pandocPath";
+const STORE_AUTO_CHECK_UPDATES_KEY = "autoCheckUpdates";
 const SETTINGS_SYNC_EVENT = "settings:synced";
+
+export type SettingsTab = "general" | "appearance" | "images" | "export" | "shortcuts";
 
 export const ALLOWED_AUTOSAVE_DELAYS = [1000, 1500, 3000, 5000] as const;
 const DEFAULT_AUTOSAVE_DELAY_MS = 1500;
@@ -48,6 +52,7 @@ interface SyncedSettingsPayload {
   editorFontSize: number;
   editorMaxWidth: number;
   pandocPath: string;
+  autoCheckUpdates: boolean;
 }
 
 let tauriStore: LazyStore | null = null;
@@ -157,6 +162,7 @@ function writeLocalSettings(payload: SyncedSettingsPayload): void {
     storage.setItem(LOCAL_FONT_SIZE_KEY, String(payload.editorFontSize));
     storage.setItem(LOCAL_MAX_WIDTH_KEY, String(payload.editorMaxWidth));
     storage.setItem(LOCAL_PANDOC_PATH_KEY, payload.pandocPath);
+    storage.setItem(LOCAL_AUTO_CHECK_UPDATES_KEY, String(payload.autoCheckUpdates));
   } catch {
     // Ignore storage write errors.
   }
@@ -190,6 +196,7 @@ async function persistAndBroadcast(payload: SyncedSettingsPayload, locale: Local
       await store.set(STORE_FONT_SIZE_KEY, payload.editorFontSize);
       await store.set(STORE_MAX_WIDTH_KEY, payload.editorMaxWidth);
       await store.set(STORE_PANDOC_PATH_KEY, payload.pandocPath);
+      await store.set(STORE_AUTO_CHECK_UPDATES_KEY, payload.autoCheckUpdates);
       await store.save();
     } catch {
       // Keep localStorage copy even if store persistence fails.
@@ -220,6 +227,7 @@ const initialImageStrategy = readLocalImageStrategy();
 const initialFontSize = readLocalNumber(LOCAL_FONT_SIZE_KEY, 13, 22, DEFAULT_FONT_SIZE);
 const initialMaxWidth = readLocalNumber(LOCAL_MAX_WIDTH_KEY, 600, 1100, DEFAULT_MAX_WIDTH);
 const initialPandocPath = readLocalString(LOCAL_PANDOC_PATH_KEY, "");
+const initialAutoCheckUpdates = readLocalBoolean(LOCAL_AUTO_CHECK_UPDATES_KEY, true);
 
 applyDocumentLang(initialLocale);
 applyTypographyVars(initialFontSize, initialMaxWidth);
@@ -237,8 +245,10 @@ interface SettingsStoreState {
   editorFontSize: number;
   editorMaxWidth: number;
   pandocPath: string;
+  autoCheckUpdates: boolean;
   initialized: boolean;
   settingsOpen: boolean;
+  settingsTab: SettingsTab;
   initSettings: () => Promise<void>;
   setLocaleSetting: (setting: LocaleSetting) => Promise<void>;
   setAutoSaveEnabled: (enabled: boolean) => Promise<void>;
@@ -252,8 +262,10 @@ interface SettingsStoreState {
   setEditorFontSize: (fontSize: number) => Promise<void>;
   setEditorMaxWidth: (maxWidth: number) => Promise<void>;
   setPandocPath: (path: string) => Promise<void>;
+  setAutoCheckUpdates: (enabled: boolean) => Promise<void>;
   applyExternalSettings: (payload: Partial<SyncedSettingsPayload>) => void;
-  openSettings: () => void;
+  openSettings: (tab?: SettingsTab) => void;
+  setSettingsTab: (tab: SettingsTab) => void;
   closeSettings: () => void;
   toggleSettings: () => void;
 }
@@ -270,6 +282,7 @@ function snapshotSynced(state: SettingsStoreState): SyncedSettingsPayload {
     editorFontSize: state.editorFontSize,
     editorMaxWidth: state.editorMaxWidth,
     pandocPath: state.pandocPath,
+    autoCheckUpdates: state.autoCheckUpdates,
   };
 }
 
@@ -285,8 +298,10 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
   editorFontSize: initialFontSize,
   editorMaxWidth: initialMaxWidth,
   pandocPath: initialPandocPath,
+  autoCheckUpdates: initialAutoCheckUpdates,
   initialized: false,
   settingsOpen: false,
+  settingsTab: "general",
 
   initSettings: async () => {
     const store = getTauriStore();
@@ -305,6 +320,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     let editorFontSize = readLocalNumber(LOCAL_FONT_SIZE_KEY, 13, 22, DEFAULT_FONT_SIZE);
     let editorMaxWidth = readLocalNumber(LOCAL_MAX_WIDTH_KEY, 600, 1100, DEFAULT_MAX_WIDTH);
     let pandocPath = readLocalString(LOCAL_PANDOC_PATH_KEY, "");
+    let autoCheckUpdates = readLocalBoolean(LOCAL_AUTO_CHECK_UPDATES_KEY, true);
 
     if (store) {
       try {
@@ -351,6 +367,11 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
         if (typeof storedPandoc === "string") {
           pandocPath = storedPandoc;
         }
+
+        const storedAutoCheckUpdates = await store.get<unknown>(STORE_AUTO_CHECK_UPDATES_KEY);
+        if (typeof storedAutoCheckUpdates === "boolean") {
+          autoCheckUpdates = storedAutoCheckUpdates;
+        }
       } catch {
         // Fallback to localStorage / defaults.
       }
@@ -371,6 +392,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       editorFontSize,
       editorMaxWidth,
       pandocPath,
+      autoCheckUpdates,
     });
     void syncNativeLocale(locale).catch(() => undefined);
     set({
@@ -385,6 +407,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       editorFontSize,
       editorMaxWidth,
       pandocPath,
+      autoCheckUpdates,
       initialized: true,
     });
   },
@@ -453,6 +476,11 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     await persistAndBroadcast(snapshotSynced(get()), get().locale);
   },
 
+  setAutoCheckUpdates: async (autoCheckUpdates) => {
+    set({ autoCheckUpdates });
+    await persistAndBroadcast(snapshotSynced(get()), get().locale);
+  },
+
   applyExternalSettings: (payload) => {
     const current = get();
     const localeSetting = isValidLocaleSetting(payload.localeSetting)
@@ -489,6 +517,10 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
         : current.editorMaxWidth;
     const pandocPath =
       typeof payload.pandocPath === "string" ? payload.pandocPath : current.pandocPath;
+    const autoCheckUpdates =
+      typeof payload.autoCheckUpdates === "boolean"
+        ? payload.autoCheckUpdates
+        : current.autoCheckUpdates;
 
     const locale = resolveLocale(localeSetting);
     applyDocumentLang(locale);
@@ -505,6 +537,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       editorFontSize,
       editorMaxWidth,
       pandocPath,
+      autoCheckUpdates,
     });
     set({
       localeSetting,
@@ -518,10 +551,16 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       editorFontSize,
       editorMaxWidth,
       pandocPath,
+      autoCheckUpdates,
     });
   },
 
-  openSettings: () => set({ settingsOpen: true }),
+  openSettings: (tab) =>
+    set((state) => ({
+      settingsOpen: true,
+      settingsTab: tab ?? state.settingsTab,
+    })),
+  setSettingsTab: (settingsTab) => set({ settingsTab }),
   closeSettings: () => set({ settingsOpen: false }),
   toggleSettings: () => set((state) => ({ settingsOpen: !state.settingsOpen })),
 }));

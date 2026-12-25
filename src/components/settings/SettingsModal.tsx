@@ -1,6 +1,8 @@
 import {
+  ArrowUpCircle,
   Check,
   Download,
+  ExternalLink,
   FolderOpen,
   Image,
   Keyboard,
@@ -23,10 +25,14 @@ import {
   type UserThemeMeta,
 } from "@/services/tauri-api";
 import { BUILTIN_THEMES, type BuiltinThemeId } from "@/services/theme-manager";
+import {
+  checkForAppUpdates,
+  downloadAndInstallUpdate,
+  openReleasesPage,
+} from "@/services/updater-actions";
 import { useEditorStore } from "@/stores/editorStore";
 import { ALLOWED_AUTOSAVE_DELAYS, useSettingsStore } from "@/stores/settingsStore";
-
-type SettingsTab = "general" | "appearance" | "images" | "export" | "shortcuts";
+import { computeDownloadPercent, formatBytes, useUpdaterStore } from "@/stores/updaterStore";
 
 const LANGUAGE_OPTIONS: {
   value: LocaleSetting;
@@ -116,6 +122,8 @@ const SHORTCUT_GROUPS: readonly {
 export function SettingsModal() {
   const settingsOpen = useSettingsStore((s) => s.settingsOpen);
   const closeSettings = useSettingsStore((s) => s.closeSettings);
+  const activeTab = useSettingsStore((s) => s.settingsTab);
+  const setActiveTab = useSettingsStore((s) => s.setSettingsTab);
   const autoSaveEnabled = useSettingsStore((s) => s.autoSaveEnabled);
   const autoSaveDelayMs = useSettingsStore((s) => s.autoSaveDelayMs);
   const themeId = useSettingsStore((s) => s.themeId);
@@ -123,6 +131,7 @@ export function SettingsModal() {
   const editorFontSize = useSettingsStore((s) => s.editorFontSize);
   const editorMaxWidth = useSettingsStore((s) => s.editorMaxWidth);
   const pandocPath = useSettingsStore((s) => s.pandocPath);
+  const autoCheckUpdates = useSettingsStore((s) => s.autoCheckUpdates);
   const setAutoSaveEnabled = useSettingsStore((s) => s.setAutoSaveEnabled);
   const setAutoSaveDelayMs = useSettingsStore((s) => s.setAutoSaveDelayMs);
   const setThemeId = useSettingsStore((s) => s.setThemeId);
@@ -130,16 +139,32 @@ export function SettingsModal() {
   const setEditorFontSize = useSettingsStore((s) => s.setEditorFontSize);
   const setEditorMaxWidth = useSettingsStore((s) => s.setEditorMaxWidth);
   const setPandocPath = useSettingsStore((s) => s.setPandocPath);
+  const setAutoCheckUpdates = useSettingsStore((s) => s.setAutoCheckUpdates);
   const platform = useEditorStore((s) => s.platform);
   const { t, localeSetting, setLocaleSetting } = useI18n();
 
-  const [activeTab, setActiveTab] = useState<SettingsTab>("general");
+  const currentVersion = useUpdaterStore((s) => s.currentVersion);
+  const updateStatus = useUpdaterStore((s) => s.status);
+  const availableVersion = useUpdaterStore((s) => s.availableVersion);
+  const releaseNotes = useUpdaterStore((s) => s.releaseNotes);
+  const downloadedBytes = useUpdaterStore((s) => s.downloadedBytes);
+  const totalBytes = useUpdaterStore((s) => s.totalBytes);
+  const downloadedReady = useUpdaterStore((s) => s.downloadedReady);
+  const updateError = useUpdaterStore((s) => s.errorMessage);
+
   const [userThemes, setUserThemes] = useState<UserThemeMeta[]>([]);
   const [pandocDraft, setPandocDraft] = useState(pandocPath);
   const [pandocInfo, setPandocInfo] = useState<PandocInfo | null>(null);
   const [checkingPandoc, setCheckingPandoc] = useState(false);
 
   const modKey = platform === "macos" ? "⌘" : "Ctrl";
+  const downloadPercent = computeDownloadPercent(downloadedBytes, totalBytes);
+  const downloadProgressText =
+    downloadPercent !== null
+      ? `${downloadPercent}% (${formatBytes(downloadedBytes)} / ${formatBytes(totalBytes ?? 0)})`
+      : formatBytes(downloadedBytes);
+  const isUpdateBusy =
+    updateStatus === "checking" || updateStatus === "downloading" || updateStatus === "installing";
 
   const loadCustomThemes = () => {
     void listUserThemes()
@@ -352,6 +377,182 @@ export function SettingsModal() {
                           </option>
                         ))}
                       </select>
+                    </div>
+                  )}
+                </div>
+
+                <div className="border-t" style={{ borderColor: "var(--taut-border)" }} />
+
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-1.5 text-sm font-medium">
+                        <ArrowUpCircle className="h-4 w-4 opacity-70" />
+                        <span>{t("settings.updatesTitle")}</span>
+                      </div>
+                      <p className="text-xs" style={{ color: "var(--taut-text-muted)" }}>
+                        {t("settings.currentVersion", { version: currentVersion })}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={isUpdateBusy}
+                      onClick={() => void checkForAppUpdates({ silent: false, t })}
+                      style={{
+                        borderColor: "var(--taut-border)",
+                        backgroundColor: "var(--taut-bg-subtle)",
+                        color: "var(--taut-text)",
+                      }}
+                      className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-medium transition-colors taut-hover disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        className={`h-3.5 w-3.5 shrink-0 ${
+                          updateStatus === "checking" ? "animate-spin" : ""
+                        }`}
+                      />
+                      <span>
+                        {updateStatus === "checking"
+                          ? t("settings.checkingUpdates")
+                          : t("settings.checkUpdatesBtn")}
+                      </span>
+                    </button>
+                  </div>
+
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="space-y-1">
+                      <label htmlFor="taut-auto-updates-toggle" className="text-xs font-medium">
+                        {t("settings.autoCheckUpdatesLabel")}
+                      </label>
+                      <p
+                        className="text-xs leading-relaxed"
+                        style={{ color: "var(--taut-text-muted)" }}
+                      >
+                        {t("settings.autoCheckUpdatesDesc")}
+                      </p>
+                    </div>
+
+                    <button
+                      id="taut-auto-updates-toggle"
+                      type="button"
+                      role="switch"
+                      aria-checked={autoCheckUpdates}
+                      onClick={() => void setAutoCheckUpdates(!autoCheckUpdates)}
+                      className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                        autoCheckUpdates ? "bg-blue-600" : "bg-slate-400/60"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                          autoCheckUpdates ? "translate-x-4.5" : "translate-x-1"
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {updateStatus === "up-to-date" && (
+                    <div
+                      className="flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs"
+                      style={{
+                        borderColor: "var(--taut-border)",
+                        backgroundColor: "var(--taut-bg-subtle)",
+                        color: "var(--taut-text)",
+                      }}
+                    >
+                      <Check className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                      <span>{t("settings.updateUpToDate")}</span>
+                    </div>
+                  )}
+
+                  {(updateStatus === "available" ||
+                    updateStatus === "downloading" ||
+                    updateStatus === "installing") &&
+                    availableVersion && (
+                      <div
+                        className="space-y-2.5 rounded-lg border p-3"
+                        style={{
+                          borderColor: "var(--taut-accent)",
+                          backgroundColor: "var(--taut-bg-subtle)",
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold">
+                            {t("settings.updateAvailableTitle", { version: availableVersion })}
+                          </span>
+                          {updateStatus === "available" && (
+                            <button
+                              type="button"
+                              onClick={() => void downloadAndInstallUpdate(t)}
+                              style={{ backgroundColor: "var(--taut-accent)" }}
+                              className="shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium text-white transition-opacity hover:opacity-90"
+                            >
+                              {downloadedReady
+                                ? t("settings.updateInstallRestart")
+                                : t("settings.updateDownloadInstall")}
+                            </button>
+                          )}
+                        </div>
+
+                        {releaseNotes && (
+                          <p
+                            className="max-h-24 overflow-y-auto whitespace-pre-wrap text-[11px] leading-relaxed"
+                            style={{ color: "var(--taut-text-muted)" }}
+                          >
+                            {releaseNotes}
+                          </p>
+                        )}
+
+                        {updateStatus === "downloading" && (
+                          <div className="space-y-1.5">
+                            <div
+                              className="text-[11px]"
+                              style={{ color: "var(--taut-text-muted)" }}
+                            >
+                              {t("settings.updateDownloading", { progress: downloadProgressText })}
+                            </div>
+                            <div
+                              className="h-1.5 w-full overflow-hidden rounded-full"
+                              style={{ backgroundColor: "var(--taut-border)" }}
+                            >
+                              <div
+                                className="h-full rounded-full transition-all"
+                                style={{
+                                  width: `${downloadPercent ?? 35}%`,
+                                  backgroundColor: "var(--taut-accent)",
+                                }}
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        {updateStatus === "installing" && (
+                          <div className="text-[11px]" style={{ color: "var(--taut-text-muted)" }}>
+                            {t("settings.updateInstalling")}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                  {updateStatus === "error" && updateError && (
+                    <div
+                      className="space-y-2 rounded-md border px-3 py-2 text-xs"
+                      style={{
+                        borderColor: "var(--taut-border)",
+                        backgroundColor: "var(--taut-bg-subtle)",
+                      }}
+                    >
+                      <p className="break-words text-red-500">
+                        {t("settings.updateFailed", { error: updateError })}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void openReleasesPage()}
+                        style={{ color: "var(--taut-accent)" }}
+                        className="inline-flex items-center gap-1 text-xs font-medium hover:underline"
+                      >
+                        <ExternalLink className="h-3 w-3 shrink-0" />
+                        <span>{t("settings.openReleases")}</span>
+                      </button>
                     </div>
                   )}
                 </div>

@@ -19,11 +19,11 @@ All planned core foundation, live-preview editing interactions, large-document p
 - [x] **Search & Multi-Format Export**: In-file Find & Replace (case sensitivity & regex), Rust multi-threaded workspace full-text search (`ignore` + `regex`), standalone HTML export (Base64 image inlining), dedicated `@media print` PDF export, and Pandoc CLI `.docx` / `.epub` export.
 - [x] **Internationalization & Preferences**: First-class Simplified Chinese (`zh-CN`) and English (`en`) UI with typography sliders, auto-save settings, image save strategies, Pandoc detection, and grouped shortcut reference.
 - [x] **CI & Release Automation**: 3-OS GitHub Actions CI + tag-triggered cross-platform release workflow (`.msi`, `.exe`, Universal `.dmg`, `.AppImage`, `.deb`).
+- [x] **Signed Auto-Updater**: Integrated `tauri-plugin-updater` + `tauri-plugin-process` with Ed25519 signature verification, atomic multi-platform `latest.json` generation on GitHub Releases, silent startup check with subtle statusbar notification, and unsaved-changes restart guard.
 
 ## v0.2 — Polish & Native Enhancements
 
 - [ ] **Silent Native PDF Export**: Direct OS-native PDF generation (`PrintToPdfAsync` on WebView2, `WKWebView.createPDF` on macOS, `WebKitPrintOperation` on Linux) or optional lightweight Typst pipeline.
-- [ ] **Signed Auto-Updater**: Integrate `tauri-plugin-updater` with GitHub Releases `latest.json`.
 - [ ] **Expanded Localization**: Community translations for Japanese (`ja`), Korean (`ko`), German (`de`), French (`fr`), and Spanish (`es`).
 - [ ] **Customizable Shortcuts & Presets**: Editable keybindings in Preferences with classic Markdown / VS Code presets.
 - [ ] **Image Drag-to-Resize & Caption Helpers**: Visual drag handles for sizing local images and quick figure caption helpers.

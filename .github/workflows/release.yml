@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: "Release tag name (e.g. v0.1.0-alpha)"
+        description: "Release tag name (e.g. v0.1.0)"
         required: false
-        default: "v0.1.0-alpha"
+        default: "v0.1.0"
 
 permissions:
   contents: write
@@ -88,11 +88,13 @@ jobs:
               `## Taut ${tagName}`,
               "",
               "Download the installer for your platform from the assets below / 请从下方附件下载对应平台的安装包：",
-              "- **Windows**: `.msi` or `-setup.exe` (NSIS)",
+              "- **Windows**: `-setup.exe` (NSIS, recommended for auto-updates) or `.msi`",
               "- **macOS**: `.dmg` (Universal binary for Apple Silicon & Intel)",
-              "- **Linux**: `.AppImage` or `.deb`",
+              "- **Linux**: `.AppImage` (recommended for auto-updates) or `.deb`",
               "",
-              "> Pre-release build generated automatically by GitHub Actions.",
+              isPrerelease
+                ? "> Pre-release build generated automatically by GitHub Actions."
+                : "> Stable release build with signed auto-update manifest (`latest.json`).",
             ].join("\n");
 
             const existing = await github.rest.repos.listReleases({
@@ -127,7 +129,7 @@ jobs:
             args: --bundles msi,nsis
             rust_targets: ""
           - platform: macos-latest
-            args: --target universal-apple-darwin --bundles dmg
+            args: --target universal-apple-darwin --bundles dmg,app
             rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
           - platform: ubuntu-22.04
             args: --bundles deb,appimage
@@ -166,31 +168,149 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Resolve Tauri build arguments
+        id: tauri-args
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          BUILD_ARGS="${{ matrix.args }}"
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            BUILD_ARGS="$BUILD_ARGS --config src-tauri/tauri.updater.conf.json"
+            echo "Signed updater artifact generation enabled."
+          else
+            echo "::warning::TAURI_SIGNING_PRIVATE_KEY secret is not configured; skipping updater .sig artifacts."
+          fi
+          echo "args=$BUILD_ARGS" >> "$GITHUB_OUTPUT"
+
       - name: Build & Upload Tauri Release Assets
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           releaseId: ${{ needs.create-release.outputs.release_id }}
-          args: ${{ matrix.args }}
+          uploadUpdaterJson: false
+          args: ${{ steps.tauri-args.outputs.args }}
 
   finalize-release:
-    name: Publish Release
+    name: Assemble Updater Manifest & Publish Release
     needs: [create-release, publish-tauri]
     runs-on: ubuntu-latest
     steps:
-      - name: Mark Release as Published
+      - name: Generate latest.json & Publish Release
         uses: actions/github-script@v7
         env:
           RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
           TAG_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }}
         with:
           script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const releaseId = Number(process.env.RELEASE_ID);
             const tagName = process.env.TAG_NAME;
+            const version = tagName.replace(/^v/, "");
+
+            const { data: release } = await github.rest.repos.getRelease({
+              owner,
+              repo,
+              release_id: releaseId,
+            });
+            const { data: assets } = await github.rest.repos.listReleaseAssets({
+              owner,
+              repo,
+              release_id: releaseId,
+              per_page: 100,
+            });
+
+            const readAssetText = async (asset) => {
+              const res = await github.rest.repos.getReleaseAsset({
+                owner,
+                repo,
+                asset_id: asset.id,
+                headers: { accept: "application/octet-stream" },
+              });
+              if (typeof res.data === "string") return res.data.trim();
+              if (Buffer.isBuffer(res.data)) return res.data.toString("utf8").trim();
+              return Buffer.from(res.data).toString("utf8").trim();
+            };
+
+            const buildDownloadUrl = (assetName) =>
+              `https://github.com/${owner}/${repo}/releases/download/${encodeURIComponent(tagName)}/${encodeURIComponent(assetName)}`;
+
+            const findSignedEntry = async (patterns) => {
+              for (const pattern of patterns) {
+                const binary = assets.find((a) => pattern.test(a.name));
+                if (!binary) continue;
+                const sig = assets.find((a) => a.name === `${binary.name}.sig`);
+                if (!sig) continue;
+                const signature = await readAssetText(sig);
+                if (!signature) continue;
+                return {
+                  signature,
+                  url: buildDownloadUrl(binary.name),
+                };
+              }
+              return null;
+            };
+
+            const platforms = {};
+            const winEntry = await findSignedEntry([/-setup\.exe$/i, /\.msi$/i]);
+            if (winEntry) {
+              platforms["windows-x86_64"] = winEntry;
+            }
+
+            const macEntry = await findSignedEntry([/\.app\.tar\.gz$/i]);
+            if (macEntry) {
+              platforms["darwin-aarch64"] = macEntry;
+              platforms["darwin-x86_64"] = macEntry;
+            }
+
+            const linuxEntry = await findSignedEntry([/\.AppImage$/i, /\.AppImage\.tar\.gz$/i]);
+            if (linuxEntry) {
+              platforms["linux-x86_64"] = linuxEntry;
+            }
+
+            const platformKeys = Object.keys(platforms);
+            if (platformKeys.length > 0) {
+              const existingManifest = assets.find((a) => a.name === "latest.json");
+              if (existingManifest) {
+                await github.rest.repos.deleteReleaseAsset({
+                  owner,
+                  repo,
+                  asset_id: existingManifest.id,
+                });
+              }
+
+              const manifest = {
+                version,
+                notes: release.body || `Taut ${tagName}`,
+                pub_date: new Date().toISOString(),
+                platforms,
+              };
+
+              await github.rest.repos.uploadReleaseAsset({
+                owner,
+                repo,
+                release_id: releaseId,
+                name: "latest.json",
+                data: JSON.stringify(manifest, null, 2),
+                headers: {
+                  "content-type": "application/json",
+                },
+              });
+              core.info(`Uploaded latest.json for platforms: ${platformKeys.join(", ")}`);
+            } else {
+              core.warning(
+                "No signed updater .sig assets found; skipped latest.json upload. Add TAURI_SIGNING_PRIVATE_KEY in repository Secrets to enable signed auto-updates.",
+              );
+            }
+
             await github.rest.repos.updateRelease({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              release_id: Number(process.env.RELEASE_ID),
+              owner,
+              repo,
+              release_id: releaseId,
               draft: false,
               prerelease: tagName.includes("-"),
             });

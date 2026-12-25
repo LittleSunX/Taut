@@ -34,6 +34,7 @@ import {
   openNewWindow,
   refreshWorkspaceTree,
 } from "@/services/tauri-api";
+import { checkForAppUpdates, initAppVersion } from "@/services/updater-actions";
 import { useEditorStore } from "@/stores/editorStore";
 import { subscribeSettingsChanges, useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -52,6 +53,7 @@ export function App() {
   const showNotice = useEditorStore((s) => s.showNotice);
 
   const initSettings = useSettingsStore((s) => s.initSettings);
+  const settingsInitialized = useSettingsStore((s) => s.initialized);
   const applyExternalSettings = useSettingsStore((s) => s.applyExternalSettings);
   const autoSaveEnabled = useSettingsStore((s) => s.autoSaveEnabled);
   const autoSaveDelayMs = useSettingsStore((s) => s.autoSaveDelayMs);
@@ -65,6 +67,7 @@ export function App() {
   const { t } = useI18n();
   const translateRef = useRef(t);
   const closeInProgressRef = useRef(false);
+  const startupUpdateCheckedRef = useRef(false);
   const editorRef = useRef<EditorContainerHandle | null>(null);
 
   useEffect(() => {
@@ -95,6 +98,7 @@ export function App() {
 
     void (async () => {
       await initSettings();
+      void initAppVersion();
       const detectedPlatform = await getPlatform();
       if (!active) return;
       setPlatform(detectedPlatform);
@@ -169,6 +173,10 @@ export function App() {
           break;
         case "app.preferences":
           openSettings();
+          break;
+        case "app.check_updates":
+          openSettings("general");
+          void checkForAppUpdates({ silent: false, t: tr });
           break;
         case "view.toggle_sidebar":
           void toggleSidebarOpen();
@@ -474,6 +482,26 @@ export function App() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [openWorkspaceSearch, toggleMode, toggleSettings, toggleSidebarOpen]);
+
+  // Delayed silent update check on launch (main window only, never interrupts cold start or typing).
+  useEffect(() => {
+    if (!settingsInitialized || startupUpdateCheckedRef.current || !isTauriRuntime()) {
+      return;
+    }
+    if (!useSettingsStore.getState().autoCheckUpdates) {
+      return;
+    }
+    if (getCurrentWindow().label !== "main") {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      startupUpdateCheckedRef.current = true;
+      void checkForAppUpdates({ silent: true });
+    }, 3000);
+
+    return () => window.clearTimeout(timer);
+  }, [settingsInitialized]);
 
   // Debounced auto-save for existing files when enabled in Preferences.
   // Pauses while an unresolved external modification conflict banner is active to avoid data loss.

@@ -101,17 +101,19 @@ pub fn run() {
         .manage(WatcherManager::new());
 
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-        let files = collect_markdown_args(&args);
-        if !files.is_empty() {
-            enqueue_and_emit_files(app, files);
-            return;
-        }
-        if let Some(win) = find_target_window(app) {
-            let _ = win.unminimize();
-            let _ = win.set_focus();
-        }
-    }));
+    let builder = builder
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            let files = collect_markdown_args(&args);
+            if !files.is_empty() {
+                enqueue_and_emit_files(app, files);
+                return;
+            }
+            if let Some(win) = find_target_window(app) {
+                let _ = win.unminimize();
+                let _ = win.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_updater::Builder::new().build());
 
     let app = builder
         .plugin(
@@ -122,6 +124,7 @@ pub fn run() {
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_process::init())
         .register_asynchronous_uri_scheme_protocol(
             protocol::ASSET_SCHEME,
             |ctx, request, responder| {

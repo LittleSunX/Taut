@@ -10,6 +10,8 @@ pub const MENU_NEW_WINDOW: &str = "file.new_window";
 #[cfg(target_os = "macos")]
 const MENU_PREFERENCES: &str = "app.preferences";
 #[cfg(target_os = "macos")]
+const MENU_CHECK_UPDATES: &str = "app.check_updates";
+#[cfg(target_os = "macos")]
 const MENU_NEW_FILE: &str = "file.new";
 #[cfg(target_os = "macos")]
 const MENU_OPEN_FILE: &str = "file.open";
@@ -503,6 +505,17 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
                 },
             )
             .accelerator("CmdOrCtrl+,")
+            .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_CHECK_UPDATES,
+                if is_zh {
+                    "检查更新…"
+                } else {
+                    "Check for Updates…"
+                },
+            )
             .build(app)?,
         )
         .separator()

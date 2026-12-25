@@ -21,16 +21,16 @@ Taut is built with open-source components from the JavaScript/TypeScript and Rus
 
 ## Rust Backend Dependencies
 
-| Component                                                                                     | License                              | Project                               |
-| :-------------------------------------------------------------------------------------------- | :----------------------------------- | :------------------------------------ |
-| Tauri 2.0 & official plugins (`dialog`, `opener`, `store`, `window-state`, `single-instance`) | MIT OR Apache-2.0                    | https://v2.tauri.app/                 |
-| Tokio                                                                                         | MIT                                  | https://tokio.rs/                     |
-| Serde & `serde_json`                                                                          | MIT OR Apache-2.0                    | https://serde.rs/                     |
-| `notify-debouncer-mini` / `notify`                                                            | MIT OR Apache-2.0                    | https://github.com/notify-rs/notify   |
-| `ignore` & `regex`                                                                            | Unlicense OR MIT / MIT OR Apache-2.0 | https://github.com/BurntSushi         |
-| `tempfile`                                                                                    | MIT OR Apache-2.0                    | https://github.com/Stebalien/tempfile |
-| `trash`                                                                                       | MIT                                  | https://github.com/Byron/trash-rs     |
-| `base64`, `mime_guess`, `percent-encoding`                                                    | MIT / MIT OR Apache-2.0              | https://crates.io/                    |
+| Component                                                                                                           | License                              | Project                               |
+| :------------------------------------------------------------------------------------------------------------------ | :----------------------------------- | :------------------------------------ |
+| Tauri 2.0 & official plugins (`dialog`, `opener`, `process`, `store`, `updater`, `window-state`, `single-instance`) | MIT OR Apache-2.0                    | https://v2.tauri.app/                 |
+| Tokio                                                                                                               | MIT                                  | https://tokio.rs/                     |
+| Serde & `serde_json`                                                                                                | MIT OR Apache-2.0                    | https://serde.rs/                     |
+| `notify-debouncer-mini` / `notify`                                                                                  | MIT OR Apache-2.0                    | https://github.com/notify-rs/notify   |
+| `ignore` & `regex`                                                                                                  | Unlicense OR MIT / MIT OR Apache-2.0 | https://github.com/BurntSushi         |
+| `tempfile`                                                                                                          | MIT OR Apache-2.0                    | https://github.com/Stebalien/tempfile |
+| `trash`                                                                                                             | MIT                                  | https://github.com/Byron/trash-rs     |
+| `base64`, `mime_guess`, `percent-encoding`                                                                          | MIT / MIT OR Apache-2.0              | https://crates.io/                    |
 
 ### MPL-2.0 Transitive Rust Crates
 

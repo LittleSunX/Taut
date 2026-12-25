@@ -19,11 +19,11 @@ Taut 致力于提供轻量、开源、本地优先、无割裂的所见即所得
 - [x] **全文检索与多格式导出**：单文件查找替换（大小写敏感与正则）、Rust 多线程工作区全文搜索（`ignore` + `regex`）、自包含 HTML 导出（Base64 本地图片内联）、专用 `@media print` PDF 打印导出以及 Pandoc CLI `.docx` / `.epub` 导出。
 - [x] **双语界面与偏好设置**：原生简体中文（`zh-CN`）与英文（`en`）界面，支持正文字号/最大行宽实时调节、自动保存设置、图片保存策略、Pandoc 环境检测与分组快捷键一览。
 - [x] **自动化 CI 与三端发布**：三端 GitHub Actions CI 以及打 Tag 自动构建发布流水线（`.msi`、`.exe`、Universal `.dmg`、`.AppImage`、`.deb`）。
+- [x] **安全签名自动更新**：集成 `tauri-plugin-updater` 与 `tauri-plugin-process`，支持 Ed25519 签名校验、GitHub Releases 稳定轨三端聚合 `latest.json`、启动静默检查与状态栏轻量提示以及重启前未保存文档保护。
 
 ## v0.2 — 体验打磨与原生能力增强
 
 - [ ] **一键静默原生 PDF 导出**：按三端封装原生静默导出接口（Windows WebView2 `PrintToPdfAsync` / macOS `WKWebView.createPDF` / Linux `WebKitPrintOperation`）或集成轻量 Typst 排版管道。
-- [ ] **签名自动更新**：集成 `tauri-plugin-updater` 配合 GitHub Releases `latest.json` 实现安全升级。
 - [ ] **更多语言翻译**：扩展日语（`ja`）、韩语（`ko`）、德语（`de`）、法语（`fr`）、西班牙语（`es`）等社区语言包。
 - [ ] **自定义快捷键与预设**：支持在偏好设置中自定义按键映射，并提供经典 Markdown / VS Code 快捷键预设。
 - [ ] **图片拖拽缩放与图注辅助**：支持可视化拖拽调整本地图片显示宽度与快捷图注编辑。

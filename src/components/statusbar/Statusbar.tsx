@@ -1,5 +1,8 @@
+import { ArrowUpCircle } from "lucide-react";
 import { useI18n } from "@/i18n/useI18n";
 import { useEditorStore } from "@/stores/editorStore";
+import { useSettingsStore } from "@/stores/settingsStore";
+import { computeDownloadPercent, formatBytes, useUpdaterStore } from "@/stores/updaterStore";
 
 export function Statusbar() {
   const wordCount = useEditorStore((s) => s.wordCount);
@@ -11,8 +14,26 @@ export function Statusbar() {
   const mode = useEditorStore((s) => s.mode);
   const setLineEnding = useEditorStore((s) => s.setLineEnding);
   const toggleMode = useEditorStore((s) => s.toggleMode);
+  const openSettings = useSettingsStore((s) => s.openSettings);
+
+  const updateStatus = useUpdaterStore((s) => s.status);
+  const availableVersion = useUpdaterStore((s) => s.availableVersion);
+  const dismissedVersion = useUpdaterStore((s) => s.dismissedVersion);
+  const downloadedBytes = useUpdaterStore((s) => s.downloadedBytes);
+  const totalBytes = useUpdaterStore((s) => s.totalBytes);
 
   const { t } = useI18n();
+
+  const showUpdateBadge =
+    (updateStatus === "available" &&
+      Boolean(availableVersion) &&
+      dismissedVersion !== availableVersion) ||
+    updateStatus === "downloading" ||
+    updateStatus === "installing";
+
+  const downloadPercent = computeDownloadPercent(downloadedBytes, totalBytes);
+  const downloadProgressLabel =
+    downloadPercent !== null ? `${downloadPercent}%` : formatBytes(downloadedBytes);
 
   const handleToggleLineEnding = () => {
     setLineEnding(lineEnding === "lf" ? "crlf" : "lf");
@@ -40,6 +61,26 @@ export function Statusbar() {
       </div>
 
       <div className="flex items-center gap-2">
+        {showUpdateBadge && availableVersion && (
+          <button
+            type="button"
+            title={t("status.updateAvailableTitle", { version: availableVersion })}
+            onClick={() => openSettings("general")}
+            style={{
+              color: "var(--taut-accent)",
+              backgroundColor: "var(--taut-bg-hover)",
+            }}
+            className="flex items-center gap-1 rounded px-1.5 py-0.5 font-medium transition-opacity hover:opacity-85"
+          >
+            <ArrowUpCircle className="h-3 w-3 shrink-0" />
+            <span>
+              {updateStatus === "downloading"
+                ? t("status.updateDownloading", { progress: downloadProgressLabel })
+                : t("status.updateAvailable", { version: availableVersion })}
+            </span>
+          </button>
+        )}
+
         {hasBom && <span className="opacity-70">{t("status.bomIndicator")}</span>}
 
         <button

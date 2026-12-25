@@ -1,0 +1,175 @@
+import { getVersion } from "@tauri-apps/api/app";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { relaunch } from "@tauri-apps/plugin-process";
+import { check, type Update } from "@tauri-apps/plugin-updater";
+import type { TranslationKey } from "@/i18n";
+import { confirmDiscardIfDirty } from "@/services/document-actions";
+import { isTauriRuntime } from "@/services/tauri-api";
+import { useEditorStore } from "@/stores/editorStore";
+import { useUpdaterStore } from "@/stores/updaterStore";
+
+type TranslateFn = (key: TranslationKey, params?: Record<string, string | number>) => string;
+
+export const RELEASES_URL = "https://github.com/LittleSunX/Taut/releases";
+const UPDATE_CHECK_TIMEOUT_MS = 15_000;
+
+let activeUpdate: Update | null = null;
+
+async function disposeActiveUpdate(): Promise<void> {
+  if (!activeUpdate) return;
+  const prev = activeUpdate;
+  activeUpdate = null;
+  await prev.close().catch(() => undefined);
+}
+
+function formatErrorMessage(err: unknown): string {
+  if (err instanceof Error && err.message) return err.message;
+  if (typeof err === "string" && err.trim().length > 0) return err;
+  return "Unknown error";
+}
+
+export async function initAppVersion(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  try {
+    const version = await getVersion();
+    if (version) {
+      useUpdaterStore.getState().setCurrentVersion(version);
+    }
+  } catch {
+    // Keep fallback version from store.
+  }
+}
+
+export async function openReleasesPage(): Promise<void> {
+  if (isTauriRuntime()) {
+    await openUrl(RELEASES_URL).catch(() => undefined);
+    return;
+  }
+  window.open(RELEASES_URL, "_blank", "noopener,noreferrer");
+}
+
+export async function checkForAppUpdates(options?: {
+  silent?: boolean;
+  t?: TranslateFn;
+}): Promise<boolean> {
+  const silent = options?.silent ?? false;
+  const store = useUpdaterStore.getState();
+
+  if (
+    store.status === "checking" ||
+    store.status === "downloading" ||
+    store.status === "installing"
+  ) {
+    return false;
+  }
+
+  if (!isTauriRuntime()) {
+    if (!silent) {
+      store.setError(
+        options?.t
+          ? options.t("settings.updateDesktopOnly")
+          : "Automatic updates are only available in the Taut desktop app.",
+      );
+    }
+    return false;
+  }
+
+  if (!silent) {
+    store.setChecking();
+  }
+
+  try {
+    const update = await check({ timeout: UPDATE_CHECK_TIMEOUT_MS });
+    if (update) {
+      await disposeActiveUpdate();
+      activeUpdate = update;
+      useUpdaterStore.getState().setAvailable({
+        version: update.version,
+        notes: update.body ?? null,
+        date: update.date ?? null,
+        clearDismissed: !silent,
+      });
+      return true;
+    }
+
+    await disposeActiveUpdate();
+    if (!silent) {
+      useUpdaterStore.getState().setUpToDate();
+    }
+    return false;
+  } catch (err) {
+    if (!silent) {
+      useUpdaterStore.getState().setError(formatErrorMessage(err));
+    }
+    return false;
+  }
+}
+
+export async function downloadAndInstallUpdate(t: TranslateFn): Promise<boolean> {
+  const store = useUpdaterStore.getState();
+  if (store.status === "downloading" || store.status === "installing") {
+    return false;
+  }
+
+  if (!isTauriRuntime()) {
+    store.setError(t("settings.updateDesktopOnly"));
+    return false;
+  }
+
+  if (!activeUpdate) {
+    const found = await checkForAppUpdates({ silent: false, t });
+    if (!found || !activeUpdate) {
+      return false;
+    }
+  }
+
+  // Guard unsaved changes before starting download/install so user edits are never lost.
+  if (useEditorStore.getState().isDirty) {
+    const okToProceed = await confirmDiscardIfDirty(t);
+    if (!okToProceed) {
+      return false;
+    }
+  }
+
+  const update = activeUpdate;
+  if (!update) return false;
+
+  try {
+    if (!useUpdaterStore.getState().downloadedReady) {
+      let downloaded = 0;
+      let total: number | null = null;
+      useUpdaterStore.getState().setDownloading(0, null);
+
+      await update.download((progress) => {
+        if (progress.event === "Started") {
+          total = progress.data.contentLength ?? null;
+          downloaded = 0;
+          useUpdaterStore.getState().setDownloading(downloaded, total);
+        } else if (progress.event === "Progress") {
+          downloaded += progress.data.chunkLength;
+          useUpdaterStore.getState().setDownloading(downloaded, total);
+        } else if (progress.event === "Finished") {
+          useUpdaterStore.getState().setDownloadedReady();
+        }
+      });
+
+      useUpdaterStore.getState().setDownloadedReady();
+    }
+
+    // Re-check dirty state in case edits occurred while downloading in the background.
+    if (useEditorStore.getState().isDirty) {
+      const okToRestart = await confirmDiscardIfDirty(t);
+      if (!okToRestart) {
+        return false;
+      }
+    }
+
+    useUpdaterStore.getState().setInstalling();
+    await update.install();
+    await relaunch();
+    return true;
+  } catch (err) {
+    useUpdaterStore.getState().setError(formatErrorMessage(err));
+    return false;
+  }
+}

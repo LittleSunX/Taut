@@ -15,7 +15,9 @@
     "core:window:allow-set-focus",
     "dialog:default",
     "opener:default",
+    "process:allow-restart",
     "store:default",
+    "updater:default",
     "window-state:default"
   ]
 }
