@@ -9,6 +9,7 @@ use crate::commands::fs_ops::atomic_write_bytes;
 use crate::state::AppState;
 
 static IMAGE_SEQ: AtomicU64 = AtomicU64::new(1);
+const MAX_IMAGE_BYTES: usize = 20 * 1024 * 1024; // 20 MB per pasted image cap
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -63,6 +64,13 @@ fn save_pasted_image_inner(
 ) -> Result<SaveImageResult, String> {
     if data.is_empty() {
         return Err("Image payload is empty".to_string());
+    }
+    if data.len() > MAX_IMAGE_BYTES {
+        return Err(format!(
+            "Image is too large ({:.1} MB). Maximum supported image size is {} MB.",
+            data.len() as f64 / (1024.0 * 1024.0),
+            MAX_IMAGE_BYTES / (1024 * 1024)
+        ));
     }
     if !state.is_path_authorized(doc_path) {
         return Err("Access denied: document path is outside authorized scope".to_string());
@@ -194,5 +202,11 @@ mod tests {
             .resolve_asset_path(&res2.asset_token, &res2.relative_path)
             .expect("protocol resolves same-name image");
         assert_eq!(fs::read(resolved2).expect("read image 2"), b"webp-bytes-2");
+
+        // Oversized image (> 20MB) must be rejected cleanly
+        let huge = vec![0u8; MAX_IMAGE_BYTES + 1];
+        assert!(
+            save_pasted_image_inner(&state, &doc, &huge, "png", ImageSaveStrategy::Assets).is_err()
+        );
     }
 }

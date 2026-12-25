@@ -4,6 +4,7 @@ import { Plugin, PluginKey } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 
 const imagePasteKey = new PluginKey("taut-image-paste");
+const MAX_PASTED_IMAGE_BYTES = 20 * 1024 * 1024;
 
 const MIME_TO_EXT: Record<string, string> = {
   "image/png": "png",
@@ -68,15 +69,20 @@ async function insertImageFiles(
   }
 
   for (const file of files) {
+    if (view.isDestroyed) return;
+    if (file.size > MAX_PASTED_IMAGE_BYTES) continue;
+
     const ext = inferImageExtension(file);
     if (!ext) continue;
 
     const buffer = await file.arrayBuffer();
+    if (view.isDestroyed) return;
+
     const bytes = Array.from(new Uint8Array(buffer));
     const alt = file.name ? file.name.replace(/\.[^.]+$/, "") : "image";
 
     const relativePath = await onSaveImage(bytes, ext, alt);
-    if (!relativePath) continue;
+    if (!relativePath || view.isDestroyed) continue;
 
     const { state } = view;
     const clampedPos = Math.min(insertPos, state.doc.content.size);

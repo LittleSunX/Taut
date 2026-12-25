@@ -124,8 +124,18 @@ pub fn inline_html_local_images(html_body: &str, base_dir: &Path) -> String {
         .into_owned()
 }
 
+fn style_close_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"(?i)</style").expect("valid regex"))
+}
+
+fn escape_style_content(css: &str) -> String {
+    style_close_re().replace_all(css, "<\\/style").into_owned()
+}
+
 pub fn build_standalone_html(title: &str, theme_css: &str, body_html: &str) -> String {
     let safe_title = escape_html_text(title);
+    let safe_css = escape_style_content(theme_css);
     format!(
         r#"<!doctype html>
 <html lang="en">
@@ -134,7 +144,7 @@ pub fn build_standalone_html(title: &str, theme_css: &str, body_html: &str) -> S
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{safe_title}</title>
   <style>
-{theme_css}
+{safe_css}
 body {{
   margin: 0;
   padding: 40px 24px;
@@ -481,5 +491,16 @@ mod tests {
         assert!(resolve_pandoc_binary(Some("powershell.exe")).is_err());
         assert!(resolve_pandoc_binary(Some("/bin/sh")).is_err());
         assert!(resolve_pandoc_binary(Some("pandoc.bat")).is_err());
+    }
+
+    #[test]
+    fn escapes_closing_style_tag_in_exported_html() {
+        let html = build_standalone_html(
+            "Test",
+            ":root {} </STYLE><script>alert(1)</script>",
+            "<p>Body</p>",
+        );
+        assert!(!html.to_ascii_lowercase().contains("</style><script>"));
+        assert!(html.contains(r"<\/style><script>"));
     }
 }

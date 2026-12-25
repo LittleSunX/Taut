@@ -13,6 +13,7 @@ use crate::state::AppState;
 
 const UTF8_BOM: &[u8; 3] = b"\xEF\xBB\xBF";
 const RETRY_DELAYS_MS: [u64; 5] = [20, 40, 80, 120, 200];
+const MAX_DOCUMENT_BYTES: u64 = 32 * 1024 * 1024; // 32 MB OOM safety cap
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -122,6 +123,12 @@ pub fn atomic_write_bytes(target: &Path, data: &[u8]) -> Result<(), String> {
     }
 
     let existing_permissions = fs::metadata(&real_target).ok().map(|m| m.permissions());
+    if existing_permissions
+        .as_ref()
+        .is_some_and(std::fs::Permissions::readonly)
+    {
+        return Err("Cannot save to a read-only file".to_string());
+    }
 
     let mut temp_file = NamedTempFile::new_in(parent)
         .map_err(|e| format!("Failed to create temporary file: {e}"))?;
@@ -165,6 +172,14 @@ fn read_markdown_inner(state: &AppState, path: &Path) -> Result<DocumentPayload,
     let canonical = path
         .canonicalize()
         .map_err(|e| format!("Failed to resolve file path: {e}"))?;
+    let meta = fs::metadata(&canonical).map_err(|e| format!("Failed to stat file: {e}"))?;
+    if meta.len() > MAX_DOCUMENT_BYTES {
+        return Err(format!(
+            "File is too large ({:.1} MB). Maximum supported document size is {} MB.",
+            meta.len() as f64 / (1024.0 * 1024.0),
+            MAX_DOCUMENT_BYTES / (1024 * 1024)
+        ));
+    }
     let bytes = fs::read(&canonical).map_err(|e| format!("Failed to read file: {e}"))?;
     let (content, line_ending, has_bom) = decode_markdown_bytes(&bytes)?;
 

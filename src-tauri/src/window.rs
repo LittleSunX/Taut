@@ -1,6 +1,7 @@
-use tauri::{AppHandle, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::state::AppState;
+use crate::watcher::WatcherManager;
 
 pub fn create_document_window(
     app: &AppHandle,
@@ -32,7 +33,18 @@ pub fn create_document_window(
     #[cfg(not(target_os = "macos"))]
     let builder = builder.decorations(false);
 
-    builder.build()
+    let win = builder.build()?;
+    let app_handle = app.clone();
+    let label_owned = label.to_string();
+    win.on_window_event(move |event| {
+        if let tauri::WindowEvent::Destroyed = event {
+            app_handle
+                .state::<WatcherManager>()
+                .unwatch_window(&label_owned);
+        }
+    });
+
+    Ok(win)
 }
 
 // Must be `async` so Windows WebView2 window creation runs off the main UI thread

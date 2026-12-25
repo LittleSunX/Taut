@@ -35,9 +35,18 @@ where
         .collect()
 }
 
+fn find_target_window(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> {
+    app.webview_windows()
+        .values()
+        .find(|w| w.is_focused().unwrap_or(false))
+        .cloned()
+        .or_else(|| app.get_webview_window("main"))
+        .or_else(|| app.webview_windows().values().next().cloned())
+}
+
 fn enqueue_and_emit_files(app: &tauri::AppHandle, paths: Vec<String>) {
     let state = app.state::<AppState>();
-    let main_window = app.get_webview_window("main");
+    let target_window = find_target_window(app);
 
     for path in paths {
         let p = Path::new(&path);
@@ -45,10 +54,29 @@ fn enqueue_and_emit_files(app: &tauri::AppHandle, paths: Vec<String>) {
             if let Some(parent) = p.parent() {
                 let _ = state.register_asset_root(parent);
             }
-            if let Some(ref main) = main_window {
-                let _ = main.emit("app:open-file-from-os", serde_json::json!({ "path": path }));
+            if let Some(ref win) = target_window {
+                let _ = win.emit("app:open-file-from-os", serde_json::json!({ "path": path }));
+                let _ = win.unminimize();
+                let _ = win.set_focus();
             } else {
-                state.push_pending_open_file(path);
+                // All windows were closed (e.g. macOS resident app): spawn a fresh window asynchronously.
+                let app_handle = app.clone();
+                let open_path = path.clone();
+                tauri::async_runtime::spawn(async move {
+                    let app_state = app_handle.state::<AppState>();
+                    let label = app_state.next_window_label();
+                    let title = Path::new(&open_path)
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .map(|name| format!("{name} — Taut"))
+                        .unwrap_or_else(|| "Untitled — Taut".to_string());
+                    let _ = window::create_document_window(
+                        &app_handle,
+                        &label,
+                        &title,
+                        Some(&open_path),
+                    );
+                });
             }
         }
     }
@@ -77,10 +105,11 @@ pub fn run() {
         let files = collect_markdown_args(&args);
         if !files.is_empty() {
             enqueue_and_emit_files(app, files);
+            return;
         }
-        if let Some(main_window) = app.get_webview_window("main") {
-            let _ = main_window.unminimize();
-            let _ = main_window.set_focus();
+        if let Some(win) = find_target_window(app) {
+            let _ = win.unminimize();
+            let _ = win.set_focus();
         }
     }));
 

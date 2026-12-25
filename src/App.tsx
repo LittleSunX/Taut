@@ -60,6 +60,7 @@ export function App() {
   const toggleSidebarOpen = useSettingsStore((s) => s.toggleSidebarOpen);
   const toggleSettings = useSettingsStore((s) => s.toggleSettings);
   const openSettings = useSettingsStore((s) => s.openSettings);
+  const externalConflict = useWorkspaceStore((s) => s.externalConflict);
 
   const { t } = useI18n();
   const translateRef = useRef(t);
@@ -475,17 +476,21 @@ export function App() {
   }, [openWorkspaceSearch, toggleMode, toggleSettings, toggleSidebarOpen]);
 
   // Debounced auto-save for existing files when enabled in Preferences.
+  // Pauses while an unresolved external modification conflict banner is active to avoid data loss.
   useEffect(() => {
-    if (!autoSaveEnabled || !filePath || !isDirty || !isTauriRuntime()) {
+    if (!autoSaveEnabled || !filePath || !isDirty || externalConflict || !isTauriRuntime()) {
       return;
     }
 
     const timer = window.setTimeout(() => {
+      if (useWorkspaceStore.getState().externalConflict) {
+        return;
+      }
       void saveDocumentToPath(filePath);
     }, autoSaveDelayMs);
 
     return () => window.clearTimeout(timer);
-  }, [autoSaveDelayMs, autoSaveEnabled, content, filePath, isDirty, lineEnding]);
+  }, [autoSaveDelayMs, autoSaveEnabled, content, externalConflict, filePath, isDirty, lineEnding]);
 
   // Native close confirmation guard when the active document has unsaved edits.
   useEffect(() => {

@@ -2,7 +2,7 @@ use serde::Serialize;
 use std::cmp::Ordering;
 use std::fs;
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -362,6 +362,7 @@ pub async fn pick_open_workspace_dialog(
 #[tauri::command]
 pub async fn open_workspace(
     app: AppHandle,
+    window: WebviewWindow,
     state: State<'_, AppState>,
     watcher: State<'_, WatcherManager>,
     path: String,
@@ -381,7 +382,7 @@ pub async fn open_workspace(
     .await
     .map_err(|e| format!("Workspace scan task failed: {e}"))??;
 
-    watcher.watch_workspace(&app, canonical)?;
+    watcher.watch_workspace(&app, window.label().to_string(), canonical)?;
     Ok(tree)
 }
 
@@ -403,6 +404,7 @@ pub async fn refresh_workspace_tree(
 #[tauri::command]
 pub async fn watch_standalone_file(
     app: AppHandle,
+    window: WebviewWindow,
     state: State<'_, AppState>,
     watcher: State<'_, WatcherManager>,
     path: String,
@@ -415,7 +417,7 @@ pub async fn watch_standalone_file(
         .canonicalize()
         .map_err(|e| format!("Failed to resolve file path: {e}"))?;
     if let Some(parent) = canonical.parent() {
-        watcher.watch_standalone_parent(&app, parent.to_path_buf())?;
+        watcher.watch_standalone_parent(&app, window.label().to_string(), parent.to_path_buf())?;
     }
     Ok(())
 }

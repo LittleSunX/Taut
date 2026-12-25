@@ -1,7 +1,7 @@
 use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{new_debouncer, DebounceEventResult, Debouncer};
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -38,9 +38,11 @@ pub struct ActiveFileModifiedPayload {
     pub mtime_ms: u64,
 }
 
+/// Manages independent filesystem watchers per document window label so opening a
+/// second window or standalone file never tears down another window's workspace watcher.
 #[derive(Default)]
 pub struct WatcherManager {
-    inner: Mutex<Option<ActiveWatcher>>,
+    watchers: Mutex<HashMap<String, ActiveWatcher>>,
 }
 
 struct ActiveWatcher {
@@ -92,14 +94,24 @@ impl WatcherManager {
         Self::default()
     }
 
-    pub fn watch_workspace(&self, app: &AppHandle, root: PathBuf) -> Result<(), String> {
-        self.start_watching(app, root, true)
+    pub fn watch_workspace(
+        &self,
+        app: &AppHandle,
+        window_label: String,
+        root: PathBuf,
+    ) -> Result<(), String> {
+        self.start_watching(app, window_label, root, true)
     }
 
-    pub fn watch_standalone_parent(&self, app: &AppHandle, parent: PathBuf) -> Result<(), String> {
+    pub fn watch_standalone_parent(
+        &self,
+        app: &AppHandle,
+        window_label: String,
+        parent: PathBuf,
+    ) -> Result<(), String> {
         {
-            let guard = self.inner.lock().expect("poisoned lock");
-            if let Some(active) = guard.as_ref() {
+            let guard = self.watchers.lock().expect("poisoned lock");
+            if let Some(active) = guard.get(&window_label) {
                 if active.is_workspace && parent.starts_with(&active.root) {
                     return Ok(());
                 }
@@ -108,12 +120,23 @@ impl WatcherManager {
                 }
             }
         }
-        self.start_watching(app, parent, false)
+        self.start_watching(app, window_label, parent, false)
+    }
+
+    pub fn unwatch_window(&self, window_label: &str) {
+        let mut guard = self.watchers.lock().expect("poisoned lock");
+        guard.remove(window_label);
+    }
+
+    #[cfg(test)]
+    fn active_watcher_count(&self) -> usize {
+        self.watchers.lock().expect("poisoned lock").len()
     }
 
     fn start_watching(
         &self,
         app: &AppHandle,
+        window_label: String,
         root: PathBuf,
         is_workspace: bool,
     ) -> Result<(), String> {
@@ -182,12 +205,15 @@ impl WatcherManager {
             .watch(&root, mode)
             .map_err(|e| format!("Failed to watch directory: {e}"))?;
 
-        let mut guard = self.inner.lock().expect("poisoned lock");
-        *guard = Some(ActiveWatcher {
-            root,
-            is_workspace,
-            _debouncer: debouncer,
-        });
+        let mut guard = self.watchers.lock().expect("poisoned lock");
+        guard.insert(
+            window_label,
+            ActiveWatcher {
+                root,
+                is_workspace,
+                _debouncer: debouncer,
+            },
+        );
 
         Ok(())
     }
@@ -204,5 +230,13 @@ mod tests {
         assert!(should_ignore_path(Path::new("/repo/notes/.tmpAbCd12")));
         assert!(should_ignore_path(Path::new("/repo/.DS_Store")));
         assert!(!should_ignore_path(Path::new("/repo/notes/chapter-1.md")));
+    }
+
+    #[test]
+    fn unwatch_window_is_safe_and_isolated_by_label() {
+        let manager = WatcherManager::new();
+        assert_eq!(manager.active_watcher_count(), 0);
+        manager.unwatch_window("non-existent");
+        assert_eq!(manager.active_watcher_count(), 0);
     }
 }
