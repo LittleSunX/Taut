@@ -13,7 +13,7 @@ Taut uses a **Tauri 2.0** multi-window shell with a **React 19 + TypeScript** fr
 ```mermaid
 flowchart TB
   subgraph Frontend["Frontend (WebView — React 19 + TypeScript)"]
-    UI["Typora-style UI\nMenu Bar & Titlebar · Sidebar (Files / Outline / Search) · TableToolbar · Context Menu"]
+    UI["Minimalist Desktop UI\nMenu Bar & Titlebar · Sidebar (Files / Outline / Search) · TableToolbar · Context Menu"]
     Stores["Zustand Stores\neditorStore · workspaceStore · settingsStore"]
     WYSIWYG["WYSIWYG Engine\nMilkdown (@milkdown/kit) + ProseMirror + Remark"]
     Source["Source Mode\nCodeMirror 6 (lazy-loaded)"]
@@ -53,7 +53,7 @@ flowchart TB
 
 ## Core Design Principles
 
-### 1. Typora-Style Single-Document Multi-Window Model
+### 1. Single-Document Multi-Window Model
 
 - Each window edits a single Markdown document (no tab bar clutter).
 - Opening additional documents in parallel uses OS-native windows (`open_new_window`), registered with `tauri-plugin-single-instance`. Incoming OS `.md` open events route to the focused window (falling back to `"main"` or any surviving window), and asynchronously spawn a new document window if all windows were closed (e.g., macOS resident state).

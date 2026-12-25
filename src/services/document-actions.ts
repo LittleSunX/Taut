@@ -179,7 +179,7 @@ export async function openWorkspaceWithDialog(t: TranslateFn): Promise<boolean> 
 /**
  * Handles an OS-initiated file open (double-click `.md` or single-instance forward):
  * loads into the current window if it is an untouched welcome/blank buffer,
- * otherwise opens the document in a fresh Typora window.
+ * otherwise opens the document in a fresh document window.
  */
 export async function handleOsOpenedFile(path: string): Promise<void> {
   const state = useEditorStore.getState();

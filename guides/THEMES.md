@@ -4,7 +4,7 @@
 
 # Custom Themes Guide
 
-Taut ships with three built-in Typora-inspired themes and supports dropping custom `.css` files directly into your local configuration directory.
+Taut ships with three built-in editorial themes and supports dropping custom `.css` files directly into your local configuration directory.
 
 ## Built-in Themes
 

@@ -1,7 +1,7 @@
 [package]
 name = "taut"
 version = "0.1.0"
-description = "A lightweight, local-first Typora-style WYSIWYG Markdown editor"
+description = "A lightweight, local-first, seamless WYSIWYG Markdown editor"
 authors = ["Taut Contributors"]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/LittleSunX/Taut"

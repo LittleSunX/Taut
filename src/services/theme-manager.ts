@@ -60,7 +60,7 @@ function notifyThemeChanged(themeId: string) {
 }
 
 /**
- * Applies either a built-in Typora theme (`taut-light`, `taut-dark`, `newsprint`)
+ * Applies either a built-in theme (`taut-light`, `taut-dark`, `newsprint`)
  * or dynamically loads a custom CSS file from the user's `themes/` config folder.
  */
 export async function applyActiveTheme(themeId: string): Promise<void> {

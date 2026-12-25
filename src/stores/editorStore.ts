@@ -34,7 +34,7 @@ title: Welcome to Taut
 
 # Welcome to Taut
 
-**Taut** — A lightweight, local-first, Typora-style WYSIWYG Markdown editor built with Tauri 2.0.
+**Taut** — A lightweight, local-first, seamless WYSIWYG Markdown editor built with Tauri 2.0.
 
 - Press \`Ctrl+O\` to open a local \`.md\` file or \`Ctrl+Shift+O\` to open a workspace folder
 - Press \`Ctrl+S\` to save atomically (preserving \`LF\`/\`CRLF\` & UTF-8 BOM)

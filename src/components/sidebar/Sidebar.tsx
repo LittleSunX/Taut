@@ -61,7 +61,7 @@ export function Sidebar({ onSelectHeading, onSelectSearchMatch }: SidebarProps) 
       }}
       className="taut-no-print relative flex shrink-0 flex-col border-r text-xs"
     >
-      {/* Typora-style segmented Files / Outline / Search tabs */}
+      {/* Segmented Files / Outline / Search tabs */}
       <div
         className="flex h-9 shrink-0 items-center gap-0.5 border-b px-1.5"
         style={{ borderColor: "var(--taut-border)" }}

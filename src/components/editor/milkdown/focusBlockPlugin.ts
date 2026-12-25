@@ -7,7 +7,7 @@ const focusBlockKey = new PluginKey("taut-focus-block");
 
 /**
  * Adds `.taut-active-block` to the top-level document block holding the caret
- * so Typora-style Focus Mode dims all non-active blocks accurately while typing.
+ * so Focus Mode dims all non-active blocks accurately while typing.
  */
 export const focusBlockPlugin: MilkdownPlugin = (ctx) => () => {
   const plugin = new Plugin({

@@ -9,7 +9,7 @@
 <h1 align="center">Taut</h1>
 
 <p align="center">
-  <strong>轻量、本地优先、Typora 风格的所见即所得（WYSIWYG）Markdown 桌面编辑器</strong><br />
+  <strong>轻量、本地优先、无割裂的所见即所得（WYSIWYG）Markdown 桌面编辑器</strong><br />
   基于 <strong>Tauri 2.0（Rust）</strong> · <strong>React 19</strong> · <strong>Milkdown（<code>@milkdown/kit</code>）</strong> · <strong>CodeMirror 6</strong> 构建
 </p>
 
@@ -42,7 +42,7 @@
 ## 核心特性
 
 - **原生轻量体验**：复用系统原生 WebView 与编译型 Rust 核心，告别 Electron 内存占用，目标安装包体积 `< 15 MB`、冷启动 `< 500 ms`。
-- **纯粹的 Typora 写作质感**：
+- **纯粹沉浸的单文档写作体验**：
   - 单窗口单文档 + 系统原生多窗口协作（`Ctrl+Shift+N`），内置经典 **文件 · 编辑 · 段落 · 格式 · 视图** 顶部菜单栏（Windows/Linux 无边框融合菜单栏，macOS 原生双语菜单）。
   - 支持编辑器右键菜单、可视化 **悬浮表格工具栏**（增删行列、整列对齐）、**专注模式**、**打字机模式** 以及可折叠拖拽宽度的侧边栏（**文件树 · 实时大纲 · 全局搜索**）。
   - 支持 `Ctrl+/` 在所见即所得与 **CodeMirror 6** 源码模式间无感切换并同步滚动位置；面对 `10,000+` 行或 `≥ 512 KB` 超大文档自动平滑切入源码模式。
@@ -144,6 +144,12 @@ cargo test --manifest-path src-tauri/Cargo.toml
 ## 参与贡献
 
 欢迎提交 PR、主题样式、多语言翻译与问题反馈！你可以在 [演进路线图](ROADMAP.zh-CN.md#good-first-issues) 查看适合上手的 `good first issue` 方向，并在提交前阅读 [贡献指南](CONTRIBUTING.zh-CN.md)。
+
+## 致谢与商标声明
+
+- Taut 无分栏、单窗单文档的沉浸式写作交互理念，受 **Typora** 等经典极简 Markdown 编辑器启发。
+- **免责声明**：Taut 为完全独立的开源项目，与 Typora 及其开发者**无任何关联、合作或背书关系**。文中提及的产品名称及商标均归其各自权利人所有。
+- 本项目所使用的第三方开源组件及其许可证清单请参阅 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 
 ## 开源协议
 

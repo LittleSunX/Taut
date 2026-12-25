@@ -13,7 +13,7 @@ Taut 采用 **Tauri 2.0** 多窗口原生桌面架构：前端基于 **React 19 
 ```mermaid
 flowchart TB
   subgraph Frontend["前端（WebView — React 19 + TypeScript）"]
-    UI["Typora 风格界面\n菜单栏与标题栏 · 侧边栏（文件 / 大纲 / 搜索）· 悬浮表格工具栏 · 右键菜单"]
+    UI["极简桌面界面\n菜单栏与标题栏 · 侧边栏（文件 / 大纲 / 搜索）· 悬浮表格工具栏 · 右键菜单"]
     Stores["Zustand 状态管理\neditorStore · workspaceStore · settingsStore"]
     WYSIWYG["所见即所得引擎\nMilkdown (@milkdown/kit) + ProseMirror + Remark"]
     Source["源码模式\nCodeMirror 6（按需懒加载）"]
@@ -53,7 +53,7 @@ flowchart TB
 
 ## 核心设计原则
 
-### 1. Typora 风格单文档多窗口模型
+### 1. 单文档原生多窗口模型
 
 - 每个窗口专注编辑单个 Markdown 文档，界面保持纯粹无标签页干扰。
 - 并行编辑多篇文档采用系统原生多窗口（`open_new_window`），并集成 `tauri-plugin-single-instance`。外部双击打开 `.md` 文件时智能路由至当前聚焦窗口（依次回退至 `"main"` 或任意存活窗口）；若所有窗口均已关闭（例如 macOS 常驻后台），则自动异步创建新窗口打开目标文档。

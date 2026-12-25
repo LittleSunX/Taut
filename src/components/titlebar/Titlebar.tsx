@@ -529,7 +529,7 @@ export function Titlebar({
         color: "var(--taut-text-muted)",
       }}
     >
-      {/* Left: Classic Typora Menu Bar (Win/Linux) + Sidebar & New Window */}
+      {/* Left: Desktop Menu Bar (Win/Linux) + Sidebar & New Window */}
       <div className={`flex items-center gap-0.5 ${isMac ? "pl-20" : "pl-1.5"}`}>
         {!isMac && (
           <div

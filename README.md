@@ -9,7 +9,7 @@
 <h1 align="center">Taut</h1>
 
 <p align="center">
-  <strong>A lightweight, local-first, Typora-style WYSIWYG Markdown desktop editor.</strong><br />
+  <strong>A lightweight, local-first, seamless WYSIWYG Markdown desktop editor.</strong><br />
   Built with <strong>Tauri 2.0 (Rust)</strong> · <strong>React 19</strong> · <strong>Milkdown (<code>@milkdown/kit</code>)</strong> · <strong>CodeMirror 6</strong>
 </p>
 
@@ -42,7 +42,7 @@
 ## Why Taut?
 
 - **Lightweight & Native**: Runs on your OS system WebView and a compiled Rust backend — zero bundled Chromium runtime, targeting `< 15 MB` installers and `< 500 ms` cold start.
-- **Authentic Typora-Style Workflow**:
+- **Distraction-Free Single-Document Workflow**:
   - Single document per window with OS-native multi-window editing (`Ctrl+Shift+N`) and classic **File · Edit · Paragraph · Format · View** menus (frameless menu bar on Windows/Linux, localized native menus on macOS).
   - Editor right-click context menu, floating visual **Table Toolbar** (add/delete rows & columns, full-column alignment), **Focus Mode**, **Typewriter Mode**, and collapsible resizable sidebar (**Files · Outline · Search**).
   - Instant WYSIWYG ↔ **CodeMirror 6** Source Mode (`Ctrl+/`) with scroll sync; automatically opens massive `10,000+`-line / `≥ 512 KB` files smoothly in Source Mode.
@@ -144,6 +144,12 @@ cargo test --manifest-path src-tauri/Cargo.toml
 ## Contributing
 
 Contributions, themes, translations, and bug reports are very welcome! Check [ROADMAP.md](ROADMAP.md#good-first-issues) for starter ideas and read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+
+## Acknowledgements & Trademarks
+
+- Taut's distraction-free, live-preview single-document writing experience is inspired by minimalist Markdown editors such as **Typora**.
+- **Disclaimer**: Taut is an independent open-source project and is **not** affiliated with, endorsed by, or sponsored by Typora or its developers. All product names, logos, and trademarks belong to their respective owners.
+- Open-source dependency attributions are documented in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## License
 

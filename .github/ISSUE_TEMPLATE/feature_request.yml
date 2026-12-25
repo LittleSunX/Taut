@@ -14,6 +14,6 @@ body:
     id: proposal
     attributes:
       label: Proposed solution
-      description: Describe the ideal Typora-style lightweight behavior.
+      description: Describe the ideal lightweight writing behavior.
     validations:
       required: true

@@ -4,14 +4,14 @@
 
 # Taut Roadmap
 
-Taut aims to deliver a fast, open-source, local-first Typora-class Markdown writing experience without Electron bloat.
+Taut aims to deliver a fast, open-source, local-first, seamless WYSIWYG Markdown writing experience without Electron bloat.
 
 ## v0.1.0 (Current Milestone — Alpha Released, Beta Ready)
 
-All planned core foundation, Typora-class editing interactions, large-document performance optimizations, and security hardening are complete:
+All planned core foundation, live-preview editing interactions, large-document performance optimizations, and security hardening are complete:
 
 - [x] **Cross-platform Desktop Shell**: Tauri 2.0 + Rust backend, OS-native multi-window editing, frameless custom titlebar + classic **File / Edit / Paragraph / Format / View** menu bar (Windows/Linux) and localized native overlay menu (macOS), single-instance OS `.md` file association with smart target-window routing.
-- [x] **Typora-Style WYSIWYG & Source Editing**: Modular Milkdown (`@milkdown/kit`) with IME-safe input rules, YAML Frontmatter, GFM tables/task lists, floating visual **Table Toolbar** (rows/columns/full-column alignment), editor right-click context menu, inline insert dialogs, DOMPurify-sanitized raw HTML, and instant toggle (`Ctrl+/`) to lazy-loaded CodeMirror 6 source mode with scroll sync.
+- [x] **Seamless WYSIWYG & Source Editing**: Modular Milkdown (`@milkdown/kit`) with IME-safe input rules, YAML Frontmatter, GFM tables/task lists, floating visual **Table Toolbar** (rows/columns/full-column alignment), editor right-click context menu, inline insert dialogs, DOMPurify-sanitized raw HTML, and instant toggle (`Ctrl+/`) to lazy-loaded CodeMirror 6 source mode with scroll sync.
 - [x] **Local-First Atomic File Engine & Multi-Window Watchers**: Same-directory atomic saves with Windows file-lock retry & read-only guard, UTF-8 BOM & `LF`/`CRLF` preservation, per-window isolated file watchers with automatic cleanup on close, debounced auto-save that pauses during unresolved external conflict banners, and unsaved-changes close confirmation.
 - [x] **Workspace & Navigation**: Collapsible resizable sidebar with virtualized File Tree (inline CRUD, drag-and-drop move, OS Recycle Bin delete), virtualized live Document Outline with scroll-spy, Focus Mode, and Typewriter Mode.
 - [x] **Rich Technical Writing & Themes**: Clipboard/drag-and-drop image paste saved to local relative assets + async `taut-img` protocol, lazy-loaded KaTeX math, Mermaid 13 (`securityLevel: "strict"`, auto light/dark re-render), CodeMirror 6 code blocks with language picker & copy button, 3 built-in themes (`Taut Light`, `Taut Dark`, `Newsprint`), and custom external CSS themes.
@@ -25,7 +25,7 @@ All planned core foundation, Typora-class editing interactions, large-document p
 - [ ] **Silent Native PDF Export**: Direct OS-native PDF generation (`PrintToPdfAsync` on WebView2, `WKWebView.createPDF` on macOS, `WebKitPrintOperation` on Linux) or optional lightweight Typst pipeline.
 - [ ] **Signed Auto-Updater**: Integrate `tauri-plugin-updater` with GitHub Releases `latest.json`.
 - [ ] **Expanded Localization**: Community translations for Japanese (`ja`), Korean (`ko`), German (`de`), French (`fr`), and Spanish (`es`).
-- [ ] **Customizable Shortcuts & Presets**: Editable keybindings in Preferences with Typora / VS Code presets.
+- [ ] **Customizable Shortcuts & Presets**: Editable keybindings in Preferences with classic Markdown / VS Code presets.
 - [ ] **Image Drag-to-Resize & Caption Helpers**: Visual drag handles for sizing local images and quick figure caption helpers.
 
 ## v0.3+ — Extensibility (Opt-In)

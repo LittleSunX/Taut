@@ -283,7 +283,7 @@ export function App() {
       const code = event.code;
       const tr = translateRef.current;
 
-      // Alt+Shift+5: Strikethrough (Typora standard)
+      // Alt+Shift+5: Strikethrough
       if (!mod && event.altKey && event.shiftKey && code === "Digit5") {
         if (isInputControlFocused(event.target)) return;
         event.preventDefault();
@@ -365,7 +365,7 @@ export function App() {
         return;
       }
 
-      // Paragraph shortcuts (Typora classic bindings)
+      // Paragraph shortcuts
       if (!event.shiftKey && !event.altKey) {
         if (code === "Digit1") {
           event.preventDefault();
