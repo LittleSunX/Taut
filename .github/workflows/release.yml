@@ -128,7 +128,7 @@ jobs:
           - platform: windows-latest
             args: --bundles msi,nsis
             rust_targets: ""
-          - platform: macos-latest
+          - platform: macos-15-intel
             args: --target universal-apple-darwin --bundles dmg,app
             rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
           - platform: ubuntu-22.04
@@ -191,7 +191,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           releaseId: ${{ needs.create-release.outputs.release_id }}
-          uploadUpdaterJson: false
+          includeUpdaterJson: false
           args: ${{ steps.tauri-args.outputs.args }}
 
   finalize-release:
