@@ -43,6 +43,12 @@ pub async fn open_new_window(
     state: State<'_, AppState>,
     path: Option<String>,
 ) -> Result<String, String> {
+    if let Some(ref p) = path {
+        if !p.is_empty() && !state.is_path_authorized(std::path::Path::new(p)) {
+            return Err("Access denied: file path is outside authorized scope".to_string());
+        }
+    }
+
     let label = state.next_window_label();
     let title = path
         .as_deref()
@@ -66,4 +72,9 @@ pub fn get_platform() -> &'static str {
     } else {
         "linux"
     }
+}
+
+#[tauri::command]
+pub fn get_pending_open_files(state: State<'_, AppState>) -> Vec<String> {
+    state.take_pending_open_files()
 }

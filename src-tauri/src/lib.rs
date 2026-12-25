@@ -102,6 +102,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             window::open_new_window,
             window::get_platform,
+            window::get_pending_open_files,
             menu::set_app_locale,
             commands::fs_ops::pick_open_markdown_dialog,
             commands::fs_ops::pick_save_markdown_dialog,
@@ -127,8 +128,6 @@ pub fn run() {
             commands::export_ops::export_html,
             commands::export_ops::detect_pandoc,
             commands::export_ops::export_with_pandoc,
-            commands::spike_ops::init_spike_asset_demo,
-            commands::spike_ops::get_pending_open_files,
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]

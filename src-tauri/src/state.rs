@@ -136,8 +136,16 @@ impl AppState {
         guard.contains_key(&key)
     }
 
+    /// Registers a directory strictly for read-only `taut-img://` image serving.
+    /// Intentionally does NOT escalate the directory into `authorized_roots`, so opening
+    /// a single standalone `.md` file never grants read/write access to sibling files.
     pub fn register_asset_root(&self, dir: &Path) -> Result<String, String> {
-        let canonical = self.authorize_root(dir)?;
+        let canonical = dir
+            .canonicalize()
+            .map_err(|e| format!("Failed to canonicalize asset root: {e}"))?;
+        if !canonical.is_dir() {
+            return Err("Asset root path is not a directory".to_string());
+        }
         let mut map = self.asset_roots.write().expect("poisoned lock");
         if let Some((token, _)) = map.iter().find(|(_, existing)| *existing == &canonical) {
             return Ok(token.clone());
@@ -283,5 +291,31 @@ mod tests {
         let drained = state.take_pending_open_files();
         assert_eq!(drained.len(), 1);
         assert!(state.take_pending_open_files().is_empty());
+    }
+
+    #[test]
+    fn asset_root_registration_does_not_escalate_sibling_file_authorization() {
+        let dir = tempdir().expect("create tempdir");
+        let doc = dir.path().join("opened.md");
+        let sibling = dir.path().join("secret-sibling.md");
+        let assets = dir.path().join("assets");
+        fs::create_dir_all(&assets).expect("create assets");
+        let img = assets.join("pic.png");
+        fs::write(&doc, "# Opened").expect("write doc");
+        fs::write(&sibling, "# Secret").expect("write sibling");
+        fs::write(&img, b"png").expect("write img");
+
+        let state = AppState::new();
+        state.authorize_file(&doc).expect("authorize doc");
+        let token = state
+            .register_asset_root(dir.path())
+            .expect("register asset root");
+
+        assert!(state.is_path_authorized(&doc));
+        // Sibling files in the same folder must stay unauthorized!
+        assert!(!state.is_path_authorized(&sibling));
+        assert!(!state.is_save_target_authorized(&sibling));
+        // Read-only image serving under the asset root still works cleanly
+        assert!(state.resolve_asset_path(&token, "./assets/pic.png").is_ok());
     }
 }

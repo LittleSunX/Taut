@@ -15,6 +15,13 @@ export const LARGE_DOCUMENT_LINE_THRESHOLD = 10_000;
 export const LARGE_DOCUMENT_BYTE_THRESHOLD = 512_000;
 let metricsTimer: ReturnType<typeof setTimeout> | null = null;
 
+function clearPendingMetricsTimer(): void {
+  if (metricsTimer !== null) {
+    clearTimeout(metricsTimer);
+    metricsTimer = null;
+  }
+}
+
 export function isLargeDocument(content: string, lineCount: number): boolean {
   return (
     lineCount >= LARGE_DOCUMENT_LINE_THRESHOLD || content.length >= LARGE_DOCUMENT_BYTE_THRESHOLD
@@ -203,10 +210,7 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
       const nextDirty =
         markdown !== state.baselineContent || state.lineEnding !== state.baselineLineEnding;
 
-      if (metricsTimer !== null) {
-        clearTimeout(metricsTimer);
-        metricsTimer = null;
-      }
+      clearPendingMetricsTimer();
 
       // Throttle word/line scans for very large documents (>50KB) to keep keystroke latency flat.
       if (markdown.length > LARGE_TEXT_THROTTLE_BYTES) {
@@ -242,6 +246,7 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
       if (markdown === state.content) {
         return state;
       }
+      clearPendingMetricsTimer();
       const nextDirty =
         markdown !== state.baselineContent || state.lineEnding !== state.baselineLineEnding;
       return {
@@ -266,6 +271,7 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
 
   loadDocument: (payload) =>
     set((state) => {
+      clearPendingMetricsTimer();
       const lines = countLines(payload.content);
       const large = isLargeDocument(payload.content, lines);
       return {
@@ -292,6 +298,7 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
 
   newDocument: () =>
     set((state) => {
+      clearPendingMetricsTimer();
       const osEnding: LineEnding = state.platform === "windows" ? "crlf" : "lf";
       return {
         filePath: null,

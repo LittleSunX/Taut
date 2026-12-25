@@ -3,7 +3,8 @@ use regex::Regex;
 use serde::Serialize;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
-use tauri::{AppHandle, State};
+use std::sync::OnceLock;
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::commands::fs_ops::atomic_write_bytes;
@@ -63,10 +64,25 @@ fn resolve_safe_local_image(base_dir: &Path, raw_src: &str) -> Option<PathBuf> {
     Some(canonical_target)
 }
 
+fn img_tag_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r#"(?i)<img\b[^>]*>"#).expect("valid regex"))
+}
+
+fn raw_src_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r#"data-raw-src="([^"]+)""#).expect("valid regex"))
+}
+
+fn src_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r#"\bsrc="([^"]+)""#).expect("valid regex"))
+}
+
 pub fn inline_html_local_images(html_body: &str, base_dir: &Path) -> String {
-    let img_tag_re = Regex::new(r#"(?i)<img\b[^>]*>"#).expect("valid regex");
-    let raw_src_re = Regex::new(r#"data-raw-src="([^"]+)""#).expect("valid regex");
-    let src_re = Regex::new(r#"\bsrc="([^"]+)""#).expect("valid regex");
+    let img_tag_re = img_tag_re();
+    let raw_src_re = raw_src_re();
+    let src_re = src_re();
 
     img_tag_re
         .replace_all(html_body, |caps: &regex::Captures<'_>| {
@@ -185,12 +201,34 @@ fn export_html_inner(
     atomic_write_bytes(output_path, standalone.as_bytes())
 }
 
-fn resolve_pandoc_binary(custom_path: Option<&str>) -> String {
-    custom_path
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(ToOwned::to_owned)
-        .unwrap_or_else(|| "pandoc".to_string())
+/// Validates and resolves the Pandoc binary path, strictly requiring the executable
+/// name to be `pandoc` (or `pandoc.exe`) so arbitrary system executables cannot be invoked.
+fn resolve_pandoc_binary(custom_path: Option<&str>) -> Result<String, String> {
+    let Some(trimmed) = custom_path.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok("pandoc".to_string());
+    };
+    if trimmed.contains('\0') || trimmed.contains('\n') || trimmed.contains('\r') {
+        return Err("Invalid Pandoc executable path".to_string());
+    }
+    let candidate = Path::new(trimmed);
+    let stem = candidate
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .map(str::to_ascii_lowercase);
+    let ext = candidate
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase);
+
+    let valid_stem = stem.as_deref() == Some("pandoc");
+    let valid_ext = matches!(ext.as_deref(), None | Some("exe"));
+    if !valid_stem || !valid_ext {
+        return Err(
+            "Invalid Pandoc path: executable must be named `pandoc` or `pandoc.exe`".to_string(),
+        );
+    }
+
+    Ok(trimmed.to_string())
 }
 
 #[cfg(target_os = "windows")]
@@ -251,7 +289,7 @@ pub async fn pick_export_file_dialog(
 
 #[tauri::command]
 pub async fn export_html(
-    state: State<'_, AppState>,
+    app: AppHandle,
     doc_path: Option<String>,
     html_body: String,
     title: String,
@@ -259,21 +297,36 @@ pub async fn export_html(
     output_path: String,
     inline_images: bool,
 ) -> Result<(), String> {
-    let doc_ref = doc_path.as_deref().map(Path::new);
-    export_html_inner(
-        &state,
-        doc_ref,
-        &html_body,
-        &title,
-        &theme_css,
-        Path::new(&output_path),
-        inline_images,
-    )
+    tokio::task::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let doc_ref = doc_path.as_deref().map(Path::new);
+        export_html_inner(
+            &state,
+            doc_ref,
+            &html_body,
+            &title,
+            &theme_css,
+            Path::new(&output_path),
+            inline_images,
+        )
+    })
+    .await
+    .map_err(|e| format!("HTML export task failed: {e}"))?
 }
 
 #[tauri::command]
 pub async fn detect_pandoc(custom_path: Option<String>) -> PandocInfo {
-    let program = resolve_pandoc_binary(custom_path.as_deref());
+    let program = match resolve_pandoc_binary(custom_path.as_deref()) {
+        Ok(p) => p,
+        Err(err) => {
+            return PandocInfo {
+                available: false,
+                version: None,
+                resolved_path: custom_path.unwrap_or_default(),
+                error: Some(err),
+            };
+        }
+    };
     let mut cmd = build_hidden_command(&program);
     cmd.arg("--version");
 
@@ -337,7 +390,7 @@ pub async fn export_with_pandoc(
         .canonicalize()
         .map_err(|e| format!("Failed to resolve input file: {e}"))?;
 
-    let program = resolve_pandoc_binary(pandoc_path.as_deref());
+    let program = resolve_pandoc_binary(pandoc_path.as_deref())?;
     let mut cmd = build_hidden_command(&program);
     cmd.arg(&canonical_input)
         .arg("-o")
@@ -412,5 +465,21 @@ mod tests {
         assert!(html.contains("data:image/png;base64,"));
         // Traversal image must NOT be inlined
         assert!(html.contains(r#"src="../secret.png""#));
+    }
+
+    #[test]
+    fn pandoc_binary_resolver_allows_only_pandoc_executables() {
+        assert_eq!(resolve_pandoc_binary(None).unwrap(), "pandoc");
+        assert_eq!(resolve_pandoc_binary(Some("   ")).unwrap(), "pandoc");
+        assert!(resolve_pandoc_binary(Some("pandoc")).is_ok());
+        assert!(resolve_pandoc_binary(Some("pandoc.exe")).is_ok());
+        assert!(resolve_pandoc_binary(Some("/opt/homebrew/bin/pandoc")).is_ok());
+        assert!(resolve_pandoc_binary(Some(r"C:\Program Files\Pandoc\pandoc.exe")).is_ok());
+
+        // Arbitrary non-pandoc executables must be rejected
+        assert!(resolve_pandoc_binary(Some("cmd.exe")).is_err());
+        assert!(resolve_pandoc_binary(Some("powershell.exe")).is_err());
+        assert!(resolve_pandoc_binary(Some("/bin/sh")).is_err());
+        assert!(resolve_pandoc_binary(Some("pandoc.bat")).is_err());
     }
 }

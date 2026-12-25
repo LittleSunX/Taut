@@ -3,7 +3,7 @@ use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
-use tauri::State;
+use tauri::{AppHandle, Manager};
 
 use crate::commands::fs_ops::atomic_write_bytes;
 use crate::state::AppState;
@@ -115,13 +115,18 @@ fn save_pasted_image_inner(
 
 #[tauri::command]
 pub async fn save_pasted_image(
-    state: State<'_, AppState>,
+    app: AppHandle,
     doc_path: String,
     data: Vec<u8>,
     ext: String,
     strategy: ImageSaveStrategy,
 ) -> Result<SaveImageResult, String> {
-    save_pasted_image_inner(&state, Path::new(&doc_path), &data, &ext, strategy)
+    tokio::task::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        save_pasted_image_inner(&state, Path::new(&doc_path), &data, &ext, strategy)
+    })
+    .await
+    .map_err(|e| format!("Image save task failed: {e}"))?
 }
 
 #[cfg(test)]

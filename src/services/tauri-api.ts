@@ -42,11 +42,6 @@ export interface PandocInfo {
   error: string | null;
 }
 
-export interface SpikeAssetDemo {
-  token: string;
-  relativePath: string;
-}
-
 export interface DocumentPayload {
   path: string;
   fileName: string;
@@ -105,13 +100,6 @@ export async function openNewWindow(path?: string): Promise<string | null> {
     return null;
   }
   return invoke<string>("open_new_window", { path: path ?? null });
-}
-
-export async function initSpikeAssetDemo(): Promise<SpikeAssetDemo | null> {
-  if (!isTauriRuntime()) {
-    return null;
-  }
-  return invoke<SpikeAssetDemo>("init_spike_asset_demo");
 }
 
 export async function getPendingOpenFiles(): Promise<string[]> {

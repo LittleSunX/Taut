@@ -3,7 +3,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{
     DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
 };
@@ -337,22 +337,29 @@ pub async fn confirm_unsaved_changes(
 }
 
 #[tauri::command]
-pub async fn read_markdown(
-    state: State<'_, AppState>,
-    path: String,
-) -> Result<DocumentPayload, String> {
-    read_markdown_inner(&state, Path::new(&path))
+pub async fn read_markdown(app: AppHandle, path: String) -> Result<DocumentPayload, String> {
+    tokio::task::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        read_markdown_inner(&state, Path::new(&path))
+    })
+    .await
+    .map_err(|e| format!("Read task failed: {e}"))?
 }
 
 #[tauri::command]
 pub async fn save_markdown(
-    state: State<'_, AppState>,
+    app: AppHandle,
     path: String,
     content: String,
     line_ending: LineEnding,
     has_bom: bool,
 ) -> Result<SaveResult, String> {
-    save_markdown_inner(&state, Path::new(&path), &content, line_ending, has_bom)
+    tokio::task::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        save_markdown_inner(&state, Path::new(&path), &content, line_ending, has_bom)
+    })
+    .await
+    .map_err(|e| format!("Save task failed: {e}"))?
 }
 
 #[cfg(test)]
