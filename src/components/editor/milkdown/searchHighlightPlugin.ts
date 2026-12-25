@@ -40,6 +40,14 @@ interface SearchHighlightPluginState {
 const MAX_WYSIWYG_SEARCH_MATCHES = 2_000;
 const CUSTOM_BLOCK_VIEW_NAMES = new Set(["code_block", "math_block"]);
 
+export const SEARCH_HIGHLIGHT_CHANGED_EVENT = "taut:search-highlight-changed";
+
+export interface BlockLocalSearchRange {
+  from: number;
+  to: number;
+  active: boolean;
+}
+
 export const searchHighlightPluginKey = new PluginKey<SearchHighlightPluginState>(
   "taut-search-highlight",
 );
@@ -234,10 +242,36 @@ export function getWysiwygSearchSummary(view: EditorView): SearchMatchSummary {
   };
 }
 
+export function getSearchMatchesForBlock(
+  view: EditorView,
+  blockPos: number,
+): BlockLocalSearchRange[] {
+  const state = searchHighlightPluginKey.getState(view.state);
+  if (!state?.spec || state.matches.length === 0) {
+    return [];
+  }
+  const activeIdx = state.spec.activeIndex;
+  const contentStart = blockPos + 1;
+  const localRanges: BlockLocalSearchRange[] = [];
+
+  for (let i = 0; i < state.matches.length; i += 1) {
+    const m = state.matches[i];
+    if (m.blockPos === blockPos && m.isCustomBlockView) {
+      const from = m.from - contentStart;
+      const to = m.to - contentStart;
+      if (to > from && from >= 0) {
+        localRanges.push({ from, to, active: i === activeIdx });
+      }
+    }
+  }
+  return localRanges;
+}
+
 export function scrollActiveSearchMatchIntoView(view: EditorView): void {
   const activeEl =
-    view.dom.querySelector<HTMLElement>(".taut-search-match-active") ??
-    view.dom.querySelector<HTMLElement>(".taut-search-block-match-active");
+    view.dom.querySelector<HTMLElement>(
+      ".taut-search-match-active, .cm-taut-search-match-active",
+    ) ?? view.dom.querySelector<HTMLElement>(".taut-search-block-match-active");
   activeEl?.scrollIntoView?.({
     behavior: "smooth",
     block: "center",
@@ -392,6 +426,17 @@ export const searchHighlightPlugin: MilkdownPlugin = (ctx) => async () => {
         }
         return prev;
       },
+    },
+    view() {
+      return {
+        update(editorView, prevState) {
+          const nextSearch = searchHighlightPluginKey.getState(editorView.state);
+          const prevSearch = searchHighlightPluginKey.getState(prevState);
+          if (nextSearch !== prevSearch) {
+            editorView.dom.dispatchEvent(new CustomEvent(SEARCH_HIGHLIGHT_CHANGED_EVENT));
+          }
+        },
+      };
     },
     props: {
       decorations(state) {

@@ -16,6 +16,7 @@ import {
   normalizeLanguageAlias,
 } from "./cmCodeBlockLoader";
 import { renderMermaidSvg } from "./mermaidLoader";
+import { getSearchMatchesForBlock, SEARCH_HIGHLIGHT_CHANGED_EVENT } from "./searchHighlightPlugin";
 
 /**
  * Registers an enhanced ProseMirror NodeView for fenced `code_block` nodes:
@@ -143,6 +144,13 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
       view.dispatch(trDoc);
     };
 
+    const syncSearchHighlights = () => {
+      if (destroyed || !cmHandle) return;
+      const pos = getPos();
+      const ranges = typeof pos === "number" ? getSearchMatchesForBlock(view, pos) : [];
+      cmHandle.setSearchHighlights(ranges);
+    };
+
     const ensureCodeMirrorMounted = () => {
       if (cmHandle || cmMounting || destroyed) return;
       cmMounting = true;
@@ -166,6 +174,7 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
           }
           fallbackPre.remove();
           cmHandle = handle;
+          syncSearchHighlights();
         })
         .catch(() => {
           cmMounting = false;
@@ -282,6 +291,7 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
 
     wrapper.addEventListener(BLOCK_DELETE_EVENT, deleteSelf);
     wrapper.addEventListener(BLOCK_COPY_EVENT, copySelf);
+    view.dom.addEventListener(SEARCH_HIGHLIGHT_CHANGED_EVENT, syncSearchHighlights);
 
     const handleThemeChange = () => {
       if (!destroyed && currentLang === "mermaid") {
@@ -313,6 +323,7 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
         }
         if (cmHandle) {
           cmHandle.setCode(updatedNode.textContent);
+          syncSearchHighlights();
         } else {
           fallbackPre.textContent = updatedNode.textContent;
         }
@@ -323,6 +334,7 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
       },
       destroy() {
         destroyed = true;
+        view.dom.removeEventListener(SEARCH_HIGHLIGHT_CHANGED_EVENT, syncSearchHighlights);
         window.removeEventListener("taut:theme-changed", handleThemeChange);
         unsubLocale();
         cmHandle?.destroy();

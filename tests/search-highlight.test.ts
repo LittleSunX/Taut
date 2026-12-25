@@ -185,4 +185,55 @@ describe("WYSIWYG search highlight & undoable replace plugin", () => {
       root.remove();
     }
   });
+
+  it("highlights individual matches and active inverted match inside embedded CodeMirror code blocks", async () => {
+    const input = [
+      "# Code Search",
+      "",
+      "```ts",
+      "const token = 'alpha';",
+      "console.log(token, token);",
+      "```",
+      "",
+    ].join("\n");
+
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    const editor = await createMilkdownEditor({
+      root,
+      defaultValue: input,
+      getAssetToken: () => null,
+      getPlatform: () => "web",
+    });
+
+    try {
+      // Wait for lazy embedded CodeMirror 6 instance to mount inside the code block NodeView.
+      for (let i = 0; i < 40 && !root.querySelector(".taut-code-block .cm-editor"); i += 1) {
+        await new Promise((r) => setTimeout(r, 15));
+      }
+      expect(root.querySelector(".taut-code-block .cm-editor")).not.toBeNull();
+
+      const view = editor.ctx.get(editorViewCtx);
+      const summary = setWysiwygSearchHighlight(view, {
+        query: "token",
+        caseSensitive: false,
+        useRegex: false,
+        activeIndex: 1,
+      });
+      expect(summary.count).toBe(3);
+
+      const cmMatches = root.querySelectorAll(".taut-code-block .cm-taut-search-match");
+      const cmActive = root.querySelectorAll(".taut-code-block .cm-taut-search-match-active");
+      expect(cmMatches.length).toBe(3);
+      expect(cmActive.length).toBe(1);
+      expect(cmActive[0]?.textContent).toBe("token");
+
+      // Clearing search removes all embedded CodeMirror highlight marks cleanly
+      setWysiwygSearchHighlight(view, null);
+      expect(root.querySelectorAll(".taut-code-block .cm-taut-search-match").length).toBe(0);
+    } finally {
+      await editor.destroy();
+      root.remove();
+    }
+  });
 });

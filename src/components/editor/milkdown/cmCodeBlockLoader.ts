@@ -1,4 +1,11 @@
 import type { Extension } from "@codemirror/state";
+import type { Decoration as CmDecoration } from "@codemirror/view";
+
+export interface EmbeddedSearchHighlightRange {
+  from: number;
+  to: number;
+  active: boolean;
+}
 
 export interface LanguageOption {
   value: string;
@@ -98,8 +105,8 @@ export async function createEmbeddedCodeMirror(options: {
   onChange: (nextCode: string) => void;
 }) {
   const [
-    { Compartment, EditorState },
-    { EditorView, drawSelection, keymap },
+    { Compartment, EditorState, RangeSetBuilder, StateEffect, StateField },
+    { Decoration, EditorView, drawSelection, keymap },
     { defaultKeymap, history, historyKeymap, indentWithTab },
     { HighlightStyle, syntaxHighlighting },
     { tags },
@@ -114,6 +121,42 @@ export async function createEmbeddedCodeMirror(options: {
   ]);
 
   const languageCompartment = new Compartment();
+  const setSearchHighlightsEffect = StateEffect.define<EmbeddedSearchHighlightRange[]>();
+  const searchMatchMark = Decoration.mark({ class: "cm-taut-search-match" });
+  const searchActiveMatchMark = Decoration.mark({
+    class: "cm-taut-search-match cm-taut-search-match-active",
+  });
+
+  const searchHighlightField = StateField.define({
+    create() {
+      return Decoration.none;
+    },
+    update(decorations, tr) {
+      let next = tr.docChanged ? decorations.map(tr.changes) : decorations;
+      for (const effect of tr.effects) {
+        if (effect.is(setSearchHighlightsEffect)) {
+          const ranges = effect.value;
+          if (ranges.length === 0) {
+            next = Decoration.none;
+            continue;
+          }
+          const docLen = tr.state.doc.length;
+          const sorted = [...ranges].sort((a, b) => a.from - b.from || a.to - b.to);
+          const builder = new RangeSetBuilder<CmDecoration>();
+          for (const range of sorted) {
+            const from = Math.max(0, Math.min(range.from, docLen));
+            const to = Math.max(from, Math.min(range.to, docLen));
+            if (to > from) {
+              builder.add(from, to, range.active ? searchActiveMatchMark : searchMatchMark);
+            }
+          }
+          next = builder.finish();
+        }
+      }
+      return next;
+    },
+    provide: (field) => EditorView.decorations.from(field),
+  });
 
   const highlight = HighlightStyle.define([
     { tag: tags.keyword, color: "var(--taut-syn-keyword, #cf222e)" },
@@ -158,6 +201,7 @@ export async function createEmbeddedCodeMirror(options: {
       extensions: [
         history(),
         drawSelection(),
+        searchHighlightField,
         syntaxHighlighting(highlight),
         theme,
         languageCompartment.of(langExt),
@@ -179,6 +223,9 @@ export async function createEmbeddedCodeMirror(options: {
       if (nextCode !== current) {
         view.dispatch({ changes: { from: 0, to: current.length, insert: nextCode } });
       }
+    },
+    setSearchHighlights(ranges: EmbeddedSearchHighlightRange[]) {
+      view.dispatch({ effects: setSearchHighlightsEffect.of(ranges) });
     },
     async setLanguage(nextLang: string) {
       const ext = await loadCodeMirrorLanguage(nextLang);
