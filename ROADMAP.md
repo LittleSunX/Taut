@@ -6,6 +6,19 @@
 
 Taut aims to deliver a fast, open-source, local-first, seamless WYSIWYG Markdown writing experience without Electron bloat.
 
+## v0.1.1 (Released)
+
+Reliability-first editing, multi-tab workspace ergonomics, curated Markdown extensions, and richer import/export:
+
+- [x] **File Efficiency & Session Restore**: Trusted Rust recent files/workspaces history (`Open Recent`), optional startup session restore, `Ctrl+E` / `⌘+E` fuzzy Quick Open palette, and minimalist statusbar.
+- [x] **Markdown Round-Trip Hardening**: 27 golden double-roundtrip regression tests covering complex GFM tables, nested lists, YAML Frontmatter, code block `meta` strings, currency `$` vs. LaTeX math boundaries, raw HTML sanitization, and UTF-8 BOM / `CRLF` fidelity.
+- [x] **Dual-Mode Search Highlighting**: High-contrast active match + soft all-match highlighting across both WYSIWYG and CodeMirror 6 Source Mode, Whole Word (`|ab|`) matching, and single-step undoable in-place Replace / Replace All.
+- [x] **Core Editing Ergonomics & Undo Safety**: Inline **Link Popover** (open/edit/unlink + `#heading` anchor jump), table `Tab` cell navigation with last-cell auto-add-row, `Alt+↑/↓` block/list-item/line moving, and Smart Paste (auto-link selected text on URL paste + clean pasted HTML).
+- [x] **Lightweight Multi-Tabs & Image Asset Governance**: Single-window multi-tabs (auto-hidden when 1 document is open, `Ctrl+W` / `Ctrl+Shift+T` / `Ctrl+Tab`, drag-to-reorder, multi-tab unsaved close guard), **Image Popover** (100/75/50/25% width presets, Alt/src edit, reveal in file manager, safe Trash delete), and workspace/document **Unused Local Images** scanner & Recycle Bin cleaner.
+- [x] **Curated Markdown Extensions**: GitHub Callouts (`> [!NOTE]` / `[!TIP]` / `[!IMPORTANT]` / `[!WARNING]` / `[!CAUTION]`), inline highlight (`==highlight==`), interactive GFM Footnotes (`[^1]` jump & return), and live clickable `[TOC]` (with static TOC + anchor IDs in print PDF & standalone HTML export).
+- [x] **Copy as Rich Text & Pandoc Reverse Import**: One-click inline-styled **Copy as Rich Text** compatible with WeChat, Feishu, Yuque, Word, and email; **File → Import…** via Pandoc (`.docx`, `.html`, `.epub`, `.rst`, `.tex`, `.org`, `.rtf`, `.odt`).
+- [x] **External & Raw HTML Image Rendering Fixes**: Enabled passive `https:` / `http:` image loading in CSP, routed local relative `<img src>` and `<picture><source srcset>` inside raw HTML through `taut-img`, and fixed ProseMirror `white-space` / separator spacing for clean horizontal badges and centered HTML layouts.
+
 ## v0.1.0 (Released)
 
 All planned core foundation, live-preview editing interactions, large-document performance optimizations, and security hardening are complete:
