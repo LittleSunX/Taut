@@ -26,11 +26,16 @@ import {
   exportPrintToPdf,
 } from "@/services/export-actions";
 import { isTauriRuntime, openNewWindow } from "@/services/tauri-api";
-import { checkForAppUpdates } from "@/services/updater-actions";
+import {
+  checkForAppUpdates,
+  getDocumentationUrl,
+  ISSUES_URL,
+  openExternalLink,
+} from "@/services/updater-actions";
 import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 
-type MenuGroupKey = "file" | "edit" | "paragraph" | "format" | "view";
+type MenuGroupKey = "file" | "edit" | "paragraph" | "format" | "view" | "help";
 
 interface MenuEntry {
   type: "item";
@@ -73,8 +78,9 @@ export function Titlebar({
   const sidebarOpen = useSettingsStore((s) => s.sidebarOpen);
   const toggleSidebarOpen = useSettingsStore((s) => s.toggleSidebarOpen);
   const openSettings = useSettingsStore((s) => s.openSettings);
+  const openAbout = useSettingsStore((s) => s.openAbout);
 
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
 
   const [isMaximized, setIsMaximized] = useState(false);
   const [openMenu, setOpenMenu] = useState<MenuGroupKey | null>(null);
@@ -244,15 +250,6 @@ export function Titlebar({
           label: t("menu.preferences"),
           shortcut: `${modKey}+,`,
           action: () => runAction(() => openSettings()),
-        },
-        {
-          type: "item",
-          label: t("menu.checkUpdates"),
-          action: () =>
-            runAction(() => {
-              openSettings("general");
-              void checkForAppUpdates({ silent: false, t });
-            }),
         },
       ],
     },
@@ -525,6 +522,42 @@ export function Titlebar({
           label: typewriterMode ? t("menu.exitTypewriterMode") : t("menu.typewriterMode"),
           checked: typewriterMode,
           action: () => runAction(toggleTypewriterMode),
+        },
+      ],
+    },
+    {
+      key: "help",
+      label: t("menu.barHelp"),
+      items: [
+        {
+          type: "item",
+          label: t("menu.shortcuts"),
+          action: () => runAction(() => openSettings("shortcuts")),
+        },
+        {
+          type: "item",
+          label: t("menu.documentation"),
+          action: () => runAction(() => void openExternalLink(getDocumentationUrl(locale))),
+        },
+        {
+          type: "item",
+          label: t("menu.reportIssue"),
+          action: () => runAction(() => void openExternalLink(ISSUES_URL)),
+        },
+        { type: "separator" },
+        {
+          type: "item",
+          label: t("menu.checkUpdates"),
+          action: () =>
+            runAction(() => {
+              openSettings("general");
+              void checkForAppUpdates({ silent: false, t });
+            }),
+        },
+        {
+          type: "item",
+          label: t("menu.about"),
+          action: () => runAction(openAbout),
         },
       ],
     },

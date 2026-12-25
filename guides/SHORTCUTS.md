@@ -4,7 +4,7 @@
 
 # Keyboard Shortcuts
 
-This guide lists the keyboard shortcuts available in Taut across Windows, Linux, and macOS. You can also access every command from the top menu bar (**File · Edit · Paragraph · Format · View**), the editor right-click context menu, or **Preferences → Shortcuts**.
+This guide lists the keyboard shortcuts available in Taut across Windows, Linux, and macOS. You can also access every command from the top menu bar (**File · Edit · Paragraph · Format · View · Help**), the editor right-click context menu, or **Preferences → Shortcuts**.
 
 ## File & Window
 

@@ -1,5 +1,6 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useRef } from "react";
+import { AboutModal } from "@/components/about/AboutModal";
 import { isEditorCommandId } from "@/components/editor/editor-commands";
 import { EditorContainer, type EditorContainerHandle } from "@/components/editor/EditorContainer";
 import { SettingsModal } from "@/components/settings/SettingsModal";
@@ -34,7 +35,13 @@ import {
   openNewWindow,
   refreshWorkspaceTree,
 } from "@/services/tauri-api";
-import { checkForAppUpdates, initAppVersion } from "@/services/updater-actions";
+import {
+  checkForAppUpdates,
+  getDocumentationUrl,
+  initAppVersion,
+  ISSUES_URL,
+  openExternalLink,
+} from "@/services/updater-actions";
 import { useEditorStore } from "@/stores/editorStore";
 import { subscribeSettingsChanges, useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -62,6 +69,7 @@ export function App() {
   const toggleSidebarOpen = useSettingsStore((s) => s.toggleSidebarOpen);
   const toggleSettings = useSettingsStore((s) => s.toggleSettings);
   const openSettings = useSettingsStore((s) => s.openSettings);
+  const openAbout = useSettingsStore((s) => s.openAbout);
   const externalConflict = useWorkspaceStore((s) => s.externalConflict);
 
   const { t } = useI18n();
@@ -174,9 +182,21 @@ export function App() {
         case "app.preferences":
           openSettings();
           break;
+        case "app.about":
+          openAbout();
+          break;
         case "app.check_updates":
           openSettings("general");
           void checkForAppUpdates({ silent: false, t: tr });
+          break;
+        case "help.shortcuts":
+          openSettings("shortcuts");
+          break;
+        case "help.documentation":
+          void openExternalLink(getDocumentationUrl(useSettingsStore.getState().locale));
+          break;
+        case "help.report_issue":
+          void openExternalLink(ISSUES_URL);
           break;
         case "view.toggle_sidebar":
           void toggleSidebarOpen();
@@ -586,6 +606,7 @@ export function App() {
 
       <Statusbar />
       <SettingsModal />
+      <AboutModal />
     </div>
   );
 }

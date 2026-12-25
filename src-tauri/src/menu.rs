@@ -8,9 +8,17 @@ use crate::window::create_document_window;
 pub const MENU_NEW_WINDOW: &str = "file.new_window";
 
 #[cfg(target_os = "macos")]
+const MENU_ABOUT: &str = "app.about";
+#[cfg(target_os = "macos")]
 const MENU_PREFERENCES: &str = "app.preferences";
 #[cfg(target_os = "macos")]
 const MENU_CHECK_UPDATES: &str = "app.check_updates";
+#[cfg(target_os = "macos")]
+const MENU_HELP_SHORTCUTS: &str = "help.shortcuts";
+#[cfg(target_os = "macos")]
+const MENU_HELP_DOCS: &str = "help.documentation";
+#[cfg(target_os = "macos")]
+const MENU_HELP_REPORT_ISSUE: &str = "help.report_issue";
 #[cfg(target_os = "macos")]
 const MENU_NEW_FILE: &str = "file.new";
 #[cfg(target_os = "macos")]
@@ -491,9 +499,75 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
         )
         .build()?;
 
+    let help_menu = SubmenuBuilder::new(app, if is_zh { "帮助" } else { "Help" })
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_HELP_SHORTCUTS,
+                if is_zh {
+                    "快捷键一览…"
+                } else {
+                    "Keyboard Shortcuts…"
+                },
+            )
+            .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_HELP_DOCS,
+                if is_zh {
+                    "使用文档"
+                } else {
+                    "Documentation"
+                },
+            )
+            .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_HELP_REPORT_ISSUE,
+                if is_zh {
+                    "反馈问题…"
+                } else {
+                    "Report an Issue…"
+                },
+            )
+            .build(app)?,
+        )
+        .separator()
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_CHECK_UPDATES,
+                if is_zh {
+                    "检查更新…"
+                } else {
+                    "Check for Updates…"
+                },
+            )
+            .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(MENU_ABOUT, if is_zh { "关于 Taut" } else { "About Taut" })
+                .build(app)?,
+        )
+        .build()?;
+
     let menu = Menu::new(app)?;
     let app_menu = SubmenuBuilder::new(app, "Taut")
-        .about(None)
+        .item(
+            &MenuItemBuilder::with_id(MENU_ABOUT, if is_zh { "关于 Taut" } else { "About Taut" })
+                .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_CHECK_UPDATES,
+                if is_zh {
+                    "检查更新…"
+                } else {
+                    "Check for Updates…"
+                },
+            )
+            .build(app)?,
+        )
         .separator()
         .item(
             &MenuItemBuilder::with_id(
@@ -505,17 +579,6 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
                 },
             )
             .accelerator("CmdOrCtrl+,")
-            .build(app)?,
-        )
-        .item(
-            &MenuItemBuilder::with_id(
-                MENU_CHECK_UPDATES,
-                if is_zh {
-                    "检查更新…"
-                } else {
-                    "Check for Updates…"
-                },
-            )
             .build(app)?,
         )
         .separator()
@@ -533,6 +596,7 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
     menu.append(&paragraph_menu)?;
     menu.append(&format_menu)?;
     menu.append(&view_menu)?;
+    menu.append(&help_menu)?;
 
     Ok(menu)
 }

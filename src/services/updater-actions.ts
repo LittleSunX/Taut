@@ -11,8 +11,16 @@ import { useUpdaterStore } from "@/stores/updaterStore";
 
 type TranslateFn = (key: TranslationKey, params?: Record<string, string | number>) => string;
 
+export const REPO_URL = "https://github.com/LittleSunX/Taut";
 export const RELEASES_URL = "https://github.com/LittleSunX/Taut/releases";
+export const ISSUES_URL = "https://github.com/LittleSunX/Taut/issues";
 const UPDATE_CHECK_TIMEOUT_MS = 15_000;
+
+export function getDocumentationUrl(locale: "zh-CN" | "en"): string {
+  return locale === "zh-CN"
+    ? "https://github.com/LittleSunX/Taut/blob/main/README.zh-CN.md"
+    : "https://github.com/LittleSunX/Taut#readme";
+}
 
 export function shouldNotifyUpdate(
   version: string,
@@ -50,12 +58,16 @@ export async function initAppVersion(): Promise<void> {
   }
 }
 
-export async function openReleasesPage(): Promise<void> {
+export async function openExternalLink(url: string): Promise<void> {
   if (isTauriRuntime()) {
-    await openUrl(RELEASES_URL).catch(() => undefined);
+    await openUrl(url).catch(() => undefined);
     return;
   }
-  window.open(RELEASES_URL, "_blank", "noopener,noreferrer");
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+
+export async function openReleasesPage(): Promise<void> {
+  await openExternalLink(RELEASES_URL);
 }
 
 export async function checkForAppUpdates(options?: {

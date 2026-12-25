@@ -257,6 +257,7 @@ interface SettingsStoreState {
   initialized: boolean;
   settingsOpen: boolean;
   settingsTab: SettingsTab;
+  aboutOpen: boolean;
   initSettings: () => Promise<void>;
   setLocaleSetting: (setting: LocaleSetting) => Promise<void>;
   setAutoSaveEnabled: (enabled: boolean) => Promise<void>;
@@ -277,6 +278,8 @@ interface SettingsStoreState {
   setSettingsTab: (tab: SettingsTab) => void;
   closeSettings: () => void;
   toggleSettings: () => void;
+  openAbout: () => void;
+  closeAbout: () => void;
 }
 
 function snapshotSynced(state: SettingsStoreState): SyncedSettingsPayload {
@@ -313,6 +316,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
   initialized: false,
   settingsOpen: false,
   settingsTab: "general",
+  aboutOpen: false,
 
   initSettings: async () => {
     const store = getTauriStore();
@@ -596,6 +600,8 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
   setSettingsTab: (settingsTab) => set({ settingsTab }),
   closeSettings: () => set({ settingsOpen: false }),
   toggleSettings: () => set((state) => ({ settingsOpen: !state.settingsOpen })),
+  openAbout: () => set({ aboutOpen: true }),
+  closeAbout: () => set({ aboutOpen: false }),
 }));
 
 export async function subscribeSettingsChanges(
