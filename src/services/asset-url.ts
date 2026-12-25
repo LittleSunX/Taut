@@ -11,16 +11,27 @@ export function isRelativeAssetSrc(src: string): boolean {
 }
 
 export function normalizeRelativeAssetPath(src: string): string {
-  const normalized = src.trim().replace(/\\/g, "/");
+  const trimmed = src.trim();
+  // Strip optional URL query or fragment (e.g. `./assets/diagram.svg?v=2#dark`)
+  const withoutSuffix = trimmed.split(/[?#]/, 1)[0] ?? "";
+  const normalized = withoutSuffix.replace(/\\/g, "/");
   const withoutLeadingDot = normalized.replace(/^(?:\.\/)+/, "");
   return withoutLeadingDot.replace(/^\/+/, "");
+}
+
+function safeDecodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
 }
 
 function encodePathSegments(path: string): string {
   return path
     .split("/")
     .filter((segment) => segment.length > 0)
-    .map((segment) => encodeURIComponent(segment))
+    .map((segment) => encodeURIComponent(safeDecodeSegment(segment)))
     .join("/");
 }
 

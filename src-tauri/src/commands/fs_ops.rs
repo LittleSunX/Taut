@@ -496,4 +496,39 @@ mod tests {
         assert_eq!(loaded.line_ending, LineEnding::Crlf);
         assert_eq!(loaded.content.len(), big_content.len());
     }
+
+    #[test]
+    fn preserves_bom_only_no_trailing_newline_and_rejects_invalid_utf8() {
+        // BOM-only empty file roundtrips byte-for-byte
+        let bom_only = b"\xEF\xBB\xBF";
+        let (text, ending, bom) = decode_markdown_bytes(bom_only).expect("decode bom-only");
+        assert_eq!(text, "");
+        assert_eq!(ending, LineEnding::Lf);
+        assert!(bom);
+        assert_eq!(encode_markdown_bytes(&text, ending, bom), bom_only);
+
+        // Single-line file without trailing newline roundtrips byte-for-byte
+        let no_nl = "单行中文标题 — no newline".as_bytes();
+        let (text2, ending2, bom2) = decode_markdown_bytes(no_nl).expect("decode no-nl");
+        assert_eq!(text2, "单行中文标题 — no newline");
+        assert_eq!(ending2, LineEnding::Lf);
+        assert!(!bom2);
+        assert_eq!(encode_markdown_bytes(&text2, ending2, bom2), no_nl);
+
+        // Complex CRLF + BOM document preserves exact bytes on encode
+        let complex =
+            "\u{FEFF}---\r\ntitle: 测试\r\n---\r\n\r\n| A | B |\r\n| :--- | ---: |\r\n| $100 | $E=mc^2$ |\r\n";
+        let (text3, ending3, bom3) =
+            decode_markdown_bytes(complex.as_bytes()).expect("decode complex");
+        assert!(bom3);
+        assert_eq!(ending3, LineEnding::Crlf);
+        assert_eq!(
+            encode_markdown_bytes(&text3, ending3, bom3),
+            complex.as_bytes()
+        );
+
+        // Invalid UTF-8 bytes must fail cleanly instead of panicking or corrupting data
+        let invalid_utf8 = &[0xFF, 0xFE, 0x00, 0x23];
+        assert!(decode_markdown_bytes(invalid_utf8).is_err());
+    }
 }

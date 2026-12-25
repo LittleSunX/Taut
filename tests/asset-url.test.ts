@@ -51,4 +51,19 @@ describe("asset-url cross-platform protocol mapper", () => {
     expect(resolveAssetUrl("./assets/a.png", null, "windows")).toBe("./assets/a.png");
     expect(resolveAssetUrl("./assets/a.png", "tok-1", "web")).toBe("./assets/a.png");
   });
+
+  it("avoids double-encoding percent-encoded relative paths and strips query/hash suffixes", () => {
+    expect(resolveAssetUrl("./assets/%E6%B5%8B%E8%AF%95%2001.png", "tok-1", "windows")).toBe(
+      "http://taut-img.localhost/tok-1/assets/%E6%B5%8B%E8%AF%95%2001.png",
+    );
+
+    expect(resolveAssetUrl("./assets/my%20photo.png?v=2#dark", "tok-1", "macos")).toBe(
+      "taut-img://localhost/tok-1/assets/my%20photo.png",
+    );
+
+    // Malformed percent sequences should never throw URIError
+    expect(resolveAssetUrl("./assets/100%_done.png", "tok-1", "windows")).toBe(
+      "http://taut-img.localhost/tok-1/assets/100%25_done.png",
+    );
+  });
 });

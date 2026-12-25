@@ -5,8 +5,9 @@ export interface OutlineHeading {
   line: number;
 }
 
-const HEADING_RE = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
+const HEADING_RE = /^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/;
 const FENCE_RE = /^(\s*)(`{3,}|~{3,})/;
+const MATH_FENCE_RE = /^\s*\$\$\s*$/;
 
 function cleanInlineMarkdown(raw: string): string {
   return raw
@@ -63,25 +64,35 @@ export function extractHeadingsFromMarkdown(markdown: string): OutlineHeading[] 
 
   let activeFenceChar: string | null = null;
   let activeFenceLen = 0;
+  let inMathBlock = false;
 
   while (pos < len) {
     const nl = markdown.indexOf("\n", pos);
     const rawEnd = nl === -1 ? len : nl;
     const lineEnd = rawEnd > pos && markdown.charCodeAt(rawEnd - 1) === 13 ? rawEnd - 1 : rawEnd;
 
-    // Fast path: skip lines that cannot possibly be a fence or ATX heading without slicing!
+    // Fast path: skip lines that cannot possibly be a fence, math fence, or ATX heading without slicing!
     const firstChar = pos < lineEnd ? markdown.charCodeAt(pos) : 0;
     const maybeFence =
       firstChar === 96 || // `
       firstChar === 126 || // ~
       firstChar === 32 || // space
       firstChar === 9; // tab
-    const maybeHeading = !activeFenceChar && firstChar === 35; // #
+    const maybeMathFence =
+      !activeFenceChar &&
+      (firstChar === 36 || // $
+        firstChar === 32 ||
+        firstChar === 9);
+    const maybeHeading =
+      !activeFenceChar &&
+      !inMathBlock &&
+      (firstChar === 35 || // #
+        firstChar === 32); // up to 3 leading spaces per CommonMark
 
-    if (maybeFence || maybeHeading) {
+    if (maybeFence || maybeMathFence || maybeHeading) {
       const line = markdown.slice(pos, lineEnd);
 
-      if (maybeFence) {
+      if (maybeFence && !inMathBlock) {
         const fenceMatch = FENCE_RE.exec(line);
         if (fenceMatch) {
           const marker = fenceMatch[2];
@@ -102,6 +113,14 @@ export function extractHeadingsFromMarkdown(markdown: string): OutlineHeading[] 
           lineNum++;
           continue;
         }
+      }
+
+      if (maybeMathFence && MATH_FENCE_RE.test(line)) {
+        inMathBlock = !inMathBlock;
+        if (nl === -1) break;
+        pos = nl + 1;
+        lineNum++;
+        continue;
       }
 
       if (maybeHeading) {

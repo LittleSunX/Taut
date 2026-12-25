@@ -7,7 +7,7 @@ import {
 } from "@milkdown/kit/core";
 import { history } from "@milkdown/kit/plugin/history";
 import { listener, listenerCtx } from "@milkdown/kit/plugin/listener";
-import { commonmark } from "@milkdown/kit/preset/commonmark";
+import { codeBlockSchema, commonmark } from "@milkdown/kit/preset/commonmark";
 import { gfm, taskCheckboxPlugin } from "@milkdown/kit/preset/gfm";
 import { getMarkdown } from "@milkdown/kit/utils";
 import type { Platform } from "@/services/asset-url";
@@ -19,6 +19,63 @@ import { createImagePastePlugin } from "./imagePastePlugin";
 import { imeSafePlugin } from "./imeSafeRules";
 import { mathPlugins } from "./mathPlugin";
 import { rawHtmlViewPlugin } from "./rawHtmlView";
+
+const codeBlockMetaPlugin = codeBlockSchema.extendSchema((prev) => (ctx) => {
+  const base = prev(ctx);
+  return {
+    ...base,
+    attrs: {
+      ...base.attrs,
+      meta: { default: "", validate: "string" },
+    },
+    parseDOM: [
+      {
+        tag: "pre",
+        preserveWhitespace: "full" as const,
+        getAttrs: (dom) => {
+          if (!(dom instanceof HTMLElement)) return {};
+          return {
+            language: dom.dataset.language ?? "",
+            meta: dom.dataset.meta ?? "",
+          };
+        },
+      },
+    ],
+    toDOM: (node) => {
+      const language = typeof node.attrs.language === "string" ? node.attrs.language : "";
+      const meta = typeof node.attrs.meta === "string" ? node.attrs.meta : "";
+      const attrs: Record<string, string> = {};
+      if (language) attrs["data-language"] = language;
+      if (meta) attrs["data-meta"] = meta;
+      return ["pre", attrs, ["code", 0]];
+    },
+    parseMarkdown: {
+      match: ({ type }) => type === "code",
+      runner: (state, node, type) => {
+        const language = typeof node.lang === "string" ? node.lang : "";
+        const meta = typeof node.meta === "string" ? node.meta : "";
+        const value = typeof node.value === "string" ? node.value : "";
+        state.openNode(type, { language, meta });
+        if (value) state.addText(value);
+        state.closeNode();
+      },
+    },
+    toMarkdown: {
+      match: (node) => node.type.name === "code_block",
+      runner: (state, node) => {
+        const lang = typeof node.attrs.language === "string" ? node.attrs.language : "";
+        const meta =
+          typeof node.attrs.meta === "string" && node.attrs.meta.length > 0
+            ? node.attrs.meta
+            : null;
+        state.addNode("code", undefined, node.textContent || "", {
+          lang: lang || null,
+          ...(meta ? { meta } : {}),
+        });
+      },
+    },
+  };
+});
 
 export interface CreateMilkdownEditorOptions {
   root: HTMLElement;
@@ -54,6 +111,7 @@ export async function createMilkdownEditor(options: CreateMilkdownEditorOptions)
       }
     })
     .use(commonmark)
+    .use(codeBlockMetaPlugin)
     .use(gfm)
     .use(taskCheckboxPlugin)
     .use(history)
