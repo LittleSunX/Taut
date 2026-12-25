@@ -2,6 +2,14 @@ import { nodeViewCtx, SchemaReady } from "@milkdown/kit/core";
 import type { MilkdownPlugin } from "@milkdown/kit/ctx";
 import type { Node as ProseMirrorNode } from "@milkdown/kit/prose/model";
 import type { EditorView, NodeView, NodeViewConstructor } from "@milkdown/kit/prose/view";
+import { translate } from "@/i18n";
+import { useSettingsStore } from "@/stores/settingsStore";
+import {
+  BLOCK_COPY_EVENT,
+  BLOCK_DELETE_EVENT,
+  createBlockDeleteButton,
+  deleteBlockNode,
+} from "./blockNodeUtils";
 import {
   CODE_BLOCK_LANGUAGES,
   createEmbeddedCodeMirror,
@@ -12,7 +20,8 @@ import { renderMermaidSvg } from "./mermaidLoader";
 /**
  * Registers an enhanced ProseMirror NodeView for fenced `code_block` nodes:
  * - Lazy-loaded CodeMirror 6 embedded editor with on-demand language syntax highlighting
- * - Language dropdown selector & one-click copy button
+ * - Language dropdown selector, localized copy & delete buttons, and right-click block events
+ * - Empty-block Backspace escape so accidentally inserted blocks delete cleanly
  * - Live Mermaid.js diagram rendering (`securityLevel: "strict"`) with click-to-edit toggle
  * - CSS `content-visibility: auto` for smooth scrolling in long technical docs
  */
@@ -29,16 +38,20 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
     let mermaidEditing = initialNode.textContent.trim().length === 0;
     let destroyed = false;
     let mermaidRenderToken = 0;
+    let copiedFeedbackActive = false;
 
     let cmHandle: Awaited<ReturnType<typeof createEmbeddedCodeMirror>> | null = null;
     let cmMounting = false;
+
+    const tr = (key: Parameters<typeof translate>[1]) =>
+      translate(useSettingsStore.getState().locale, key);
 
     const wrapper = document.createElement("div");
     wrapper.className = "taut-code-block";
     wrapper.dataset.language = currentLang;
     wrapper.contentEditable = "false";
 
-    // Subtle header toolbar (language selector + Mermaid edit toggle + copy button)
+    // Subtle header toolbar (language selector + Mermaid edit toggle + copy + delete)
     const header = document.createElement("div");
     header.className = "taut-code-block-header";
 
@@ -67,15 +80,24 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
     const toggleMermaidBtn = document.createElement("button");
     toggleMermaidBtn.type = "button";
     toggleMermaidBtn.className = "taut-code-block-btn";
-    toggleMermaidBtn.textContent = "Edit";
 
     const copyBtn = document.createElement("button");
     copyBtn.type = "button";
     copyBtn.className = "taut-code-block-btn";
-    copyBtn.textContent = "Copy";
+
+    const deleteSelf = () => {
+      if (destroyed) return;
+      const pos = getPos();
+      if (typeof pos === "number") {
+        deleteBlockNode(view, pos, currentNode.nodeSize);
+      }
+    };
+
+    const deleteBtn = createBlockDeleteButton(tr("block.deleteCodeBlock"), deleteSelf);
 
     actions.appendChild(toggleMermaidBtn);
     actions.appendChild(copyBtn);
+    actions.appendChild(deleteBtn);
     header.appendChild(langSelect);
     header.appendChild(actions);
 
@@ -96,6 +118,15 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
     wrapper.appendChild(editorHost);
     wrapper.appendChild(mermaidPreview);
 
+    const syncLabels = () => {
+      const isMermaid = currentLang === "mermaid";
+      toggleMermaidBtn.textContent = mermaidEditing ? tr("block.preview") : tr("block.edit");
+      copyBtn.textContent = copiedFeedbackActive ? tr("block.copied") : tr("block.copy");
+      const deleteLabel = isMermaid ? tr("block.deleteMermaid") : tr("block.deleteCodeBlock");
+      deleteBtn.title = deleteLabel;
+      deleteBtn.setAttribute("aria-label", deleteLabel);
+    };
+
     const commitCodeToDoc = (nextCode: string) => {
       const pos = getPos();
       if (typeof pos !== "number") return;
@@ -103,13 +134,13 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
 
       const from = pos + 1;
       const to = pos + currentNode.nodeSize - 1;
-      const tr = view.state.tr;
+      const trDoc = view.state.tr;
       if (nextCode.length > 0) {
-        tr.replaceWith(from, to, view.state.schema.text(nextCode));
+        trDoc.replaceWith(from, to, view.state.schema.text(nextCode));
       } else {
-        tr.delete(from, to);
+        trDoc.delete(from, to);
       }
-      view.dispatch(tr);
+      view.dispatch(trDoc);
     };
 
     const ensureCodeMirrorMounted = () => {
@@ -165,9 +196,9 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
       const isMermaid = currentLang === "mermaid";
       wrapper.dataset.language = currentLang;
       toggleMermaidBtn.style.display = isMermaid ? "inline-flex" : "none";
-      toggleMermaidBtn.textContent = mermaidEditing ? "Preview" : "Edit";
       mermaidPreview.style.display = isMermaid ? "flex" : "none";
       editorHost.style.display = !isMermaid || mermaidEditing ? "block" : "none";
+      syncLabels();
 
       if (!isMermaid || mermaidEditing) {
         ensureCodeMirrorMounted();
@@ -175,6 +206,19 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
       if (isMermaid) {
         renderMermaid(currentNode.textContent);
       }
+    };
+
+    const copySelf = () => {
+      void navigator.clipboard?.writeText(currentNode.textContent).then(() => {
+        copiedFeedbackActive = true;
+        syncLabels();
+        window.setTimeout(() => {
+          if (!destroyed) {
+            copiedFeedbackActive = false;
+            syncLabels();
+          }
+        }, 1400);
+      });
     };
 
     langSelect.addEventListener("change", () => {
@@ -212,15 +256,32 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
     copyBtn.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
-      void navigator.clipboard?.writeText(currentNode.textContent).then(() => {
-        copyBtn.textContent = "Copied";
-        window.setTimeout(() => {
-          if (!destroyed) {
-            copyBtn.textContent = "Copy";
-          }
-        }, 1400);
-      });
+      copySelf();
     });
+
+    // Empty-block Backspace escape so users can remove an empty code block with one keypress.
+    editorHost.addEventListener(
+      "keydown",
+      (e) => {
+        if (
+          e.key === "Backspace" &&
+          !e.isComposing &&
+          !e.ctrlKey &&
+          !e.metaKey &&
+          !e.altKey &&
+          !e.shiftKey &&
+          currentNode.textContent.length === 0
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          deleteSelf();
+        }
+      },
+      true,
+    );
+
+    wrapper.addEventListener(BLOCK_DELETE_EVENT, deleteSelf);
+    wrapper.addEventListener(BLOCK_COPY_EVENT, copySelf);
 
     const handleThemeChange = () => {
       if (!destroyed && currentLang === "mermaid") {
@@ -228,6 +289,11 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
       }
     };
     window.addEventListener("taut:theme-changed", handleThemeChange);
+    const unsubLocale = useSettingsStore.subscribe((state, prev) => {
+      if (!destroyed && state.locale !== prev.locale) {
+        syncLabels();
+      }
+    });
 
     syncModeUi();
 
@@ -258,6 +324,7 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
       destroy() {
         destroyed = true;
         window.removeEventListener("taut:theme-changed", handleThemeChange);
+        unsubLocale();
         cmHandle?.destroy();
         cmHandle = null;
       },

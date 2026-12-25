@@ -215,21 +215,38 @@
 }
 
 .taut-editor .ProseMirror .taut-code-block-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
   border: 1px solid var(--taut-border);
   background-color: var(--taut-bg);
   color: var(--taut-text-muted);
   border-radius: 4px;
-  padding: 1px 7px;
+  padding: 2px 7px;
+  min-height: 20px;
   font-size: 11px;
+  line-height: 1.2;
   cursor: pointer;
   transition:
     background-color 120ms ease,
+    border-color 120ms ease,
     color 120ms ease;
 }
 
 .taut-editor .ProseMirror .taut-code-block-btn:hover {
   background-color: var(--taut-bg-hover);
   color: var(--taut-text);
+}
+
+.taut-editor .ProseMirror .taut-code-block-btn-danger {
+  padding: 2px 5px;
+}
+
+.taut-editor .ProseMirror .taut-code-block-btn-danger:hover {
+  color: #dc2626;
+  border-color: rgba(220, 38, 38, 0.35);
+  background-color: rgba(220, 38, 38, 0.08);
 }
 
 .taut-editor .ProseMirror .taut-code-block-fallback {
@@ -292,17 +309,44 @@
 }
 
 .taut-editor .ProseMirror .taut-math-block {
+  position: relative;
   border: 1px solid transparent;
   border-radius: 8px;
-  padding: 8px 12px;
+  padding: 6px 12px 8px;
   transition:
     border-color 140ms ease,
     background-color 140ms ease;
 }
 
-.taut-editor .ProseMirror .taut-math-block:hover {
+.taut-editor .ProseMirror .taut-math-block:hover,
+.taut-editor .ProseMirror .taut-math-block[data-editing="true"] {
   border-color: var(--taut-border);
   background-color: var(--taut-bg-subtle);
+}
+
+.taut-editor .ProseMirror .taut-math-block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  font-family: var(--taut-font-sans);
+  font-size: 11px;
+  color: var(--taut-text-muted);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.taut-editor .ProseMirror .taut-math-block:hover .taut-math-block-header,
+.taut-editor .ProseMirror .taut-math-block[data-editing="true"] .taut-math-block-header {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.taut-editor .ProseMirror .taut-math-block-badge {
+  font-family: var(--taut-font-mono);
+  font-size: 11px;
+  opacity: 0.75;
 }
 
 .taut-editor .ProseMirror .taut-math-block-editor {

@@ -19,6 +19,7 @@
   footer,
   [role="dialog"],
   .taut-code-block-header,
+  .taut-math-block-header,
   .taut-math-block-editor {
     display: none !important;
   }

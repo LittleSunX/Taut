@@ -88,7 +88,7 @@ function snapshotCleanRenderedHtml(): string {
   // Remove editor-only interactive chrome before exporting static HTML
   clone
     .querySelectorAll(
-      ".taut-code-block-header, .taut-math-block-editor, .taut-math-inline-input, script",
+      ".taut-code-block-header, .taut-math-block-header, .taut-math-block-editor, .taut-math-inline-input, script",
     )
     .forEach((el) => el.remove());
 

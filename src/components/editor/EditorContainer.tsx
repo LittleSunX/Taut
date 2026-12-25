@@ -18,7 +18,11 @@ import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { extractHeadingsFromMarkdown, type OutlineHeading } from "@/utils/outline";
 import type { TextMatch } from "@/utils/text-search";
 import type { EditorCommandId, EditorCommandPayload } from "./editor-commands";
-import { EditorContextMenu, type EditorContextMenuState } from "./EditorContextMenu";
+import {
+  EditorContextMenu,
+  type ContextMenuBlockTarget,
+  type EditorContextMenuState,
+} from "./EditorContextMenu";
 import { FindReplaceBar } from "./FindReplaceBar";
 import { InsertDialog, type InsertDialogKind } from "./InsertDialog";
 import type { SourceEditorHandle } from "./SourceEditor";
@@ -130,11 +134,41 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
 
     const handleEditorContextMenu = useCallback((event: React.MouseEvent<HTMLElement>) => {
       const target = event.target as HTMLElement | null;
-      if (target && target.closest("input, textarea, select")) {
+      if (target && target.closest("input, select")) {
         return;
       }
+
+      const codeBlockEl = target?.closest<HTMLElement>(".taut-code-block") ?? null;
+      const mathBlockEl = target?.closest<HTMLElement>(".taut-math-block") ?? null;
+      const tableEl = target?.closest<HTMLElement>("table") ?? null;
+
+      // Preserve native menu for textareas outside our math block NodeView.
+      if (target && target.closest("textarea") && !mathBlockEl) {
+        return;
+      }
+
+      let blockTarget: ContextMenuBlockTarget | null = null;
+      if (useEditorStore.getState().mode === "wysiwyg") {
+        if (codeBlockEl) {
+          blockTarget = {
+            kind: codeBlockEl.dataset.language === "mermaid" ? "mermaid" : "codeBlock",
+            element: codeBlockEl,
+          };
+        } else if (mathBlockEl) {
+          blockTarget = {
+            kind: "mathBlock",
+            element: mathBlockEl,
+          };
+        } else if (tableEl) {
+          blockTarget = {
+            kind: "table",
+            element: tableEl,
+          };
+        }
+      }
+
       event.preventDefault();
-      setContextMenu({ x: event.clientX, y: event.clientY });
+      setContextMenu({ x: event.clientX, y: event.clientY, blockTarget });
     }, []);
 
     const handleSavePastedImage = useCallback(

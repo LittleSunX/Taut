@@ -19,15 +19,23 @@ import {
   Sigma,
   Strikethrough,
   Table,
+  Trash2,
   Workflow,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useI18n } from "@/i18n/useI18n";
 import type { EditorCommandId } from "./editor-commands";
+import { BLOCK_COPY_EVENT, BLOCK_DELETE_EVENT } from "./milkdown/blockNodeUtils";
+
+export interface ContextMenuBlockTarget {
+  kind: "codeBlock" | "mermaid" | "mathBlock" | "table";
+  element: HTMLElement;
+}
 
 export interface EditorContextMenuState {
   x: number;
   y: number;
+  blockTarget?: ContextMenuBlockTarget | null;
 }
 
 export interface EditorContextMenuProps {
@@ -111,6 +119,44 @@ export function EditorContextMenu({
     onExecute(commandId);
   };
 
+  const blockTarget = position.blockTarget ?? null;
+
+  const handleCopyBlock = () => {
+    if (!blockTarget) return;
+    onClose();
+    blockTarget.element.dispatchEvent(new CustomEvent(BLOCK_COPY_EVENT));
+  };
+
+  const handleDeleteBlock = () => {
+    if (!blockTarget) return;
+    onClose();
+    if (blockTarget.kind === "table") {
+      onExecute("table.deleteTable");
+      return;
+    }
+    blockTarget.element.dispatchEvent(new CustomEvent(BLOCK_DELETE_EVENT));
+  };
+
+  const deleteBlockLabel =
+    blockTarget?.kind === "codeBlock"
+      ? t("block.deleteCodeBlock")
+      : blockTarget?.kind === "mermaid"
+        ? t("block.deleteMermaid")
+        : blockTarget?.kind === "mathBlock"
+          ? t("block.deleteMathBlock")
+          : blockTarget?.kind === "table"
+            ? t("table.deleteTable")
+            : null;
+
+  const copyBlockLabel =
+    blockTarget?.kind === "codeBlock"
+      ? t("block.copyCodeBlock")
+      : blockTarget?.kind === "mermaid"
+        ? t("block.copyMermaid")
+        : blockTarget?.kind === "mathBlock"
+          ? t("block.copyMathBlock")
+          : null;
+
   const preventFocusSteal = (e: React.MouseEvent) => e.preventDefault();
 
   return (
@@ -128,6 +174,39 @@ export function EditorContextMenu({
       }}
       className="fixed z-50 overflow-y-auto rounded-lg border py-1 text-xs shadow-xl"
     >
+      {/* Contextual block actions when right-clicking a code block, diagram, math block, or table */}
+      {blockTarget && deleteBlockLabel && (
+        <>
+          {copyBlockLabel && (
+            <button
+              type="button"
+              role="menuitem"
+              onMouseDown={preventFocusSteal}
+              onClick={handleCopyBlock}
+              className="taut-hover flex w-full items-center justify-between px-3 py-1.5"
+            >
+              <span className="flex items-center gap-2">
+                <Copy className="h-3.5 w-3.5 opacity-70" />
+                {copyBlockLabel}
+              </span>
+            </button>
+          )}
+          <button
+            type="button"
+            role="menuitem"
+            onMouseDown={preventFocusSteal}
+            onClick={handleDeleteBlock}
+            className="flex w-full items-center justify-between px-3 py-1.5 text-red-500 transition-colors hover:bg-red-500/10"
+          >
+            <span className="flex items-center gap-2 font-medium">
+              <Trash2 className="h-3.5 w-3.5" />
+              {deleteBlockLabel}
+            </span>
+          </button>
+          <div className="my-1 border-t" style={{ borderColor: "var(--taut-border)" }} />
+        </>
+      )}
+
       {/* Clipboard quick section */}
       <button
         type="button"

@@ -143,6 +143,17 @@ export async function executeWysiwygCommand(
 
   if (commandId === "edit.paste") {
     const clipText = await navigator.clipboard?.readText().catch(() => "");
+    const activeEl = document.activeElement;
+    if (
+      clipText &&
+      (activeEl instanceof HTMLTextAreaElement || activeEl instanceof HTMLInputElement)
+    ) {
+      const start = activeEl.selectionStart ?? activeEl.value.length;
+      const end = activeEl.selectionEnd ?? activeEl.value.length;
+      activeEl.setRangeText(clipText, start, end, "end");
+      activeEl.dispatchEvent(new Event("input", { bubbles: true }));
+      return { handled: true };
+    }
     if (clipText) {
       editor.action((ctx) => {
         const view = ctx.get(editorViewCtx);
@@ -217,12 +228,22 @@ export async function executeWysiwygCommand(
 
       case "paragraph.codeBlock": {
         const lang = payload?.language ?? "";
+        const paragraphType = paragraphSchema.type(ctx);
         if (!lang) {
-          return commands.call(createCodeBlockCommand.key);
+          const ok = commands.call(createCodeBlockCommand.key);
+          if (ok && view.state.selection.to >= view.state.doc.content.size - 1) {
+            const tr = view.state.tr.insert(view.state.doc.content.size, paragraphType.create());
+            view.dispatch(tr);
+          }
+          return ok;
         }
         const codeType = codeBlockSchema.type(ctx);
         const node = codeType.create({ language: lang });
-        view.dispatch(view.state.tr.replaceSelectionWith(node));
+        const tr = view.state.tr.replaceSelectionWith(node);
+        if (tr.selection.to >= tr.doc.content.size) {
+          tr.insert(tr.doc.content.size, paragraphType.create());
+        }
+        view.dispatch(tr.scrollIntoView());
         return true;
       }
 
@@ -245,12 +266,18 @@ export async function executeWysiwygCommand(
 
       case "paragraph.mathBlock": {
         const mathType = mathBlockSchema.type(ctx);
+        const paragraphType = paragraphSchema.type(ctx);
         const { from, to } = view.state.selection;
         const selected = from !== to ? view.state.doc.textBetween(from, to, "\n").trim() : "";
         const node = selected
           ? mathType.create(null, view.state.schema.text(selected))
           : mathType.create();
-        view.dispatch(view.state.tr.replaceSelectionWith(node).scrollIntoView());
+        const tr = view.state.tr.replaceSelectionWith(node);
+        // Ensure a trailing paragraph exists so user is never trapped below a math block.
+        if (tr.selection.to >= tr.doc.content.size) {
+          tr.insert(tr.doc.content.size, paragraphType.create());
+        }
+        view.dispatch(tr.scrollIntoView());
         return true;
       }
 

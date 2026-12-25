@@ -5,6 +5,14 @@ import type { Node as ProseMirrorNode } from "@milkdown/kit/prose/model";
 import type { EditorView, NodeView, NodeViewConstructor } from "@milkdown/kit/prose/view";
 import { $inputRule, $node, $remark } from "@milkdown/kit/utils";
 import remarkMath from "remark-math";
+import { translate } from "@/i18n";
+import { useSettingsStore } from "@/stores/settingsStore";
+import {
+  BLOCK_COPY_EVENT,
+  BLOCK_DELETE_EVENT,
+  createBlockDeleteButton,
+  deleteBlockNode,
+} from "./blockNodeUtils";
 import { renderMathToHtml } from "./katexLoader";
 
 export const remarkMathPlugin = $remark(
@@ -211,13 +219,57 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
     getPos: () => number | undefined,
   ): NodeView => {
     let currentNode = initialNode;
-    let editing = initialNode.textContent.trim().length === 0;
+    const startedEmpty = initialNode.textContent.trim().length === 0;
+    let editing = startedEmpty;
+    let destroyed = false;
     let renderToken = 0;
+    let copiedFeedbackActive = false;
+
+    const tr = (key: Parameters<typeof translate>[1]) =>
+      translate(useSettingsStore.getState().locale, key);
 
     const wrapper = document.createElement("div");
     wrapper.className = "taut-math-block";
     wrapper.dataset.type = "math_block";
+    wrapper.dataset.editing = String(editing);
     wrapper.contentEditable = "false";
+
+    // Sleek hover/editing header bar (LaTeX badge + Edit/Preview + Copy + Delete)
+    const header = document.createElement("div");
+    header.className = "taut-math-block-header";
+
+    const badge = document.createElement("span");
+    badge.className = "taut-math-block-badge";
+    badge.textContent = "LaTeX";
+
+    const actions = document.createElement("div");
+    actions.className = "taut-code-block-actions";
+
+    const toggleEditBtn = document.createElement("button");
+    toggleEditBtn.type = "button";
+    toggleEditBtn.className = "taut-code-block-btn";
+    toggleEditBtn.addEventListener("mousedown", (e) => e.preventDefault());
+
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "taut-code-block-btn";
+    copyBtn.addEventListener("mousedown", (e) => e.preventDefault());
+
+    const deleteSelf = () => {
+      if (destroyed) return;
+      const pos = getPos();
+      if (typeof pos === "number") {
+        deleteBlockNode(view, pos, currentNode.nodeSize);
+      }
+    };
+
+    const deleteBtn = createBlockDeleteButton(tr("block.deleteMathBlock"), deleteSelf);
+
+    actions.appendChild(toggleEditBtn);
+    actions.appendChild(copyBtn);
+    actions.appendChild(deleteBtn);
+    header.appendChild(badge);
+    header.appendChild(actions);
 
     const editorPanel = document.createElement("div");
     editorPanel.className = "taut-math-block-editor";
@@ -233,11 +285,22 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
     const preview = document.createElement("div");
     preview.className = "taut-math-block-preview";
 
+    wrapper.appendChild(header);
     wrapper.appendChild(editorPanel);
     wrapper.appendChild(preview);
 
+    const syncLabels = () => {
+      toggleEditBtn.textContent = editing ? tr("block.preview") : tr("block.edit");
+      copyBtn.textContent = copiedFeedbackActive ? tr("block.copied") : tr("block.copy");
+      const deleteLabel = tr("block.deleteMathBlock");
+      deleteBtn.title = deleteLabel;
+      deleteBtn.setAttribute("aria-label", deleteLabel);
+    };
+
     const syncVisibility = () => {
+      wrapper.dataset.editing = String(editing);
       editorPanel.style.display = editing ? "block" : "none";
+      syncLabels();
     };
 
     const renderPreview = (expr: string) => {
@@ -248,7 +311,7 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
       }
       preview.textContent = expr;
       void renderMathToHtml(expr, true).then((html) => {
-        if (myToken === renderToken) {
+        if (!destroyed && myToken === renderToken) {
           preview.innerHTML = html;
         }
       });
@@ -261,14 +324,47 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
 
       const from = pos + 1;
       const to = pos + currentNode.nodeSize - 1;
-      const tr = view.state.tr;
+      const trDoc = view.state.tr;
       if (nextText.length > 0) {
-        tr.replaceWith(from, to, view.state.schema.text(nextText));
+        trDoc.replaceWith(from, to, view.state.schema.text(nextText));
       } else {
-        tr.delete(from, to);
+        trDoc.delete(from, to);
       }
-      view.dispatch(tr);
+      view.dispatch(trDoc);
     };
+
+    const copySelf = () => {
+      void navigator.clipboard?.writeText(currentNode.textContent).then(() => {
+        copiedFeedbackActive = true;
+        syncLabels();
+        window.setTimeout(() => {
+          if (!destroyed) {
+            copiedFeedbackActive = false;
+            syncLabels();
+          }
+        }, 1400);
+      });
+    };
+
+    toggleEditBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      editing = !editing;
+      syncVisibility();
+      if (editing) {
+        textarea.value = currentNode.textContent;
+        textarea.rows = Math.max(2, Math.min(12, textarea.value.split("\n").length));
+        textarea.focus();
+      } else {
+        view.focus();
+      }
+    });
+
+    copyBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      copySelf();
+    });
 
     textarea.addEventListener("input", () => {
       const val = textarea.value;
@@ -290,6 +386,21 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
         editing = false;
         syncVisibility();
         view.focus();
+        return;
+      }
+      // Empty-block Backspace escape so users can immediately remove an empty math block.
+      if (
+        e.key === "Backspace" &&
+        !e.isComposing &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !e.shiftKey &&
+        textarea.value.length === 0
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        deleteSelf();
       }
     });
 
@@ -303,8 +414,25 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
       textarea.focus();
     });
 
+    wrapper.addEventListener(BLOCK_DELETE_EVENT, deleteSelf);
+    wrapper.addEventListener(BLOCK_COPY_EVENT, copySelf);
+
+    const unsubLocale = useSettingsStore.subscribe((state, prev) => {
+      if (!destroyed && state.locale !== prev.locale) {
+        syncLabels();
+      }
+    });
+
     syncVisibility();
     renderPreview(initialNode.textContent);
+
+    if (startedEmpty && typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => {
+        if (!destroyed && editing && document.contains(textarea)) {
+          textarea.focus();
+        }
+      });
+    }
 
     return {
       dom: wrapper,
@@ -316,6 +444,10 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
         }
         renderPreview(updatedNode.textContent);
         return true;
+      },
+      destroy() {
+        destroyed = true;
+        unsubLocale();
       },
       stopEvent: () => true,
       ignoreMutation: () => true,
