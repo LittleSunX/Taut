@@ -937,6 +937,7 @@ export function Titlebar({
             type="button"
             title={t("titlebar.toggleSidebar", { shortcut: `${modKey}+Shift+L` })}
             aria-label={t("titlebar.toggleSidebar", { shortcut: `${modKey}+Shift+L` })}
+            aria-pressed={sidebarOpen}
             onClick={() => void toggleSidebarOpen()}
             style={{
               backgroundColor: sidebarOpen ? "var(--taut-bg-hover)" : "transparent",
@@ -984,6 +985,7 @@ export function Titlebar({
           type="button"
           title={t("titlebar.focusMode")}
           aria-label={t("titlebar.focusMode")}
+          aria-pressed={focusMode}
           onMouseDown={(e) => e.preventDefault()}
           onClick={toggleFocusMode}
           className={`flex h-7 w-7 items-center justify-center rounded transition-colors taut-hover ${
@@ -997,6 +999,7 @@ export function Titlebar({
           type="button"
           title={t("titlebar.typewriterMode")}
           aria-label={t("titlebar.typewriterMode")}
+          aria-pressed={typewriterMode}
           onMouseDown={(e) => e.preventDefault()}
           onClick={toggleTypewriterMode}
           className={`flex h-7 w-7 items-center justify-center rounded transition-colors taut-hover ${
@@ -1010,6 +1013,7 @@ export function Titlebar({
           type="button"
           title={t("titlebar.toggleSourceMode", { shortcut: `${modKey}+/` })}
           aria-label={t("titlebar.toggleSourceMode", { shortcut: `${modKey}+/` })}
+          aria-pressed={mode === "source"}
           onClick={toggleMode}
           className={`mr-1 flex h-7 w-7 items-center justify-center rounded transition-colors taut-hover ${
             mode === "source" ? "text-blue-600" : ""

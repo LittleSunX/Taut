@@ -374,8 +374,8 @@ export function App() {
   // Global keyboard shortcuts (file, search, export, workspace, paragraph, format & view controls).
   useEffect(() => {
     const isInputControlFocused = (target: EventTarget | null) => {
-      if (!(target instanceof HTMLElement)) return false;
-      const tag = target.tagName;
+      if (!(target instanceof Element)) return false;
+      const tag = target.tagName.toUpperCase();
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
         return true;
       }

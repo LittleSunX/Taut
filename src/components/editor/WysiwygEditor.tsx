@@ -34,6 +34,7 @@ function slugifyHeadingText(text: string): string {
 }
 
 export interface WysiwygEditorHandle {
+  focus: () => void;
   scrollToHeadingIndex: (index: number) => void;
   getHeadingElements: () => HTMLElement[];
   executeCommand: (
@@ -153,7 +154,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         const activeEl = document.activeElement;
         if (
           !explicitAnchorEl &&
-          activeEl instanceof HTMLElement &&
+          activeEl instanceof Element &&
           activeEl.closest('[data-taut-link-popover="true"]')
         ) {
           return;
@@ -425,6 +426,15 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
     }, [assetToken, platform, onSaveImage, onChange, onReady]);
 
     useImperativeHandle(ref, () => ({
+      focus() {
+        const editor = editorInstanceRef.current;
+        if (!editor) return;
+        try {
+          editor.ctx.get(editorViewCtx).focus();
+        } catch {
+          // Editor not yet ready or already destroyed
+        }
+      },
       scrollToHeadingIndex(index: number) {
         const container = containerRef.current;
         if (!container) return;
@@ -554,7 +564,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       };
 
       const handleClick = (event: MouseEvent) => {
-        const target = event.target instanceof HTMLElement ? event.target : null;
+        const target = event.target instanceof Element ? event.target : null;
 
         // GFM Footnote reference -> jump smoothly to its bottom definition
         const footnoteRef = target?.closest<HTMLElement>('sup[data-type="footnote_reference"]');
@@ -626,7 +636,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         const target = event.target as Node | null;
         if (!target) return;
         if (
-          target instanceof HTMLElement &&
+          target instanceof Element &&
           (target.closest('[data-taut-link-popover="true"]') ||
             target.closest('[data-taut-image-popover="true"]'))
         ) {
@@ -655,10 +665,15 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
           updateLinkPopover();
         });
 
+      const handleKeyUp = (event: KeyboardEvent) => {
+        if (event.key === "Escape") return;
+        scheduleUpdate();
+      };
+
       document.addEventListener("selectionchange", scheduleUpdate);
       document.addEventListener("mousedown", handleOutsideMouseDown);
       container.addEventListener("click", handleClick);
-      container.addEventListener("keyup", scheduleUpdate);
+      container.addEventListener("keyup", handleKeyUp);
       scroller?.addEventListener("scroll", handleScrollOrResize, { passive: true });
       window.addEventListener("scroll", handleScrollOrResize, { capture: true, passive: true });
       window.addEventListener("resize", handleScrollOrResize);
@@ -667,7 +682,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         document.removeEventListener("selectionchange", scheduleUpdate);
         document.removeEventListener("mousedown", handleOutsideMouseDown);
         container.removeEventListener("click", handleClick);
-        container.removeEventListener("keyup", scheduleUpdate);
+        container.removeEventListener("keyup", handleKeyUp);
         scroller?.removeEventListener("scroll", handleScrollOrResize);
         window.removeEventListener("scroll", handleScrollOrResize, { capture: true });
         window.removeEventListener("resize", handleScrollOrResize);

@@ -94,13 +94,17 @@ describe("Code block and Math block deletion & ergonomics", () => {
     expect(root.querySelector(".ProseMirror p")).not.toBeNull();
   });
 
-  it("removes an empty math block when pressing Backspace in its textarea", async () => {
+  it("focuses an empty math block textarea on the next microtask and removes it on Backspace", async () => {
     const { root, editor } = await mountEditor("Before\n\n");
     await executeWysiwygCommand(editor, "paragraph.mathBlock");
 
     const textarea = root.querySelector<HTMLTextAreaElement>(".taut-math-block-textarea");
     expect(textarea).not.toBeNull();
     expect(textarea?.value).toBe("");
+
+    // Microtask focus settles before the next keystroke without waiting for rAF.
+    await Promise.resolve();
+    expect(document.activeElement).toBe(textarea);
 
     textarea!.dispatchEvent(
       new KeyboardEvent("keydown", { key: "Backspace", bubbles: true, cancelable: true }),

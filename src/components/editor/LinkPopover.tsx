@@ -31,19 +31,19 @@ export function LinkPopover({ state, onOpenHref, onSave, onUnlink, onClose }: Li
   const [hrefDraft, setHrefDraft] = useState("");
   const [coords, setCoords] = useState<{ left: number; top: number }>({ left: 16, top: 64 });
 
-  const rangeKey = state
-    ? `${state.range.from}:${state.range.to}:${state.range.href}:${state.range.text}`
-    : "";
+  const rangeText = state?.range.text ?? "";
+  const rangeHref = state?.range.href ?? "";
+  const rangeKey = state ? `${state.range.from}:${state.range.to}:${rangeHref}:${rangeText}` : "";
 
   useEffect(() => {
-    if (!state) {
+    if (!rangeKey) {
       setEditing(false);
       return;
     }
     setEditing(false);
-    setTextDraft(state.range.text);
-    setHrefDraft(state.range.href);
-  }, [rangeKey, state]);
+    setTextDraft(rangeText);
+    setHrefDraft(rangeHref);
+  }, [rangeHref, rangeKey, rangeText]);
 
   useEffect(() => {
     if (!state) return;

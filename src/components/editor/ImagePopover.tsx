@@ -62,19 +62,21 @@ export function ImagePopover({
   const [srcDraft, setSrcDraft] = useState("");
   const [coords, setCoords] = useState<{ left: number; top: number }>({ left: 16, top: 64 });
 
-  const targetKey = target ? `${target.pos}:${target.src}:${target.alt}` : "";
+  const targetAlt = target?.alt ?? "";
+  const targetSrc = target?.src ?? "";
+  const targetKey = target ? `${target.pos}:${targetSrc}:${targetAlt}` : "";
 
   useEffect(() => {
-    if (!target) {
+    if (!targetKey) {
       setEditing(false);
       setConfirmTrash(false);
       return;
     }
     setEditing(false);
     setConfirmTrash(false);
-    setAltDraft(target.alt);
-    setSrcDraft(target.src);
-  }, [target, targetKey]);
+    setAltDraft(targetAlt);
+    setSrcDraft(targetSrc);
+  }, [targetAlt, targetKey, targetSrc]);
 
   useEffect(() => {
     if (!target) return;

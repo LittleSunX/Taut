@@ -152,7 +152,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
     );
 
     const handleEditorContextMenu = useCallback((event: React.MouseEvent<HTMLElement>) => {
-      const target = event.target as HTMLElement | null;
+      const target = event.target instanceof Element ? event.target : null;
       if (target && target.closest("input, select")) {
         return;
       }
@@ -448,6 +448,17 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
       [],
     );
 
+    const handleCloseFind = useCallback(() => {
+      setFindOpen(false);
+      requestAnimationFrame(() => {
+        if (useEditorStore.getState().mode === "source") {
+          sourceRef.current?.focus();
+        } else {
+          wysiwygRef.current?.focus();
+        }
+      });
+    }, []);
+
     const isLarge = isLargeDocument(content, lineCount);
     const showLargeDocPrompt =
       mode === "wysiwyg" && isLarge && dismissedLargeDocVersion !== documentVersion;
@@ -466,7 +477,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
           mode={mode}
           content={content}
           wysiwygSummary={wysiwygSearchSummary}
-          onClose={() => setFindOpen(false)}
+          onClose={handleCloseFind}
           onToggleReplace={() => setShowReplace((v) => !v)}
           onSearchChange={syncSearchHighlights}
           onReplaceCurrent={handleReplaceCurrent}

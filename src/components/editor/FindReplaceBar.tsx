@@ -130,6 +130,18 @@ export function FindReplaceBar({
     onSearchChange,
   ]);
 
+  useEffect(() => {
+    if (!open) return;
+    const handleWindowKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      event.preventDefault();
+      onClose();
+    };
+    window.addEventListener("keydown", handleWindowKeyDown);
+    return () => window.removeEventListener("keydown", handleWindowKeyDown);
+  }, [onClose, open]);
+
   if (!open) {
     return null;
   }
@@ -167,6 +179,12 @@ export function FindReplaceBar({
     <div
       role="region"
       aria-label={t("find.ariaLabel")}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          onClose();
+        }
+      }}
       style={{
         backgroundColor: "var(--taut-bg-subtle)",
         borderColor: "var(--taut-border)",

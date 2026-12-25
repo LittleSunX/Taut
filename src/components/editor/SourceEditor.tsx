@@ -77,6 +77,7 @@ const sourceSearchHighlightField = StateField.define<DecorationSet>({
 });
 
 export interface SourceEditorHandle {
+  focus: () => void;
   scrollToLine: (lineNumber: number) => void;
   selectRange: (start: number, end: number) => void;
   setSearchHighlights: (
@@ -182,6 +183,9 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
   }, [onChange, onReady, onTopVisibleLineChange, typewriterMode]);
 
   useImperativeHandle(ref, () => ({
+    focus() {
+      viewRef.current?.focus();
+    },
     scrollToLine(lineNumber: number) {
       const view = viewRef.current;
       if (!view) return;

@@ -734,12 +734,20 @@ const mathViewsPlugin: MilkdownPlugin = (ctx) => async () => {
     syncVisibility();
     renderPreview(initialNode.textContent);
 
-    if (startedEmpty && typeof requestAnimationFrame === "function") {
-      requestAnimationFrame(() => {
+    if (startedEmpty) {
+      const focusTextarea = () => {
         if (!destroyed && editing && document.contains(textarea)) {
           textarea.focus();
         }
-      });
+      };
+      queueMicrotask(focusTextarea);
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(() => {
+          if (document.activeElement !== textarea) {
+            focusTextarea();
+          }
+        });
+      }
     }
 
     return {
