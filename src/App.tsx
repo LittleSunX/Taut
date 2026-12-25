@@ -30,6 +30,7 @@ import {
   exportCurrentDocumentHtml,
   exportCurrentDocumentPandoc,
   exportPrintToPdf,
+  importDocumentWithPandoc,
 } from "@/services/export-actions";
 import {
   getPendingOpenFiles,
@@ -191,6 +192,11 @@ export function App() {
           break;
         case "file.save_as":
           void saveDocumentAs(tr);
+          break;
+        case "file.import":
+          void importDocumentWithPandoc(tr).then((res) => {
+            if (res.message) showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+          });
           break;
         case "file.export_html":
           void exportCurrentDocumentHtml(tr).then((res) => {

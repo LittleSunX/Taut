@@ -43,9 +43,12 @@ import type {
   EditorCommandPayload,
   EditorCommandResult,
 } from "../editor-commands";
+import { insertCalloutBlock } from "./calloutPlugin";
 import { moveActiveBlockInView } from "./ergonomicsPlugin";
+import { toggleHighlightCommand } from "./highlightPlugin";
 import { mathBlockSchema, mathInlineSchema } from "./mathPlugin";
 import { trySmartPasteUrlOnSelection } from "./smartPastePlugin";
+import { insertTocBlock } from "./tocPlugin";
 
 const DEFAULT_MERMAID_TEMPLATE = "graph TD\n  A[Start] --> B[End]";
 
@@ -291,6 +294,10 @@ export async function executeWysiwygCommand(
 
       case "paragraph.blockquote":
         return commands.call(toggleBlockquoteCommand.key);
+      case "paragraph.callout":
+        return insertCalloutBlock(view, payload?.calloutKind ?? "note");
+      case "paragraph.toc":
+        return insertTocBlock(view);
       case "paragraph.orderedList":
         return commands.call(toggleOrderedListCommand.key);
       case "paragraph.bulletList":
@@ -325,6 +332,8 @@ export async function executeWysiwygCommand(
         return commands.call(toggleEmphasisCommand.key);
       case "format.strikethrough":
         return commands.call(toggleStrikethroughCommand.key);
+      case "format.highlight":
+        return commands.call(toggleHighlightCommand.key);
       case "format.inlineCode":
         return commands.call(toggleInlineCodeCommand.key);
 

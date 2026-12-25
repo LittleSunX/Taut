@@ -145,7 +145,7 @@ export function stripMarkdownInlineFormatting(text: string): string {
   return text
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/(\*\*|__|~~)(.*?)\1/g, "$2")
+    .replace(/(\*\*|__|~~|==)(.*?)\1/g, "$2")
     .replace(/(\*|_)(.*?)\1/g, "$2")
     .replace(/`([^`]+)`/g, "$1");
 }
@@ -250,6 +250,29 @@ export async function executeSourceCommand(
       );
       return { handled: true };
 
+    case "paragraph.callout": {
+      const tag = `[!${(payload?.calloutKind ?? "note").toUpperCase()}]`;
+      const bodyLines = (selected.trim() || "Note")
+        .split("\n")
+        .map((line) => `> ${line}`)
+        .join("\n");
+      const insert = `\n> ${tag}\n${bodyLines}\n`;
+      view.dispatch({
+        changes: { from, to, insert },
+        selection: { anchor: from + insert.length },
+      });
+      return { handled: true };
+    }
+
+    case "paragraph.toc": {
+      const insert = "\n[TOC]\n";
+      view.dispatch({
+        changes: { from, to, insert },
+        selection: { anchor: from + insert.length },
+      });
+      return { handled: true };
+    }
+
     case "paragraph.bulletList":
       transformSelectedLines(view, (line) =>
         /^\s*[-*+]\s+/.test(line) ? line.replace(/^\s*[-*+]\s+/, "") : `- ${line}`,
@@ -327,6 +350,9 @@ export async function executeSourceCommand(
       return { handled: true };
     case "format.strikethrough":
       wrapInlineSelection(view, "~~", "~~", "strikethrough");
+      return { handled: true };
+    case "format.highlight":
+      wrapInlineSelection(view, "==", "==", "highlight");
       return { handled: true };
     case "format.inlineCode":
       wrapInlineSelection(view, "`", "`", "code");

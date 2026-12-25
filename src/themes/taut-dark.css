@@ -8,6 +8,7 @@
   --taut-heading: #f8fafc;
   --taut-accent: #60a5fa;
   --taut-code-bg: #1e242e;
+  --taut-highlight-bg: rgba(250, 204, 21, 0.3);
   --taut-frontmatter-bg: #191e27;
   --taut-frontmatter-border: #333c4b;
   --taut-blockquote-border: #3b4454;
@@ -22,4 +23,65 @@
   --taut-search-match-active-fg: #111827;
   --taut-search-match-active-ring: rgba(248, 250, 252, 0.85);
   color-scheme: dark;
+}
+
+[data-theme="taut-dark"] .taut-editor .ProseMirror blockquote.taut-callout-note {
+  border-left-color: #60a5fa;
+  background-color: rgba(96, 165, 250, 0.12);
+}
+
+[data-theme="taut-dark"]
+  .taut-editor
+  .ProseMirror
+  blockquote.taut-callout-note
+  .taut-callout-title {
+  color: #60a5fa;
+}
+
+[data-theme="taut-dark"] .taut-editor .ProseMirror blockquote.taut-callout-tip {
+  border-left-color: #4ade80;
+  background-color: rgba(74, 222, 128, 0.12);
+}
+
+[data-theme="taut-dark"] .taut-editor .ProseMirror blockquote.taut-callout-tip .taut-callout-title {
+  color: #4ade80;
+}
+
+[data-theme="taut-dark"] .taut-editor .ProseMirror blockquote.taut-callout-important {
+  border-left-color: #c084fc;
+  background-color: rgba(192, 132, 252, 0.12);
+}
+
+[data-theme="taut-dark"]
+  .taut-editor
+  .ProseMirror
+  blockquote.taut-callout-important
+  .taut-callout-title {
+  color: #c084fc;
+}
+
+[data-theme="taut-dark"] .taut-editor .ProseMirror blockquote.taut-callout-warning {
+  border-left-color: #fbbf24;
+  background-color: rgba(251, 191, 36, 0.13);
+}
+
+[data-theme="taut-dark"]
+  .taut-editor
+  .ProseMirror
+  blockquote.taut-callout-warning
+  .taut-callout-title {
+  color: #fbbf24;
+}
+
+[data-theme="taut-dark"] .taut-editor .ProseMirror blockquote.taut-callout-caution {
+  border-left-color: #f87171;
+  background-color: rgba(248, 113, 113, 0.13);
+}
+
+[data-theme="taut-dark"]
+  .taut-editor
+  .ProseMirror
+  blockquote.taut-callout-caution
+  .taut-callout-title {
+  color: #f87171;
 }

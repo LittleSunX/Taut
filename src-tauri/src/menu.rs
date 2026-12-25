@@ -42,6 +42,8 @@ const MENU_SAVE_FILE: &str = "file.save";
 #[cfg(target_os = "macos")]
 const MENU_SAVE_AS: &str = "file.save_as";
 #[cfg(target_os = "macos")]
+const MENU_IMPORT_FILE: &str = "file.import";
+#[cfg(target_os = "macos")]
 const MENU_EXPORT_HTML: &str = "file.export_html";
 #[cfg(target_os = "macos")]
 const MENU_EXPORT_PDF: &str = "file.export_pdf";
@@ -52,6 +54,8 @@ const MENU_EXPORT_EPUB: &str = "file.export_epub";
 
 #[cfg(target_os = "macos")]
 const MENU_COPY_AS_MARKDOWN: &str = "edit.copyAsMarkdown";
+#[cfg(target_os = "macos")]
+const MENU_COPY_AS_RICH_TEXT: &str = "edit.copyAsRichText";
 #[cfg(target_os = "macos")]
 const MENU_MOVE_BLOCK_UP: &str = "edit.moveBlockUp";
 #[cfg(target_os = "macos")]
@@ -92,6 +96,10 @@ const MENU_MERMAID: &str = "paragraph.mermaid";
 #[cfg(target_os = "macos")]
 const MENU_BLOCKQUOTE: &str = "paragraph.blockquote";
 #[cfg(target_os = "macos")]
+const MENU_CALLOUT: &str = "paragraph.callout";
+#[cfg(target_os = "macos")]
+const MENU_TOC: &str = "paragraph.toc";
+#[cfg(target_os = "macos")]
 const MENU_ORDERED_LIST: &str = "paragraph.orderedList";
 #[cfg(target_os = "macos")]
 const MENU_BULLET_LIST: &str = "paragraph.bulletList";
@@ -106,6 +114,8 @@ const MENU_BOLD: &str = "format.bold";
 const MENU_ITALIC: &str = "format.italic";
 #[cfg(target_os = "macos")]
 const MENU_STRIKE: &str = "format.strikethrough";
+#[cfg(target_os = "macos")]
+const MENU_HIGHLIGHT: &str = "format.highlight";
 #[cfg(target_os = "macos")]
 const MENU_INLINE_CODE: &str = "format.inlineCode";
 #[cfg(target_os = "macos")]
@@ -252,6 +262,18 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
         .separator()
         .item(
             &MenuItemBuilder::with_id(
+                MENU_IMPORT_FILE,
+                if is_zh {
+                    "导入文档…"
+                } else {
+                    "Import…"
+                },
+            )
+            .build(app)?,
+        )
+        .separator()
+        .item(
+            &MenuItemBuilder::with_id(
                 MENU_EXPORT_HTML,
                 if is_zh {
                     "导出 HTML…"
@@ -315,6 +337,17 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
                 },
             )
             .accelerator("CmdOrCtrl+Shift+C")
+            .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_COPY_AS_RICH_TEXT,
+                if is_zh {
+                    "复制为富文本"
+                } else {
+                    "Copy as Rich Text"
+                },
+            )
             .build(app)?,
         )
         .paste()
@@ -468,6 +501,28 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
         )
         .item(
             &MenuItemBuilder::with_id(
+                MENU_CALLOUT,
+                if is_zh {
+                    "提示块（Callout）"
+                } else {
+                    "Callout"
+                },
+            )
+            .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_TOC,
+                if is_zh {
+                    "目录块（[TOC]）"
+                } else {
+                    "Table of Contents ([TOC])"
+                },
+            )
+            .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(
                 MENU_ORDERED_LIST,
                 if is_zh {
                     "有序列表"
@@ -523,6 +578,10 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
         .item(
             &MenuItemBuilder::with_id(MENU_STRIKE, if is_zh { "删除线" } else { "Strike" })
                 .accelerator("Alt+Shift+5")
+                .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(MENU_HIGHLIGHT, if is_zh { "高亮" } else { "Highlight" })
                 .build(app)?,
         )
         .item(

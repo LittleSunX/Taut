@@ -20,6 +20,64 @@ pub struct PandocInfo {
     pub error: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportPandocResult {
+    pub markdown: String,
+    pub suggested_title: String,
+}
+
+const MAX_PANDOC_IMPORT_BYTES: usize = 32 * 1024 * 1024;
+const IMPORT_EXTENSIONS: &[&str] = &[
+    "docx", "html", "htm", "epub", "rst", "tex", "org", "rtf", "odt",
+];
+
+fn resolve_import_format(path: &Path) -> Result<&'static str, String> {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .ok_or_else(|| "Import file must have a recognized extension".to_string())?;
+
+    match ext.as_str() {
+        "docx" => Ok("docx"),
+        "html" | "htm" => Ok("html"),
+        "epub" => Ok("epub"),
+        "rst" => Ok("rst"),
+        "tex" | "latex" => Ok("latex"),
+        "org" => Ok("org"),
+        "rtf" => Ok("rtf"),
+        "odt" => Ok("odt"),
+        _ => Err(format!("Unsupported Pandoc import format: .{ext}")),
+    }
+}
+
+fn suggested_markdown_title(path: &Path) -> String {
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Imported");
+    format!("{stem}.md")
+}
+
+fn validate_import_request(
+    state: &AppState,
+    input_path: &Path,
+    pandoc_path: Option<&str>,
+) -> Result<(PathBuf, &'static str, String), String> {
+    if !state.is_path_authorized(input_path) {
+        return Err("Access denied: import source file is outside authorized scope".to_string());
+    }
+    let from_format = resolve_import_format(input_path)?;
+    let canonical_input = input_path
+        .canonicalize()
+        .map_err(|e| format!("Failed to resolve import file: {e}"))?;
+    let program = resolve_pandoc_binary(pandoc_path)?;
+    Ok((canonical_input, from_format, program))
+}
+
 fn escape_html_text(input: &str) -> String {
     input
         .replace('&', "&amp;")
@@ -431,6 +489,85 @@ pub async fn export_with_pandoc(
     Ok(output_path.to_string_lossy().to_string())
 }
 
+#[tauri::command]
+pub async fn pick_import_file_dialog(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    title: String,
+    filter_name: String,
+) -> Result<Option<String>, String> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+
+    app.dialog()
+        .file()
+        .set_title(&title)
+        .add_filter(&filter_name, IMPORT_EXTENSIONS)
+        .pick_file(move |picked| {
+            let _ = tx.send(picked);
+        });
+
+    let picked = rx
+        .await
+        .map_err(|_| "Import dialog channel closed".to_string())?;
+
+    let Some(file_path) = picked else {
+        return Ok(None);
+    };
+
+    let path_buf: PathBuf = file_path
+        .into_path()
+        .map_err(|_| "Selected import file is not a local path".to_string())?;
+
+    let _ = resolve_import_format(&path_buf)?;
+    let authorized = state.authorize_file(&path_buf)?;
+    Ok(Some(authorized.to_string_lossy().to_string()))
+}
+
+#[tauri::command]
+pub async fn import_with_pandoc(
+    state: State<'_, AppState>,
+    input: String,
+    pandoc_path: Option<String>,
+) -> Result<ImportPandocResult, String> {
+    let input_path = Path::new(&input);
+    let (canonical_input, from_format, program) =
+        validate_import_request(&state, input_path, pandoc_path.as_deref())?;
+
+    let mut cmd = build_hidden_command(&program);
+    cmd.arg(&canonical_input)
+        .arg("--from")
+        .arg(from_format)
+        .arg("--to=gfm")
+        .arg("--wrap=none");
+
+    let res = cmd
+        .output()
+        .await
+        .map_err(|e| format!("Failed to invoke Pandoc ({program}): {e}"))?;
+
+    if !res.status.success() {
+        let stderr = String::from_utf8_lossy(&res.stderr).trim().to_string();
+        let stdout = String::from_utf8_lossy(&res.stdout).trim().to_string();
+        let details = if !stderr.is_empty() { stderr } else { stdout };
+        return Err(format!(
+            "Pandoc import failed (exit {}): {}",
+            res.status, details
+        ));
+    }
+
+    if res.stdout.len() > MAX_PANDOC_IMPORT_BYTES {
+        return Err("Imported document exceeds the 32 MB safety limit".to_string());
+    }
+
+    let markdown = String::from_utf8_lossy(&res.stdout).replace("\r\n", "\n");
+    let suggested_title = suggested_markdown_title(&canonical_input);
+
+    Ok(ImportPandocResult {
+        markdown,
+        suggested_title,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -508,5 +645,65 @@ mod tests {
         );
         assert!(!html.to_ascii_lowercase().contains("</style><script>"));
         assert!(html.contains(r"<\/style><script>"));
+    }
+
+    #[test]
+    fn pandoc_import_format_whitelist_and_authorization_enforced() {
+        assert_eq!(
+            resolve_import_format(Path::new("notes.docx")).unwrap(),
+            "docx"
+        );
+        assert_eq!(
+            resolve_import_format(Path::new("page.HTML")).unwrap(),
+            "html"
+        );
+        assert_eq!(
+            resolve_import_format(Path::new("page.htm")).unwrap(),
+            "html"
+        );
+        assert_eq!(
+            resolve_import_format(Path::new("book.epub")).unwrap(),
+            "epub"
+        );
+        assert_eq!(resolve_import_format(Path::new("spec.rst")).unwrap(), "rst");
+        assert_eq!(
+            resolve_import_format(Path::new("paper.tex")).unwrap(),
+            "latex"
+        );
+        assert_eq!(resolve_import_format(Path::new("todo.org")).unwrap(), "org");
+        assert_eq!(resolve_import_format(Path::new("memo.rtf")).unwrap(), "rtf");
+        assert_eq!(resolve_import_format(Path::new("doc.odt")).unwrap(), "odt");
+
+        assert!(resolve_import_format(Path::new("script.sh")).is_err());
+        assert!(resolve_import_format(Path::new("binary.exe")).is_err());
+        assert!(resolve_import_format(Path::new("no_extension")).is_err());
+        assert_eq!(
+            suggested_markdown_title(Path::new("Quarterly Report.docx")),
+            "Quarterly Report.md"
+        );
+
+        let dir = tempdir().expect("create tempdir");
+        let docx = dir.path().join("sample.docx");
+        fs::write(&docx, b"PK\x03\x04").expect("write dummy docx");
+        let disallowed = dir.path().join("evil.sh");
+        fs::write(&disallowed, b"echo hi").expect("write dummy sh");
+
+        let state = AppState::new();
+        // Unauthorized path must be rejected
+        assert!(validate_import_request(&state, &docx, None).is_err());
+
+        state.authorize_file(&docx).expect("authorize docx");
+        state.authorize_file(&disallowed).expect("authorize sh");
+
+        // Authorized valid format + default pandoc passes
+        let (_, fmt, prog) = validate_import_request(&state, &docx, None).expect("valid import");
+        assert_eq!(fmt, "docx");
+        assert_eq!(prog, "pandoc");
+
+        // Unsupported file extension rejected even when authorized
+        assert!(validate_import_request(&state, &disallowed, None).is_err());
+
+        // Non-pandoc binary rejected even when file is authorized
+        assert!(validate_import_request(&state, &docx, Some("powershell.exe")).is_err());
     }
 }

@@ -11,17 +11,20 @@ import { codeBlockSchema, commonmark } from "@milkdown/kit/preset/commonmark";
 import { gfm, taskCheckboxPlugin } from "@milkdown/kit/preset/gfm";
 import { getMarkdown } from "@milkdown/kit/utils";
 import type { Platform } from "@/services/asset-url";
+import { calloutPlugin } from "./calloutPlugin";
 import { codeBlockViewPlugin } from "./codeBlockView";
 import { editorErgonomicsPlugin } from "./ergonomicsPlugin";
 import { focusBlockPlugin } from "./focusBlockPlugin";
 import { frontmatterPlugins } from "./frontmatter";
+import { highlightPlugins } from "./highlightPlugin";
 import { createImageProxyPlugin } from "./imageNodeView";
 import { createImagePastePlugin } from "./imagePastePlugin";
 import { imeSafePlugin } from "./imeSafeRules";
 import { mathPlugins } from "./mathPlugin";
-import { rawHtmlViewPlugin } from "./rawHtmlView";
+import { createRawHtmlViewPlugin } from "./rawHtmlView";
 import { searchHighlightPlugin } from "./searchHighlightPlugin";
 import { smartPastePlugin } from "./smartPastePlugin";
+import { tocPlugins } from "./tocPlugin";
 
 const codeBlockMetaPlugin = codeBlockSchema.extendSchema((prev) => (ctx) => {
   const base = prev(ctx);
@@ -121,12 +124,20 @@ export async function createMilkdownEditor(options: CreateMilkdownEditorOptions)
     .use(listener)
     .use(frontmatterPlugins)
     .use(mathPlugins)
+    .use(highlightPlugins)
+    .use(tocPlugins)
+    .use(calloutPlugin)
     .use(focusBlockPlugin)
     .use(searchHighlightPlugin)
     .use(editorErgonomicsPlugin)
     .use(smartPastePlugin)
     .use(imeSafePlugin)
-    .use(rawHtmlViewPlugin)
+    .use(
+      createRawHtmlViewPlugin({
+        getAssetToken: options.getAssetToken,
+        getPlatform: options.getPlatform,
+      }),
+    )
     .use(codeBlockViewPlugin)
     .use(
       createImageProxyPlugin({

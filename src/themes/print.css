@@ -20,7 +20,10 @@
   [role="dialog"],
   .taut-code-block-header,
   .taut-math-block-header,
-  .taut-math-block-editor {
+  .taut-math-block-editor,
+  .taut-toc-delete,
+  .taut-callout-marker-hidden,
+  .taut-callout-marker-paragraph-hidden {
     display: none !important;
   }
 
@@ -60,6 +63,8 @@
   .taut-editor .ProseMirror .taut-math-block,
   .taut-editor .ProseMirror table,
   .taut-editor .ProseMirror blockquote,
+  .taut-editor .ProseMirror nav.taut-toc,
+  .taut-editor .ProseMirror dl[data-type="footnote_definition"],
   .taut-editor .ProseMirror img {
     break-inside: avoid;
     page-break-inside: avoid;
@@ -68,6 +73,9 @@
 
   .taut-editor .ProseMirror pre,
   .taut-editor .ProseMirror .taut-code-block,
+  .taut-editor .ProseMirror blockquote.taut-callout,
+  .taut-editor .ProseMirror mark,
+  .taut-editor .ProseMirror nav.taut-toc,
   .taut-editor .ProseMirror table th {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;

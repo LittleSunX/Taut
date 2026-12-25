@@ -343,6 +343,7 @@ interface EditorStoreState {
   reorderTabs: (fromId: string, toId: string) => void;
   popClosedTab: () => ClosedTabRecord | null;
   restoreUntitledTab: (record: ClosedTabRecord) => void;
+  openImportedDocument: (markdown: string, title: string) => void;
   findTabByPath: (path: string) => DocumentTab | undefined;
   hasAnyDirtyTab: () => boolean;
   syncWelcomeLocale: (locale: Locale) => void;
@@ -714,6 +715,53 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
       return {
         tabs: [...state.tabs, restored],
         ...projectTabToActiveFields(restored),
+        documentVersion: state.documentVersion + 1,
+      };
+    }),
+
+  openImportedDocument: (markdown, title) =>
+    set((state) => {
+      clearPendingMetricsTimer();
+      const osEnding: LineEnding = state.platform === "windows" ? "crlf" : "lf";
+      const lines = countLines(markdown);
+      const large = isLargeDocument(markdown, lines);
+
+      const activeIdx = Math.max(
+        0,
+        state.tabs.findIndex((t) => t.id === state.activeTabId),
+      );
+      const activeTab = state.tabs[activeIdx];
+      const canReuseActive =
+        activeTab &&
+        !activeTab.filePath &&
+        !activeTab.isDirty &&
+        (activeTab.isInitialWelcome || activeTab.content.length === 0);
+
+      const importedTab: DocumentTab = {
+        id: canReuseActive ? activeTab.id : nextTabId(),
+        filePath: null,
+        title,
+        baselineContent: "",
+        baselineLineEnding: osEnding,
+        content: markdown,
+        isDirty: markdown.length > 0,
+        isInitialWelcome: false,
+        lineEnding: osEnding,
+        hasBom: false,
+        mtimeMs: null,
+        assetToken: null,
+        mode: large ? "source" : "wysiwyg",
+        autoSwitchedLargeDoc: large,
+        scrollRatio: 0,
+      };
+
+      const nextTabs = canReuseActive
+        ? state.tabs.map((t, idx) => (idx === activeIdx ? importedTab : t))
+        : [...state.tabs.slice(0, activeIdx + 1), importedTab, ...state.tabs.slice(activeIdx + 1)];
+
+      return {
+        tabs: nextTabs,
+        ...projectTabToActiveFields(importedTab),
         documentVersion: state.documentVersion + 1,
       };
     }),

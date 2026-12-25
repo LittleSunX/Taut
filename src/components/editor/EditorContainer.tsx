@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useI18n } from "@/i18n/useI18n";
 import { openDocumentFromPath } from "@/services/document-actions";
+import { copyCurrentDocumentAsRichText } from "@/services/export-actions";
 import { savePastedImage } from "@/services/tauri-api";
 import { isLargeDocument, useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -104,6 +105,14 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
 
     const dispatchEditorCommand = useCallback(
       async (commandId: EditorCommandId, payload?: EditorCommandPayload) => {
+        if (commandId === "edit.copyAsRichText") {
+          const outcome = await copyCurrentDocumentAsRichText(t);
+          if (outcome.message) {
+            showNotice({ kind: outcome.ok ? "info" : "error", text: outcome.message });
+          }
+          return;
+        }
+
         if (!payload) {
           if (commandId === "paragraph.table") {
             setInsertDialog({ kind: "table", initialText: "" });
@@ -150,6 +159,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
 
       const codeBlockEl = target?.closest<HTMLElement>(".taut-code-block") ?? null;
       const mathBlockEl = target?.closest<HTMLElement>(".taut-math-block") ?? null;
+      const tocEl = target?.closest<HTMLElement>("nav.taut-toc") ?? null;
       const tableEl = target?.closest<HTMLElement>("table") ?? null;
 
       // Preserve native menu for textareas outside our math block NodeView.
@@ -168,6 +178,11 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
           blockTarget = {
             kind: "mathBlock",
             element: mathBlockEl,
+          };
+        } else if (tocEl) {
+          blockTarget = {
+            kind: "toc",
+            element: tocEl,
           };
         } else if (tableEl) {
           blockTarget = {

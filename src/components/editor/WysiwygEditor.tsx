@@ -1,7 +1,7 @@
 import { editorViewCtx, type Editor } from "@milkdown/kit/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { resolveAssetUrl, type Platform } from "@/services/asset-url";
+import { resolveAssetUrl, resolveSrcset, type Platform } from "@/services/asset-url";
 import { isTauriRuntime, revealLocalImage, trashLocalImage } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
 import type { EditorCommandId, EditorCommandPayload, EditorCommandResult } from "./editor-commands";
@@ -475,7 +475,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       },
     }));
 
-    // Re-render DOM img elements cleanly if assetToken/platform arrives asynchronously
+    // Re-render DOM img/source elements cleanly if assetToken/platform arrives asynchronously
     // after editor mount (without touching ProseMirror document state or dirty flag).
     useEffect(() => {
       const container = containerRef.current;
@@ -486,7 +486,16 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         const raw = img.dataset.rawSrc ?? "";
         const nextSrc = resolveAssetUrl(raw, assetToken, platform);
         if (img.getAttribute("src") !== nextSrc) {
-          img.src = nextSrc;
+          img.setAttribute("src", nextSrc);
+        }
+      });
+
+      const sources = container.querySelectorAll<HTMLSourceElement>("source[data-raw-srcset]");
+      sources.forEach((source) => {
+        const rawSrcset = source.dataset.rawSrcset ?? "";
+        const nextSrcset = resolveSrcset(rawSrcset, assetToken, platform);
+        if (source.getAttribute("srcset") !== nextSrcset) {
+          source.setAttribute("srcset", nextSrcset);
         }
       });
     }, [assetToken, platform]);
@@ -534,8 +543,56 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       const scroller = scrollContainerRef?.current;
       if (!container) return;
 
+      const flashFootnoteTarget = (el: HTMLElement) => {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.classList.remove("taut-footnote-flash");
+        void el.offsetWidth;
+        el.classList.add("taut-footnote-flash");
+        window.setTimeout(() => {
+          el.classList.remove("taut-footnote-flash");
+        }, 1200);
+      };
+
       const handleClick = (event: MouseEvent) => {
         const target = event.target instanceof HTMLElement ? event.target : null;
+
+        // GFM Footnote reference -> jump smoothly to its bottom definition
+        const footnoteRef = target?.closest<HTMLElement>('sup[data-type="footnote_reference"]');
+        if (footnoteRef) {
+          const label = footnoteRef.dataset.label;
+          if (label) {
+            const defs = Array.from(
+              container.querySelectorAll<HTMLElement>('dl[data-type="footnote_definition"]'),
+            );
+            const matchedDef = defs.find((d) => d.dataset.label === label);
+            if (matchedDef) {
+              event.preventDefault();
+              flashFootnoteTarget(matchedDef);
+              return;
+            }
+          }
+        }
+
+        // GFM Footnote definition label -> jump smoothly back to the first reference
+        const footnoteLabel = target?.closest<HTMLElement>(
+          'dl[data-type="footnote_definition"] > dt',
+        );
+        if (footnoteLabel) {
+          const defEl = footnoteLabel.parentElement;
+          const label = defEl?.dataset.label;
+          if (label) {
+            const refs = Array.from(
+              container.querySelectorAll<HTMLElement>('sup[data-type="footnote_reference"]'),
+            );
+            const matchedRef = refs.find((r) => r.dataset.label === label);
+            if (matchedRef) {
+              event.preventDefault();
+              flashFootnoteTarget(matchedRef);
+              return;
+            }
+          }
+        }
+
         const imgEl = target?.closest<HTMLImageElement>("img.taut-image");
         if (imgEl) {
           event.preventDefault();
@@ -549,7 +606,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         if (anchor) {
           event.preventDefault();
           const href = anchor.getAttribute("href")?.trim() ?? "";
-          if (event.ctrlKey || event.metaKey) {
+          if (event.ctrlKey || event.metaKey || anchor.closest(".taut-raw-html")) {
             handleOpenLinkHref(href);
             return;
           }

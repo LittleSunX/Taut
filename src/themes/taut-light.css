@@ -9,6 +9,7 @@
   --taut-heading: #111827;
   --taut-accent: #2563eb;
   --taut-code-bg: #f3f5f8;
+  --taut-highlight-bg: #fef08a;
   --taut-frontmatter-bg: #f8fafc;
   --taut-frontmatter-border: #e2e8f0;
   --taut-blockquote-border: #d0d7de;
@@ -94,6 +95,252 @@
   border-left: 3px solid var(--taut-blockquote-border);
   padding-left: 1rem;
   color: var(--taut-text-muted);
+}
+
+/* GitHub Callouts (> [!NOTE] / [!TIP] / [!IMPORTANT] / [!WARNING] / [!CAUTION]) */
+.taut-editor .ProseMirror blockquote.taut-callout {
+  border-left-width: 4px;
+  border-radius: 6px;
+  padding: 0.72rem 1rem;
+  color: var(--taut-text);
+  background-color: rgba(37, 99, 235, 0.06);
+  border-left-color: #2563eb;
+}
+
+.taut-editor .ProseMirror blockquote.taut-callout-note {
+  border-left-color: #2563eb;
+  background-color: rgba(37, 99, 235, 0.07);
+}
+
+.taut-editor .ProseMirror blockquote.taut-callout-tip {
+  border-left-color: #16a34a;
+  background-color: rgba(22, 163, 74, 0.07);
+}
+
+.taut-editor .ProseMirror blockquote.taut-callout-important {
+  border-left-color: #7c3aed;
+  background-color: rgba(124, 58, 237, 0.07);
+}
+
+.taut-editor .ProseMirror blockquote.taut-callout-warning {
+  border-left-color: #d97706;
+  background-color: rgba(217, 119, 6, 0.09);
+}
+
+.taut-editor .ProseMirror blockquote.taut-callout-caution {
+  border-left-color: #dc2626;
+  background-color: rgba(220, 38, 38, 0.07);
+}
+
+.taut-editor .ProseMirror .taut-callout-title {
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+  font-size: 0.9em;
+  font-weight: 600;
+  line-height: 1.4;
+  margin-bottom: 0.35rem;
+  user-select: none;
+}
+
+.taut-editor .ProseMirror .taut-callout-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.taut-editor .ProseMirror blockquote.taut-callout-note .taut-callout-title {
+  color: #2563eb;
+}
+
+.taut-editor .ProseMirror blockquote.taut-callout-tip .taut-callout-title {
+  color: #16a34a;
+}
+
+.taut-editor .ProseMirror blockquote.taut-callout-important .taut-callout-title {
+  color: #7c3aed;
+}
+
+.taut-editor .ProseMirror blockquote.taut-callout-warning .taut-callout-title {
+  color: #d97706;
+}
+
+.taut-editor .ProseMirror blockquote.taut-callout-caution .taut-callout-title {
+  color: #dc2626;
+}
+
+.taut-editor .ProseMirror .taut-callout-marker-hidden {
+  display: none;
+}
+
+.taut-editor .ProseMirror .taut-callout-marker-paragraph-hidden {
+  font-size: 0;
+  line-height: 0;
+  margin: 0 !important;
+  padding: 0 !important;
+  height: 0;
+  overflow: hidden;
+}
+
+.taut-editor .ProseMirror .taut-callout-marker-editing {
+  font-family: var(--taut-font-mono);
+  font-size: 0.8em;
+  color: var(--taut-text-muted);
+  background-color: var(--taut-bg-hover);
+  border-radius: 4px;
+  padding: 0.06em 0.35em;
+}
+
+/* Inline Highlight (==text==) */
+.taut-editor .ProseMirror mark,
+.taut-editor .ProseMirror .taut-highlight {
+  background-color: var(--taut-highlight-bg, #fef08a);
+  color: inherit;
+  padding: 0.06em 0.28em;
+  border-radius: 3px;
+}
+
+/* Live Auto Table of Contents ([TOC]) */
+.taut-editor .ProseMirror nav.taut-toc {
+  border: 1px solid var(--taut-border);
+  border-radius: 8px;
+  background-color: var(--taut-bg-subtle);
+  padding: 0.75rem 1rem;
+  user-select: none;
+}
+
+.taut-editor .ProseMirror .taut-toc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 0.45rem;
+}
+
+.taut-editor .ProseMirror .taut-toc-title {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--taut-text-muted);
+}
+
+.taut-editor .ProseMirror .taut-toc-delete {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.taut-editor .ProseMirror nav.taut-toc:hover .taut-toc-delete,
+.taut-editor .ProseMirror nav.taut-toc:focus-within .taut-toc-delete {
+  opacity: 1;
+}
+
+.taut-editor .ProseMirror .taut-toc-list {
+  list-style: none;
+  padding-left: 0;
+  margin: 0;
+}
+
+.taut-editor .ProseMirror .taut-toc-item {
+  margin: 0.2rem 0;
+  line-height: 1.5;
+}
+
+.taut-editor .ProseMirror .taut-toc-link {
+  color: var(--taut-text);
+  text-decoration: none;
+  font-size: 0.92em;
+  cursor: pointer;
+}
+
+.taut-editor .ProseMirror .taut-toc-link:hover {
+  color: var(--taut-accent);
+  text-decoration: underline;
+}
+
+.taut-editor .ProseMirror .taut-toc-empty {
+  margin: 0;
+  font-size: 0.85em;
+  color: var(--taut-text-muted);
+  font-style: italic;
+}
+
+/* GFM Footnotes ([^1] and [^1]: ...) */
+.taut-editor .ProseMirror sup[data-type="footnote_reference"] {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.74em;
+  font-weight: 600;
+  color: var(--taut-accent);
+  padding: 0 3px;
+  margin: 0 1px;
+  border-radius: 3px;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.taut-editor .ProseMirror sup[data-type="footnote_reference"]::before {
+  content: "[";
+  opacity: 0.65;
+}
+
+.taut-editor .ProseMirror sup[data-type="footnote_reference"]::after {
+  content: "]";
+  opacity: 0.65;
+}
+
+.taut-editor .ProseMirror sup[data-type="footnote_reference"]:hover {
+  background-color: var(--taut-bg-hover);
+}
+
+.taut-editor .ProseMirror dl[data-type="footnote_definition"] {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 0.65rem;
+  align-items: baseline;
+  font-size: 0.88em;
+  color: var(--taut-text-muted);
+  border-top: 1px solid var(--taut-border);
+  padding-top: 0.55rem;
+  margin-top: 0.75rem;
+  border-radius: 4px;
+  transition: background-color 240ms ease;
+}
+
+.taut-editor .ProseMirror dl[data-type="footnote_definition"] > dt {
+  font-family: var(--taut-font-mono);
+  font-size: 0.85em;
+  font-weight: 600;
+  color: var(--taut-accent);
+  cursor: pointer;
+  padding: 0 4px;
+  border-radius: 4px;
+}
+
+.taut-editor .ProseMirror dl[data-type="footnote_definition"] > dt::before {
+  content: "[";
+  opacity: 0.65;
+}
+
+.taut-editor .ProseMirror dl[data-type="footnote_definition"] > dt::after {
+  content: "]";
+  opacity: 0.65;
+}
+
+.taut-editor .ProseMirror dl[data-type="footnote_definition"] > dt:hover {
+  background-color: var(--taut-bg-hover);
+}
+
+.taut-editor .ProseMirror dl[data-type="footnote_definition"] > dd {
+  margin: 0;
+}
+
+.taut-editor .ProseMirror dl[data-type="footnote_definition"] > dd > p:first-child {
+  margin-top: 0;
+}
+
+.taut-editor .ProseMirror .taut-footnote-flash {
+  background-color: var(--taut-highlight-bg, #fef08a);
 }
 
 .taut-editor .ProseMirror ul {
@@ -421,8 +668,13 @@
 }
 
 .taut-editor .ProseMirror img {
+  display: inline-block;
+  vertical-align: middle;
   max-width: 100%;
   height: auto;
+}
+
+.taut-editor .ProseMirror img.taut-image {
   border-radius: 6px;
   cursor: pointer;
 }
@@ -431,6 +683,39 @@
   color: var(--taut-accent);
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+.taut-editor .ProseMirror .taut-raw-html-block {
+  display: block;
+  width: 100%;
+}
+
+.taut-editor .ProseMirror .taut-raw-html-block p[align="center"],
+.taut-editor .ProseMirror .taut-raw-html-block div[align="center"],
+.taut-editor .ProseMirror .taut-raw-html-block h1[align="center"],
+.taut-editor .ProseMirror .taut-raw-html-block h2[align="center"],
+.taut-editor .ProseMirror .taut-raw-html-block h3[align="center"],
+.taut-editor .ProseMirror .taut-raw-html-block td[align="center"],
+.taut-editor .ProseMirror .taut-raw-html-block th[align="center"] {
+  text-align: center;
+}
+
+.taut-editor .ProseMirror .taut-raw-html-block p[align="right"],
+.taut-editor .ProseMirror .taut-raw-html-block div[align="right"],
+.taut-editor .ProseMirror .taut-raw-html-block td[align="right"],
+.taut-editor .ProseMirror .taut-raw-html-block th[align="right"] {
+  text-align: right;
+}
+
+.taut-editor .ProseMirror .taut-raw-html-block picture {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.taut-editor .ProseMirror .taut-raw-html-block a + a,
+.taut-editor .ProseMirror .taut-raw-html-block a + img,
+.taut-editor .ProseMirror .taut-raw-html-block img + a {
+  margin-left: 4px;
 }
 
 .taut-editor .ProseMirror .taut-raw-html kbd {

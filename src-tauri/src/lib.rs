@@ -168,6 +168,8 @@ pub fn run() {
             commands::export_ops::export_html,
             commands::export_ops::detect_pandoc,
             commands::export_ops::export_with_pandoc,
+            commands::export_ops::pick_import_file_dialog,
+            commands::export_ops::import_with_pandoc,
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]

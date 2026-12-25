@@ -62,6 +62,11 @@ export interface PandocInfo {
   error: string | null;
 }
 
+export interface ImportPandocResult {
+  markdown: string;
+  suggestedTitle: string;
+}
+
 export interface DocumentPayload {
   path: string;
   fileName: string;
@@ -372,6 +377,26 @@ export async function exportWithPandoc(options: {
     input: options.input,
     output: options.output,
     format: options.format,
+    pandocPath: options.pandocPath || null,
+  });
+}
+
+export async function pickImportFileDialog(
+  title: string,
+  filterName: string,
+): Promise<string | null> {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+  return invoke<string | null>("pick_import_file_dialog", { title, filterName });
+}
+
+export async function importWithPandoc(options: {
+  input: string;
+  pandocPath?: string;
+}): Promise<ImportPandocResult> {
+  return invoke<ImportPandocResult>("import_with_pandoc", {
+    input: options.input,
     pandocPath: options.pandocPath || null,
   });
 }

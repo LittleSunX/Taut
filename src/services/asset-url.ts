@@ -93,3 +93,30 @@ export function resolveAssetUrl(
 
   return `taut-img://localhost/${encodedToken}/${encodedPath}`;
 }
+
+/**
+ * Resolves every relative image URL inside an HTML `srcset` attribute
+ * (e.g. `assets/dark.png` or `assets/a.png 1x, assets/a@2x.png 2x`) into
+ * platform-specific `taut-img` URLs without mutating Markdown source.
+ */
+export function resolveSrcset(
+  rawSrcset: string,
+  assetToken: string | null,
+  platform: Platform,
+): string {
+  return rawSrcset
+    .split(",")
+    .map((candidate) => {
+      const trimmed = candidate.trim();
+      if (!trimmed) return "";
+      const spaceIdx = trimmed.search(/\s/);
+      if (spaceIdx === -1) {
+        return resolveAssetUrl(trimmed, assetToken, platform);
+      }
+      const url = trimmed.slice(0, spaceIdx);
+      const descriptor = trimmed.slice(spaceIdx);
+      return `${resolveAssetUrl(url, assetToken, platform)}${descriptor}`;
+    })
+    .filter(Boolean)
+    .join(", ");
+}

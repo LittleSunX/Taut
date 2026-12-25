@@ -7,12 +7,15 @@ import {
   Heading1,
   Heading2,
   Heading3,
+  Highlighter,
   Image,
+  Info,
   Italic,
   Link2,
   List,
   ListChecks,
   ListOrdered,
+  ListTree,
   Minus,
   Quote,
   Scissors,
@@ -28,7 +31,7 @@ import type { EditorCommandId } from "./editor-commands";
 import { BLOCK_COPY_EVENT, BLOCK_DELETE_EVENT } from "./milkdown/blockNodeUtils";
 
 export interface ContextMenuBlockTarget {
-  kind: "codeBlock" | "mermaid" | "mathBlock" | "table";
+  kind: "codeBlock" | "mermaid" | "mathBlock" | "toc" | "table";
   element: HTMLElement;
 }
 
@@ -144,9 +147,11 @@ export function EditorContextMenu({
         ? t("block.deleteMermaid")
         : blockTarget?.kind === "mathBlock"
           ? t("block.deleteMathBlock")
-          : blockTarget?.kind === "table"
-            ? t("table.deleteTable")
-            : null;
+          : blockTarget?.kind === "toc"
+            ? t("block.deleteToc")
+            : blockTarget?.kind === "table"
+              ? t("table.deleteTable")
+              : null;
 
   const copyBlockLabel =
     blockTarget?.kind === "codeBlock"
@@ -248,6 +253,15 @@ export function EditorContextMenu({
         type="button"
         role="menuitem"
         onMouseDown={preventFocusSteal}
+        onClick={() => run("edit.copyAsRichText")}
+        className="taut-hover flex w-full items-center justify-between px-3 py-1.5"
+      >
+        <span className="pl-5">{t("menu.copyAsRichText")}</span>
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        onMouseDown={preventFocusSteal}
         onClick={() => run("edit.paste")}
         className="taut-hover flex w-full items-center justify-between px-3 py-1.5"
       >
@@ -270,6 +284,7 @@ export function EditorContextMenu({
             { id: "format.bold", icon: Bold, label: t("menu.bold") },
             { id: "format.italic", icon: Italic, label: t("menu.italic") },
             { id: "format.strikethrough", icon: Strikethrough, label: t("menu.strikethrough") },
+            { id: "format.highlight", icon: Highlighter, label: t("menu.highlight") },
             { id: "format.inlineCode", icon: Code, label: t("menu.inlineCode") },
             { id: "format.link", icon: Link2, label: t("menu.link") },
             { id: "format.clearFormat", icon: Eraser, label: t("menu.clearFormat") },
@@ -352,6 +367,30 @@ export function EditorContextMenu({
           {t("menu.blockquote")}
         </span>
         <span className="opacity-50">{modKey}+Shift+Q</span>
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        onMouseDown={preventFocusSteal}
+        onClick={() => run("paragraph.callout")}
+        className="taut-hover flex w-full items-center justify-between px-3 py-1.5"
+      >
+        <span className="flex items-center gap-2">
+          <Info className="h-3.5 w-3.5 opacity-70" />
+          {t("menu.callout")}
+        </span>
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        onMouseDown={preventFocusSteal}
+        onClick={() => run("paragraph.toc")}
+        className="taut-hover flex w-full items-center justify-between px-3 py-1.5"
+      >
+        <span className="flex items-center gap-2">
+          <ListTree className="h-3.5 w-3.5 opacity-70" />
+          {t("menu.toc")}
+        </span>
       </button>
       <button
         type="button"

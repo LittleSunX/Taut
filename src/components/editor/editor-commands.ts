@@ -4,6 +4,7 @@ export type EditorCommandId =
   | "edit.cut"
   | "edit.copy"
   | "edit.copyAsMarkdown"
+  | "edit.copyAsRichText"
   | "edit.paste"
   | "edit.selectAll"
   | "edit.moveBlockUp"
@@ -22,6 +23,8 @@ export type EditorCommandId =
   | "paragraph.mathBlock"
   | "paragraph.mermaid"
   | "paragraph.blockquote"
+  | "paragraph.callout"
+  | "paragraph.toc"
   | "paragraph.orderedList"
   | "paragraph.bulletList"
   | "paragraph.taskList"
@@ -29,6 +32,7 @@ export type EditorCommandId =
   | "format.bold"
   | "format.italic"
   | "format.strikethrough"
+  | "format.highlight"
   | "format.inlineCode"
   | "format.inlineMath"
   | "format.link"
@@ -53,6 +57,7 @@ export interface EditorCommandPayload {
   src?: string;
   alt?: string;
   language?: string;
+  calloutKind?: "note" | "tip" | "important" | "warning" | "caution";
 }
 
 export interface EditorCommandResult {

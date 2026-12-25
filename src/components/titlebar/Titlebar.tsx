@@ -30,6 +30,7 @@ import {
   exportCurrentDocumentHtml,
   exportCurrentDocumentPandoc,
   exportPrintToPdf,
+  importDocumentWithPandoc,
 } from "@/services/export-actions";
 import { isTauriRuntime, openNewWindow } from "@/services/tauri-api";
 import {
@@ -243,6 +244,14 @@ export function Titlebar({
     }
   };
 
+  const handleImportPandoc = async () => {
+    setOpenMenu(null);
+    const res = await importDocumentWithPandoc(t);
+    if (res.message) {
+      showNotice({ kind: res.ok ? "success" : "error", text: res.message });
+    }
+  };
+
   const runAction = (fn: () => void) => {
     setOpenMenu(null);
     fn();
@@ -309,6 +318,12 @@ export function Titlebar({
         { type: "separator" },
         {
           type: "item",
+          label: t("menu.importFile"),
+          action: () => void handleImportPandoc(),
+        },
+        { type: "separator" },
+        {
+          type: "item",
           label: t("menu.exportPdf"),
           shortcut: `${modKey}+P`,
           action: () => runAction(() => void exportPrintToPdf()),
@@ -371,6 +386,11 @@ export function Titlebar({
           label: t("menu.copyAsMarkdown"),
           shortcut: `${modKey}+Shift+C`,
           action: () => runCmd("edit.copyAsMarkdown"),
+        },
+        {
+          type: "item",
+          label: t("menu.copyAsRichText"),
+          action: () => runCmd("edit.copyAsRichText"),
         },
         {
           type: "item",
@@ -510,6 +530,16 @@ export function Titlebar({
         },
         {
           type: "item",
+          label: t("menu.callout"),
+          action: () => runCmd("paragraph.callout"),
+        },
+        {
+          type: "item",
+          label: t("menu.toc"),
+          action: () => runCmd("paragraph.toc"),
+        },
+        {
+          type: "item",
           label: t("menu.orderedList"),
           shortcut: `${modKey}+Shift+[`,
           action: () => runCmd("paragraph.orderedList"),
@@ -555,6 +585,11 @@ export function Titlebar({
           label: t("menu.strikethrough"),
           shortcut: "Alt+Shift+5",
           action: () => runCmd("format.strikethrough"),
+        },
+        {
+          type: "item",
+          label: t("menu.highlight"),
+          action: () => runCmd("format.highlight"),
         },
         {
           type: "item",

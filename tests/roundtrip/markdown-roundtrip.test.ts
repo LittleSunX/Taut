@@ -798,4 +798,239 @@ describe("Markdown Round-trip Golden Tests (@milkdown/kit)", () => {
     expect(pass1).toContain("$200");
     expect(pass2).toBe(pass1);
   });
+
+  it("preserves inline highlight (==text==) idempotently without misparsing == spacing or ===", async () => {
+    const input = [
+      "# Highlight Syntax",
+      "",
+      "Mark ==important phrase== and中文==高亮（测试）==文本 and ==**bold highlight**==.",
+      "",
+      "Keep comparisons untouched: a == b, x === y, and == spaced ==.",
+      "",
+      "Inline code `==not highlight==` stays code.",
+      "",
+    ].join("\n");
+
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    const editor = await createMilkdownEditor({
+      root,
+      defaultValue: input,
+      getAssetToken: () => null,
+      getPlatform: () => "web",
+    });
+
+    try {
+      const marks = root.querySelectorAll("mark.taut-highlight");
+      expect(marks.length).toBe(3);
+      expect(marks[0]?.textContent).toBe("important phrase");
+      expect(marks[1]?.textContent).toBe("高亮（测试）");
+      expect(marks[2]?.textContent).toBe("bold highlight");
+    } finally {
+      await editor.destroy();
+      root.remove();
+    }
+
+    const { pass1, pass2 } = await doubleRoundtrip(input);
+    expect(pass1).toContain("==important phrase==");
+    expect(pass1).toContain("==高亮（测试）==");
+    expect(pass1).toContain("==**bold highlight**==");
+    expect(pass1).toContain("a == b");
+    expect(pass1).toContain("x === y");
+    expect(pass1).toContain("`==not highlight==`");
+    expect(pass2).toBe(pass1);
+  });
+
+  it("renders GitHub Callouts with semantic decorations while keeping pure blockquote Markdown", async () => {
+    const input = [
+      "> [!NOTE]",
+      "> Helpful background context.",
+      "",
+      "> [!TIP]",
+      "> Try pressing `Ctrl+E` for Quick Open.",
+      "",
+      "> [!IMPORTANT]",
+      "> Key requirement to follow.",
+      "",
+      "> [!WARNING]",
+      "> Urgent warning before running migrations.",
+      "",
+      "> [!CAUTION]",
+      "> Destructive action ahead.",
+      "",
+    ].join("\n");
+
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    const editor = await createMilkdownEditor({
+      root,
+      defaultValue: input,
+      getAssetToken: () => null,
+      getPlatform: () => "web",
+    });
+
+    try {
+      expect(root.querySelector("blockquote.taut-callout-note")).not.toBeNull();
+      expect(root.querySelector("blockquote.taut-callout-tip")).not.toBeNull();
+      expect(root.querySelector("blockquote.taut-callout-important")).not.toBeNull();
+      expect(root.querySelector("blockquote.taut-callout-warning")).not.toBeNull();
+      expect(root.querySelector("blockquote.taut-callout-caution")).not.toBeNull();
+      expect(root.querySelectorAll(".taut-callout-title").length).toBe(5);
+    } finally {
+      await editor.destroy();
+      root.remove();
+    }
+
+    const { pass1, pass2 } = await doubleRoundtrip(input);
+    expect(pass1).toContain("[!NOTE]");
+    expect(pass1).toContain("[!TIP]");
+    expect(pass1).toContain("[!IMPORTANT]");
+    expect(pass1).toContain("[!WARNING]");
+    expect(pass1).toContain("[!CAUTION]");
+    expect(pass2).toBe(pass1);
+  });
+
+  it("preserves GFM footnotes (references and definitions) cleanly across roundtrips", async () => {
+    const input = [
+      "# Footnotes",
+      "",
+      "Taut uses Tauri 2.0[^1] and Milkdown[^milkdown].",
+      "",
+      "[^1]: Lightweight desktop shell powered by Rust.",
+      "",
+      "[^milkdown]: ProseMirror-based Markdown editor framework.",
+      "",
+    ].join("\n");
+
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    const editor = await createMilkdownEditor({
+      root,
+      defaultValue: input,
+      getAssetToken: () => null,
+      getPlatform: () => "web",
+    });
+
+    try {
+      expect(root.querySelectorAll('sup[data-type="footnote_reference"]').length).toBe(2);
+      expect(root.querySelectorAll('dl[data-type="footnote_definition"]').length).toBe(2);
+    } finally {
+      await editor.destroy();
+      root.remove();
+    }
+
+    const { pass1, pass2 } = await doubleRoundtrip(input);
+    expect(pass1).toContain("[^1]");
+    expect(pass1).toContain("[^milkdown]");
+    expect(pass1).toContain("[^1]: Lightweight desktop shell powered by Rust.");
+    expect(pass1).toContain("[^milkdown]: ProseMirror-based Markdown editor framework.");
+    expect(pass2).toBe(pass1);
+  });
+
+  it("renders [TOC] as a live clickable table of contents and preserves literal [TOC] on roundtrip", async () => {
+    const input = [
+      "# Architecture Guide",
+      "",
+      "[TOC]",
+      "",
+      "## Overview",
+      "",
+      "### Security Model",
+      "",
+      "## Export Pipeline",
+      "",
+    ].join("\n");
+
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    const editor = await createMilkdownEditor({
+      root,
+      defaultValue: input,
+      getAssetToken: () => null,
+      getPlatform: () => "web",
+    });
+
+    try {
+      const tocNav = root.querySelector('nav.taut-toc[data-type="toc"]');
+      expect(tocNav).not.toBeNull();
+      const links = Array.from(tocNav?.querySelectorAll(".taut-toc-link") ?? []).map(
+        (el) => el.textContent,
+      );
+      expect(links).toEqual([
+        "Architecture Guide",
+        "Overview",
+        "Security Model",
+        "Export Pipeline",
+      ]);
+    } finally {
+      await editor.destroy();
+      root.remove();
+    }
+
+    const { pass1, pass2 } = await doubleRoundtrip(input);
+    expect(pass1).toContain("[TOC]");
+    expect(pass1).not.toContain("\\[TOC]");
+    expect(pass2).toBe(pass1);
+  });
+
+  it("resolves local relative images and <picture><source srcset> inside raw HTML blocks without polluting Markdown", async () => {
+    const input = [
+      '<p align="center">',
+      '  <img src="src-tauri/icons/128x128@2x.png" alt="Taut Logo" width="88" height="88" />',
+      "</p>",
+      "",
+      '<p align="center">',
+      '  <a href="https://example.com"><img src="https://img.shields.io/badge/Tauri-2.0-blue.svg" alt="Tauri" /></a>',
+      '  <img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License" />',
+      "</p>",
+      "",
+      '<p align="center">',
+      "  <picture>",
+      '    <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/taut-dark-zh.png" />',
+      '    <img alt="Preview" src="assets/screenshots/taut-light-zh.png" width="900" />',
+      "  </picture>",
+      "</p>",
+      "",
+    ].join("\n");
+
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    const editor = await createMilkdownEditor({
+      root,
+      defaultValue: input,
+      getAssetToken: () => "tok-42",
+      getPlatform: () => "windows",
+    });
+
+    try {
+      const htmlBlocks = root.querySelectorAll(".taut-raw-html-block");
+      expect(htmlBlocks.length).toBe(3);
+
+      const imgs = Array.from(root.querySelectorAll<HTMLImageElement>(".taut-raw-html img"));
+      expect(imgs.length).toBe(4);
+      expect(imgs[0]?.getAttribute("src")).toBe(
+        "http://taut-img.localhost/tok-42/src-tauri/icons/128x128%402x.png",
+      );
+      expect(imgs[0]?.dataset.rawSrc).toBe("src-tauri/icons/128x128@2x.png");
+      expect(imgs[1]?.getAttribute("src")).toBe("https://img.shields.io/badge/Tauri-2.0-blue.svg");
+      expect(imgs[3]?.getAttribute("src")).toBe(
+        "http://taut-img.localhost/tok-42/assets/screenshots/taut-light-zh.png",
+      );
+
+      const source = root.querySelector<HTMLSourceElement>(".taut-raw-html source");
+      expect(source?.getAttribute("srcset")).toBe(
+        "http://taut-img.localhost/tok-42/assets/screenshots/taut-dark-zh.png",
+      );
+      expect(source?.dataset.rawSrcset).toBe("assets/screenshots/taut-dark-zh.png");
+    } finally {
+      await editor.destroy();
+      root.remove();
+    }
+
+    const { pass1, pass2 } = await doubleRoundtrip(input);
+    expect(pass1).toContain('src="src-tauri/icons/128x128@2x.png"');
+    expect(pass1).toContain('srcset="assets/screenshots/taut-dark-zh.png"');
+    expect(pass1).not.toContain("taut-img.localhost");
+    expect(pass2).toBe(pass1);
+  });
 });
