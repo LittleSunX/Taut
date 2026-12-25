@@ -334,7 +334,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
             <button
               type="button"
               onClick={() => showNotice(null)}
-              className="shrink-0 rounded px-1.5 py-0.5 hover:bg-black/5"
+              className="shrink-0 rounded px-1.5 py-0.5 taut-hover"
             >
               {t("settings.close")}
             </button>

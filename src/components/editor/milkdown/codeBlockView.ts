@@ -222,6 +222,13 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
       });
     });
 
+    const handleThemeChange = () => {
+      if (!destroyed && currentLang === "mermaid") {
+        renderMermaid(currentNode.textContent);
+      }
+    };
+    window.addEventListener("taut:theme-changed", handleThemeChange);
+
     syncModeUi();
 
     return {
@@ -250,6 +257,7 @@ export const codeBlockViewPlugin: MilkdownPlugin = (ctx) => async () => {
       },
       destroy() {
         destroyed = true;
+        window.removeEventListener("taut:theme-changed", handleThemeChange);
         cmHandle?.destroy();
         cmHandle = null;
       },

@@ -53,6 +53,12 @@ function getOrCreateUserStyleElement(): HTMLStyleElement | null {
   return el;
 }
 
+function notifyThemeChanged(themeId: string) {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("taut:theme-changed", { detail: { themeId } }));
+  }
+}
+
 /**
  * Applies either a built-in Typora theme (`taut-light`, `taut-dark`, `newsprint`)
  * or dynamically loads a custom CSS file from the user's `themes/` config folder.
@@ -69,6 +75,7 @@ export async function applyActiveTheme(themeId: string): Promise<void> {
     if (styleEl) {
       styleEl.textContent = "";
     }
+    notifyThemeChanged(themeId);
     return;
   }
 
@@ -80,12 +87,14 @@ export async function applyActiveTheme(themeId: string): Promise<void> {
       if (styleEl) {
         styleEl.textContent = css;
       }
+      notifyThemeChanged(themeId);
       return;
     } catch {
       // Fallback safely to taut-light if user deleted the external theme file.
       if (styleEl) {
         styleEl.textContent = "";
       }
+      notifyThemeChanged("taut-light");
       return;
     }
   }
@@ -94,4 +103,5 @@ export async function applyActiveTheme(themeId: string): Promise<void> {
   if (styleEl) {
     styleEl.textContent = "";
   }
+  notifyThemeChanged("taut-light");
 }

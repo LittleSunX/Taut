@@ -40,7 +40,7 @@ export function Outline({ onSelectHeading }: OutlineProps) {
                 className={`block w-full truncate rounded px-2 py-1 text-left text-xs transition-colors ${
                   isActive
                     ? "bg-blue-500/10 font-medium"
-                    : "opacity-80 hover:bg-black/5 hover:opacity-100"
+                    : "opacity-80 taut-hover hover:opacity-100"
                 }`}
                 title={heading.text}
               >

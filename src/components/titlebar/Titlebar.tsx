@@ -561,7 +561,7 @@ export function Titlebar({
                       backgroundColor: isOpen ? "var(--taut-bg-hover)" : "transparent",
                       color: isOpen ? "var(--taut-text)" : "var(--taut-text-muted)",
                     }}
-                    className="flex h-7 items-center rounded px-2 text-xs transition-colors hover:bg-black/5"
+                    className="flex h-7 items-center rounded px-2 text-xs transition-colors taut-hover"
                   >
                     {group.label}
                   </button>
@@ -590,7 +590,7 @@ export function Titlebar({
                             role="menuitem"
                             onMouseDown={(e) => e.preventDefault()}
                             onClick={item.action}
-                            className="flex w-full items-center justify-between gap-4 px-3 py-1.5 text-left text-xs transition-colors hover:bg-black/5"
+                            className="flex w-full items-center justify-between gap-4 px-3 py-1.5 text-left text-xs transition-colors taut-hover"
                           >
                             <span className="flex items-center gap-2 truncate">
                               <span className="inline-block w-3 text-center text-[11px] opacity-80">
@@ -637,7 +637,7 @@ export function Titlebar({
             title={t("titlebar.newWindow", { shortcut: `${modKey}+Shift+N` })}
             aria-label={t("titlebar.newWindow", { shortcut: `${modKey}+Shift+N` })}
             onClick={handleNewWindow}
-            className="flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-black/5"
+            className="flex h-7 w-7 items-center justify-center rounded transition-colors taut-hover"
           >
             <FilePlus2 className="h-3.5 w-3.5" />
           </button>
@@ -670,7 +670,7 @@ export function Titlebar({
           title={t("titlebar.focusMode")}
           aria-label={t("titlebar.focusMode")}
           onClick={toggleFocusMode}
-          className={`flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-black/5 ${
+          className={`flex h-7 w-7 items-center justify-center rounded transition-colors taut-hover ${
             focusMode ? "text-blue-600" : ""
           }`}
         >
@@ -682,7 +682,7 @@ export function Titlebar({
           title={t("titlebar.typewriterMode")}
           aria-label={t("titlebar.typewriterMode")}
           onClick={toggleTypewriterMode}
-          className={`flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-black/5 ${
+          className={`flex h-7 w-7 items-center justify-center rounded transition-colors taut-hover ${
             typewriterMode ? "text-blue-600" : ""
           }`}
         >
@@ -694,7 +694,7 @@ export function Titlebar({
           title={t("titlebar.toggleSourceMode", { shortcut: `${modKey}+/` })}
           aria-label={t("titlebar.toggleSourceMode", { shortcut: `${modKey}+/` })}
           onClick={toggleMode}
-          className={`mr-1 flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-black/5 ${
+          className={`mr-1 flex h-7 w-7 items-center justify-center rounded transition-colors taut-hover ${
             mode === "source" ? "text-blue-600" : ""
           }`}
         >
@@ -710,7 +710,7 @@ export function Titlebar({
               type="button"
               aria-label={t("titlebar.minimize")}
               onClick={handleMinimize}
-              className="flex h-full w-10 items-center justify-center transition-colors hover:bg-black/5"
+              className="flex h-full w-10 items-center justify-center transition-colors taut-hover"
             >
               <Minus className="h-3.5 w-3.5" />
             </button>
@@ -718,7 +718,7 @@ export function Titlebar({
               type="button"
               aria-label={isMaximized ? t("titlebar.restore") : t("titlebar.maximize")}
               onClick={handleToggleMaximize}
-              className="flex h-full w-10 items-center justify-center transition-colors hover:bg-black/5"
+              className="flex h-full w-10 items-center justify-center transition-colors taut-hover"
             >
               {isMaximized ? <Copy className="h-3 w-3" /> : <Square className="h-3 w-3" />}
             </button>

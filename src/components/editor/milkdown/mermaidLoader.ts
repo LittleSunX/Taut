@@ -6,7 +6,11 @@ let renderCounter = 0;
 function isDarkActiveTheme(): boolean {
   if (typeof document === "undefined") return false;
   const theme = document.documentElement.dataset.theme ?? "";
-  return theme === "taut-dark";
+  if (theme === "taut-dark") return true;
+  if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+    return window.getComputedStyle(document.documentElement).colorScheme === "dark";
+  }
+  return false;
 }
 
 /**

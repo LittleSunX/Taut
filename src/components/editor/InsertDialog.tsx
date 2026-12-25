@@ -106,7 +106,7 @@ export function InsertDialog({ kind, initialText = "", onCancel, onConfirm }: In
             type="button"
             aria-label={t("settings.close")}
             onClick={onCancel}
-            className="flex h-6 w-6 items-center justify-center rounded hover:bg-black/5"
+            className="flex h-6 w-6 items-center justify-center rounded taut-hover"
             style={{ color: "var(--taut-text-muted)" }}
           >
             <X className="h-3.5 w-3.5" />
@@ -235,7 +235,7 @@ export function InsertDialog({ kind, initialText = "", onCancel, onConfirm }: In
             type="button"
             onClick={onCancel}
             style={{ borderColor: "var(--taut-border)" }}
-            className="h-7 rounded-md border px-3 hover:bg-black/5"
+            className="h-7 rounded-md border px-3 taut-hover"
           >
             {t("dialog.cancel")}
           </button>

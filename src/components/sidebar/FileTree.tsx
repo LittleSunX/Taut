@@ -243,7 +243,7 @@ export function FileTree() {
         <button
           type="button"
           onClick={() => void handleOpenFolder()}
-          className="rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-black/5"
+          className="rounded-md border px-3 py-1.5 text-xs font-medium transition-colors taut-hover"
           style={{
             borderColor: "var(--taut-border)",
             color: "var(--taut-text)",
@@ -281,7 +281,7 @@ export function FileTree() {
             title={t("tree.newFile")}
             aria-label={t("tree.newFile")}
             onClick={() => startCreate("create-file", rootPath)}
-            className="flex h-6 w-6 items-center justify-center rounded hover:bg-black/5"
+            className="flex h-6 w-6 items-center justify-center rounded taut-hover"
           >
             <FilePlus className="h-3.5 w-3.5" />
           </button>
@@ -290,7 +290,7 @@ export function FileTree() {
             title={t("tree.newFolder")}
             aria-label={t("tree.newFolder")}
             onClick={() => startCreate("create-dir", rootPath)}
-            className="flex h-6 w-6 items-center justify-center rounded hover:bg-black/5"
+            className="flex h-6 w-6 items-center justify-center rounded taut-hover"
           >
             <FolderPlus className="h-3.5 w-3.5" />
           </button>
@@ -299,7 +299,7 @@ export function FileTree() {
             title={t("tree.refresh")}
             aria-label={t("tree.refresh")}
             onClick={() => void handleRefresh()}
-            className="flex h-6 w-6 items-center justify-center rounded hover:bg-black/5"
+            className="flex h-6 w-6 items-center justify-center rounded taut-hover"
           >
             <RefreshCw className="h-3 w-3" />
           </button>
@@ -308,7 +308,7 @@ export function FileTree() {
             title={t("sidebar.openFolder")}
             aria-label={t("sidebar.openFolder")}
             onClick={() => void handleOpenFolder()}
-            className="flex h-6 w-6 items-center justify-center rounded hover:bg-black/5"
+            className="flex h-6 w-6 items-center justify-center rounded taut-hover"
           >
             <FolderOpen className="h-3.5 w-3.5" />
           </button>
@@ -442,7 +442,7 @@ export function FileTree() {
                       ? "bg-blue-500/10 font-medium"
                       : isDropHighlight
                         ? "bg-blue-500/15 ring-1 ring-inset ring-blue-500/40"
-                        : "hover:bg-black/5"
+                        : "taut-hover"
                   }`}
                 >
                   {row.node.isDir ? (
@@ -489,7 +489,7 @@ export function FileTree() {
               <button
                 type="button"
                 onClick={() => startCreate("create-file", contextMenu.node?.path ?? rootPath)}
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-black/5"
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-left taut-hover"
               >
                 <FilePlus className="h-3.5 w-3.5 opacity-70" />
                 <span>{t("tree.newFile")}</span>
@@ -497,7 +497,7 @@ export function FileTree() {
               <button
                 type="button"
                 onClick={() => startCreate("create-dir", contextMenu.node?.path ?? rootPath)}
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-black/5"
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-left taut-hover"
               >
                 <FolderPlus className="h-3.5 w-3.5 opacity-70" />
                 <span>{t("tree.newFolder")}</span>
@@ -516,7 +516,7 @@ export function FileTree() {
                 setContextMenu(null);
                 if (path) void openNewWindow(path);
               }}
-              className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-black/5"
+              className="flex w-full items-center gap-2 px-3 py-1.5 text-left taut-hover"
             >
               <ExternalLink className="h-3.5 w-3.5 opacity-70" />
               <span>{t("tree.openInNewWindow")}</span>
@@ -528,7 +528,7 @@ export function FileTree() {
               <button
                 type="button"
                 onClick={() => startRename(contextMenu.node!)}
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-black/5"
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-left taut-hover"
               >
                 <Pencil className="h-3.5 w-3.5 opacity-70" />
                 <span>{t("tree.rename")}</span>
@@ -540,7 +540,7 @@ export function FileTree() {
                   setContextMenu(null);
                   if (target) void revealInExplorer(target);
                 }}
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-black/5"
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-left taut-hover"
               >
                 <FolderOpen className="h-3.5 w-3.5 opacity-70" />
                 <span>{t("tree.revealInExplorer")}</span>

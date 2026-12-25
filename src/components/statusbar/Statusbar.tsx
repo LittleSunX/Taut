@@ -46,7 +46,7 @@ export function Statusbar() {
           type="button"
           title={t("status.toggleLineEnding")}
           onClick={handleToggleLineEnding}
-          className="rounded px-1.5 py-0.5 uppercase transition-colors hover:bg-black/5"
+          className="rounded px-1.5 py-0.5 uppercase transition-colors taut-hover"
         >
           {lineEnding}
         </button>
@@ -54,7 +54,7 @@ export function Statusbar() {
         <button
           type="button"
           onClick={toggleMode}
-          className="rounded px-1.5 py-0.5 transition-colors hover:bg-black/5"
+          className="rounded px-1.5 py-0.5 transition-colors taut-hover"
         >
           {mode === "wysiwyg" ? t("status.modeWysiwyg") : t("status.modeSource")}
         </button>

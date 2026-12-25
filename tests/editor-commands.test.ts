@@ -132,6 +132,47 @@ describe("WYSIWYG editor commands", () => {
       root.remove();
     }
   });
+
+  it("inserts horizontal rule after table instead of splitting it", async () => {
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+
+    const tableMd = "| A | B |\n| --- | --- |\n| 1 | 2 |\n";
+    const editor = await createMilkdownEditor({
+      root,
+      defaultValue: tableMd,
+      getAssetToken: () => null,
+      getPlatform: () => "web",
+    });
+
+    try {
+      // Place cursor inside the first table cell
+      editor.action((ctx) => {
+        const view = ctx.get(editorViewCtx);
+        let cellPos = 1;
+        view.state.doc.descendants((node, pos) => {
+          if (node.isText && node.text === "A") {
+            cellPos = pos;
+            return false;
+          }
+          return true;
+        });
+        view.dispatch(
+          view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(cellPos))),
+        );
+      });
+
+      await executeWysiwygCommand(editor, "paragraph.hr");
+      const md = editor.action(getMarkdown());
+      // Table stays intact (only one header separator row) followed by a horizontal rule
+      const separatorMatches = md.match(/\|\s*:?-+:?\s*\|\s*:?-+:?\s*\|/g) ?? [];
+      expect(separatorMatches.length).toBe(1);
+      expect(md).toContain("---");
+    } finally {
+      await editor.destroy();
+      root.remove();
+    }
+  });
 });
 
 describe("Source mode editor commands", () => {

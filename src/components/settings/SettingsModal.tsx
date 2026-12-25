@@ -460,19 +460,19 @@ export function SettingsModal() {
                 <div className="border-t" style={{ borderColor: "var(--taut-border)" }} />
 
                 <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <div>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
                       <div className="text-sm font-medium">{t("settings.themeCustomTitle")}</div>
                       <p className="text-xs" style={{ color: "var(--taut-text-muted)" }}>
                         {t("settings.themeCustomDesc")}
                       </p>
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-1.5">
                       <button
                         type="button"
                         onClick={loadCustomThemes}
                         title={t("tree.refresh")}
-                        className="flex h-7 w-7 items-center justify-center rounded-md border"
+                        className="taut-hover flex h-7 w-7 shrink-0 items-center justify-center rounded-md border"
                         style={{ borderColor: "var(--taut-border)" }}
                       >
                         <RefreshCw className="h-3.5 w-3.5" />
@@ -480,10 +480,10 @@ export function SettingsModal() {
                       <button
                         type="button"
                         onClick={() => void openThemesDir()}
-                        className="flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs"
+                        className="taut-hover flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs"
                         style={{ borderColor: "var(--taut-border)" }}
                       >
-                        <FolderOpen className="h-3.5 w-3.5" />
+                        <FolderOpen className="h-3.5 w-3.5 shrink-0" />
                         <span>{t("settings.openThemesFolder")}</span>
                       </button>
                     </div>

@@ -4,6 +4,7 @@ import {
   codeBlockSchema,
   createCodeBlockCommand,
   headingSchema,
+  hrSchema,
   insertHrCommand,
   insertImageCommand,
   linkSchema,
@@ -23,6 +24,7 @@ import {
   toggleTaskListCommand,
 } from "@milkdown/kit/preset/gfm";
 import { selectAll } from "@milkdown/kit/prose/commands";
+import { TextSelection } from "@milkdown/kit/prose/state";
 import { getMarkdown } from "@milkdown/kit/utils";
 import type {
   EditorCommandId,
@@ -208,8 +210,27 @@ export async function executeWysiwygCommand(
         return commands.call(toggleBulletListCommand.key);
       case "paragraph.taskList":
         return commands.call(toggleTaskListCommand.key);
-      case "paragraph.hr":
+      case "paragraph.hr": {
+        const { $from } = view.state.selection;
+        let tableDepth = -1;
+        for (let d = $from.depth; d > 0; d--) {
+          if ($from.node(d).type.name === "table") {
+            tableDepth = d;
+            break;
+          }
+        }
+        if (tableDepth > 0) {
+          const insertPos = $from.after(tableDepth);
+          const hrNode = hrSchema.type(ctx).create();
+          const paraNode = paragraphSchema.type(ctx).create();
+          const tr = view.state.tr.insert(insertPos, [hrNode, paraNode]);
+          const caretPos = insertPos + hrNode.nodeSize + 1;
+          tr.setSelection(TextSelection.near(tr.doc.resolve(caretPos)));
+          view.dispatch(tr.scrollIntoView());
+          return true;
+        }
         return commands.call(insertHrCommand.key);
+      }
 
       case "format.bold":
         return commands.call(toggleStrongCommand.key);

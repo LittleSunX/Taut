@@ -21,7 +21,7 @@ import {
   Table,
   Workflow,
 } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useI18n } from "@/i18n/useI18n";
 import type { EditorCommandId } from "./editor-commands";
 
@@ -37,6 +37,9 @@ export interface EditorContextMenuProps {
   onExecute: (commandId: EditorCommandId) => void;
 }
 
+const VIEWPORT_MARGIN = 8;
+const MENU_WIDTH = 236;
+
 export function EditorContextMenu({
   position,
   modKey,
@@ -45,6 +48,37 @@ export function EditorContextMenu({
 }: EditorContextMenuProps) {
   const { t } = useI18n();
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const [coords, setCoords] = useState<{ left: number; top: number; maxHeight: number }>({
+    left: VIEWPORT_MARGIN,
+    top: VIEWPORT_MARGIN,
+    maxHeight: 520,
+  });
+
+  useLayoutEffect(() => {
+    if (!position) return;
+
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const maxHeight = Math.max(160, vh - VIEWPORT_MARGIN * 2);
+    const el = menuRef.current;
+    const measuredWidth = el ? el.offsetWidth : MENU_WIDTH;
+    const measuredHeight = el ? Math.min(el.scrollHeight, maxHeight) : Math.min(540, maxHeight);
+
+    let left = position.x;
+    if (left + measuredWidth + VIEWPORT_MARGIN > vw) {
+      left = position.x - measuredWidth;
+    }
+    left = Math.max(VIEWPORT_MARGIN, Math.min(left, vw - measuredWidth - VIEWPORT_MARGIN));
+
+    let top = position.y;
+    if (top + measuredHeight + VIEWPORT_MARGIN > vh) {
+      const flippedTop = position.y - measuredHeight;
+      top = flippedTop >= VIEWPORT_MARGIN ? flippedTop : vh - measuredHeight - VIEWPORT_MARGIN;
+    }
+    top = Math.max(VIEWPORT_MARGIN, Math.min(top, vh - measuredHeight - VIEWPORT_MARGIN));
+
+    setCoords({ left, top, maxHeight });
+  }, [position]);
 
   useEffect(() => {
     if (!position) return;
@@ -72,35 +106,35 @@ export function EditorContextMenu({
     return null;
   }
 
-  const menuWidth = 236;
-  const menuHeight = 420;
-  const left = Math.max(8, Math.min(position.x, window.innerWidth - menuWidth - 8));
-  const top = Math.max(8, Math.min(position.y, window.innerHeight - menuHeight - 8));
-
   const run = (commandId: EditorCommandId) => {
     onClose();
     onExecute(commandId);
   };
+
+  const preventFocusSteal = (e: React.MouseEvent) => e.preventDefault();
 
   return (
     <div
       ref={menuRef}
       role="menu"
       style={{
-        left,
-        top,
-        width: menuWidth,
+        left: coords.left,
+        top: coords.top,
+        width: MENU_WIDTH,
+        maxHeight: coords.maxHeight,
         backgroundColor: "var(--taut-bg)",
         borderColor: "var(--taut-border)",
         color: "var(--taut-text)",
       }}
-      className="fixed z-50 max-h-[82vh] overflow-y-auto rounded-lg border py-1 text-xs shadow-xl"
+      className="fixed z-50 overflow-y-auto rounded-lg border py-1 text-xs shadow-xl"
     >
       {/* Clipboard quick section */}
       <button
         type="button"
+        role="menuitem"
+        onMouseDown={preventFocusSteal}
         onClick={() => run("edit.cut")}
-        className="flex w-full items-center justify-between px-3 py-1.5 hover:bg-black/5"
+        className="taut-hover flex w-full items-center justify-between px-3 py-1.5"
       >
         <span className="flex items-center gap-2">
           <Scissors className="h-3.5 w-3.5 opacity-70" />
@@ -110,8 +144,10 @@ export function EditorContextMenu({
       </button>
       <button
         type="button"
+        role="menuitem"
+        onMouseDown={preventFocusSteal}
         onClick={() => run("edit.copy")}
-        className="flex w-full items-center justify-between px-3 py-1.5 hover:bg-black/5"
+        className="taut-hover flex w-full items-center justify-between px-3 py-1.5"
       >
         <span className="flex items-center gap-2">
           <Copy className="h-3.5 w-3.5 opacity-70" />
@@ -121,16 +157,20 @@ export function EditorContextMenu({
       </button>
       <button
         type="button"
+        role="menuitem"
+        onMouseDown={preventFocusSteal}
         onClick={() => run("edit.copyAsMarkdown")}
-        className="flex w-full items-center justify-between px-3 py-1.5 hover:bg-black/5"
+        className="taut-hover flex w-full items-center justify-between px-3 py-1.5"
       >
         <span className="pl-5">{t("menu.copyAsMarkdown")}</span>
         <span className="opacity-50">{modKey}+Shift+C</span>
       </button>
       <button
         type="button"
+        role="menuitem"
+        onMouseDown={preventFocusSteal}
         onClick={() => run("edit.paste")}
-        className="flex w-full items-center justify-between px-3 py-1.5 hover:bg-black/5"
+        className="taut-hover flex w-full items-center justify-between px-3 py-1.5"
       >
         <span className="pl-5">{t("menu.paste")}</span>
         <span className="opacity-50">{modKey}+V</span>
@@ -161,10 +201,12 @@ export function EditorContextMenu({
             <button
               key={btn.id}
               type="button"
+              role="menuitem"
               title={btn.label}
               aria-label={btn.label}
+              onMouseDown={preventFocusSteal}
               onClick={() => run(btn.id)}
-              className="flex h-7 w-7 items-center justify-center rounded hover:bg-black/10"
+              className="taut-hover flex h-7 w-7 items-center justify-center rounded"
             >
               <Icon className="h-3.5 w-3.5" />
             </button>
@@ -194,10 +236,12 @@ export function EditorContextMenu({
             <button
               key={btn.id}
               type="button"
+              role="menuitem"
               title={btn.label}
               aria-label={btn.label}
+              onMouseDown={preventFocusSteal}
               onClick={() => run(btn.id)}
-              className="flex h-7 flex-1 items-center justify-center rounded border text-[11px] hover:bg-black/5"
+              className="taut-hover flex h-7 flex-1 items-center justify-center rounded border text-[11px]"
               style={{ borderColor: "var(--taut-border)" }}
             >
               <Icon className="h-3.5 w-3.5" />
@@ -206,9 +250,11 @@ export function EditorContextMenu({
         })}
         <button
           type="button"
+          role="menuitem"
           title={t("menu.paragraph")}
+          onMouseDown={preventFocusSteal}
           onClick={() => run("paragraph.paragraph")}
-          className="flex h-7 flex-1 items-center justify-center rounded border text-[11px] hover:bg-black/5"
+          className="taut-hover flex h-7 flex-1 items-center justify-center rounded border text-[11px]"
           style={{ borderColor: "var(--taut-border)" }}
         >
           P
@@ -217,8 +263,10 @@ export function EditorContextMenu({
 
       <button
         type="button"
+        role="menuitem"
+        onMouseDown={preventFocusSteal}
         onClick={() => run("paragraph.blockquote")}
-        className="flex w-full items-center justify-between px-3 py-1.5 hover:bg-black/5"
+        className="taut-hover flex w-full items-center justify-between px-3 py-1.5"
       >
         <span className="flex items-center gap-2">
           <Quote className="h-3.5 w-3.5 opacity-70" />
@@ -228,8 +276,10 @@ export function EditorContextMenu({
       </button>
       <button
         type="button"
+        role="menuitem"
+        onMouseDown={preventFocusSteal}
         onClick={() => run("paragraph.bulletList")}
-        className="flex w-full items-center justify-between px-3 py-1.5 hover:bg-black/5"
+        className="taut-hover flex w-full items-center justify-between px-3 py-1.5"
       >
         <span className="flex items-center gap-2">
           <List className="h-3.5 w-3.5 opacity-70" />
@@ -239,8 +289,10 @@ export function EditorContextMenu({
       </button>
       <button
         type="button"
+        role="menuitem"
+        onMouseDown={preventFocusSteal}
         onClick={() => run("paragraph.orderedList")}
-        className="flex w-full items-center justify-between px-3 py-1.5 hover:bg-black/5"
+        className="taut-hover flex w-full items-center justify-between px-3 py-1.5"
       >
         <span className="flex items-center gap-2">
           <ListOrdered className="h-3.5 w-3.5 opacity-70" />
@@ -250,8 +302,10 @@ export function EditorContextMenu({
       </button>
       <button
         type="button"
+        role="menuitem"
+        onMouseDown={preventFocusSteal}
         onClick={() => run("paragraph.taskList")}
-        className="flex w-full items-center justify-between px-3 py-1.5 hover:bg-black/5"
+        className="taut-hover flex w-full items-center justify-between px-3 py-1.5"
       >
         <span className="flex items-center gap-2">
           <ListChecks className="h-3.5 w-3.5 opacity-70" />
@@ -264,8 +318,10 @@ export function EditorContextMenu({
 
       <button
         type="button"
+        role="menuitem"
+        onMouseDown={preventFocusSteal}
         onClick={() => run("paragraph.table")}
-        className="flex w-full items-center justify-between px-3 py-1.5 hover:bg-black/5"
+        className="taut-hover flex w-full items-center justify-between px-3 py-1.5"
       >
         <span className="flex items-center gap-2">
           <Table className="h-3.5 w-3.5 opacity-70" />
@@ -275,8 +331,10 @@ export function EditorContextMenu({
       </button>
       <button
         type="button"
+        role="menuitem"
+        onMouseDown={preventFocusSteal}
         onClick={() => run("paragraph.codeBlock")}
-        className="flex w-full items-center justify-between px-3 py-1.5 hover:bg-black/5"
+        className="taut-hover flex w-full items-center justify-between px-3 py-1.5"
       >
         <span className="flex items-center gap-2">
           <Code2 className="h-3.5 w-3.5 opacity-70" />
@@ -286,8 +344,10 @@ export function EditorContextMenu({
       </button>
       <button
         type="button"
+        role="menuitem"
+        onMouseDown={preventFocusSteal}
         onClick={() => run("paragraph.mathBlock")}
-        className="flex w-full items-center justify-between px-3 py-1.5 hover:bg-black/5"
+        className="taut-hover flex w-full items-center justify-between px-3 py-1.5"
       >
         <span className="flex items-center gap-2">
           <Sigma className="h-3.5 w-3.5 opacity-70" />
@@ -297,8 +357,10 @@ export function EditorContextMenu({
       </button>
       <button
         type="button"
+        role="menuitem"
+        onMouseDown={preventFocusSteal}
         onClick={() => run("paragraph.mermaid")}
-        className="flex w-full items-center justify-between px-3 py-1.5 hover:bg-black/5"
+        className="taut-hover flex w-full items-center justify-between px-3 py-1.5"
       >
         <span className="flex items-center gap-2">
           <Workflow className="h-3.5 w-3.5 opacity-70" />
@@ -307,8 +369,10 @@ export function EditorContextMenu({
       </button>
       <button
         type="button"
+        role="menuitem"
+        onMouseDown={preventFocusSteal}
         onClick={() => run("format.image")}
-        className="flex w-full items-center justify-between px-3 py-1.5 hover:bg-black/5"
+        className="taut-hover flex w-full items-center justify-between px-3 py-1.5"
       >
         <span className="flex items-center gap-2">
           <Image className="h-3.5 w-3.5 opacity-70" />
@@ -318,8 +382,10 @@ export function EditorContextMenu({
       </button>
       <button
         type="button"
+        role="menuitem"
+        onMouseDown={preventFocusSteal}
         onClick={() => run("paragraph.hr")}
-        className="flex w-full items-center justify-between px-3 py-1.5 hover:bg-black/5"
+        className="taut-hover flex w-full items-center justify-between px-3 py-1.5"
       >
         <span className="flex items-center gap-2">
           <Minus className="h-3.5 w-3.5 opacity-70" />

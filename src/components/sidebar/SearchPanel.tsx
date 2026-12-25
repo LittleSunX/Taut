@@ -199,7 +199,7 @@ export function SearchPanel({ onSelectMatch }: SearchPanelProps) {
                   key={`${item.line}-${item.column}-${idx}`}
                   type="button"
                   onClick={() => onSelectMatch(item.path, item.line)}
-                  className="flex w-full items-baseline gap-2 px-3 py-1 text-left text-[11px] transition-colors hover:bg-black/5"
+                  className="flex w-full items-baseline gap-2 px-3 py-1 text-left text-[11px] transition-colors taut-hover"
                   style={{ color: "var(--taut-text-muted)" }}
                 >
                   <span className="w-7 shrink-0 font-mono text-[10px] opacity-55">{item.line}</span>
