@@ -15,7 +15,7 @@
 
 <p align="center">
   <a href="https://github.com/LittleSunX/Taut/actions/workflows/ci.yml"><img src="https://github.com/LittleSunX/Taut/actions/workflows/ci.yml/badge.svg" alt="CI 状态" /></a>
-  <a href="https://github.com/LittleSunX/Taut/releases"><img src="https://img.shields.io/github/v/release/LittleSunX/Taut?include_prereleases&label=release&color=24C8DB" alt="最新版本" /></a>
+  <a href="https://github.com/LittleSunX/Taut/releases"><img src="https://img.shields.io/github/v/release/LittleSunX/Taut?label=release&color=24C8DB" alt="最新版本" /></a>
   <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue.svg" alt="MIT / Apache-2.0 双协议" /></a>
   <a href="https://v2.tauri.app/"><img src="https://img.shields.io/badge/Tauri-2.0-24C8DB.svg" alt="Tauri 2.0" /></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg" alt="支持平台" />
@@ -42,24 +42,24 @@
 ## 核心特性
 
 - **原生轻量体验**：复用系统原生 WebView 与编译型 Rust 核心，告别 Electron 内存占用，目标安装包体积 `< 15 MB`、冷启动 `< 500 ms`。
-- **纯粹沉浸的单文档写作体验**：
-  - 单窗口单文档 + 系统原生多窗口协作（`Ctrl+Shift+N`），内置经典 **文件 · 编辑 · 段落 · 格式 · 视图** 顶部菜单栏（Windows/Linux 无边框融合菜单栏，macOS 原生双语菜单）。
-  - 支持编辑器右键菜单、可视化 **悬浮表格工具栏**（增删行列、整列对齐）、**专注模式**、**打字机模式** 以及可折叠拖拽宽度的侧边栏（**文件树 · 实时大纲 · 全局搜索**）。
-  - 支持 `Ctrl+/` 在所见即所得与 **CodeMirror 6** 源码模式间无感切换并同步滚动位置；面对 `10,000+` 行或 `≥ 512 KB` 超大文档自动平滑切入源码模式。
+- **纯粹沉浸的多文档写作体验**：
+  - **轻量多标签页 + 原生多窗口**：单窗口内支持多标签切换（`Ctrl+W`、`Ctrl+Shift+T`、`Ctrl+Tab`、拖拽排序），仅打开 1 篇文档时自动隐藏标签栏保持零干扰；同时保留系统原生多窗口（`Ctrl+Shift+N`）与经典 **文件 · 编辑 · 段落 · 格式 · 视图 · 帮助** 顶部菜单栏（Windows/Linux 无边框融合菜单栏，macOS 原生双语菜单）。
+  - **文件效率与会话恢复**：内置受信任的「最近打开」历史、启动自动恢复上次工作区与文档、以及 `Ctrl+E` 快速打开模糊检索弹窗。
+  - **高频编辑手感打磨**：支持行内**链接悬浮气泡**（打开/编辑/取消链接与 `#标题` 锚点跳转）、可视化 **悬浮表格工具栏** + `Tab` 跳格与末格自动增行、`Alt+↑/↓` 移动段落/列表项/源码行、**智能粘贴**（选中文字粘贴 URL 自动成链与富文本清洗）、编辑器右键菜单、**专注模式**、**打字机模式**及可折叠拖拽宽度的侧边栏（**文件树 · 实时大纲 · 全局搜索**）。
+  - **无缝双模式切换**：支持 `Ctrl+/` 在所见即所得与 **CodeMirror 6** 源码模式间瞬时切换并同步滚动位置；面对 `10,000+` 行或 `≥ 512 KB` 超大文档自动平滑切入源码模式。
 - **本地优先与最小化 Diff 往返**：
-  - 直接读写本地标准 `.md` 文件，采用同目录原子写入（含 Windows 文件锁退避重试与只读文件保护），原样保留 UTF-8 BOM 与 `LF`/`CRLF` 换行符、无损保留 YAML Frontmatter，并对中文输入法（IME）组合输入进行专项防护。
+  - 直接读写本地标准 `.md` 文件，采用同目录原子写入（含 Windows 文件锁退避重试与只读文件保护），原样保留 UTF-8 BOM 与 `LF`/`CRLF` 换行符、无损保留 YAML Frontmatter，并对中文输入法（IME）组合输入、货币 `$` 与公式边界、代码块 `meta` 信息串建立双轮幂等往返回归防护。
   - 多窗口独立文件监听与销毁清理，精准感知外部修改并在存在未处理冲突提示时自动暂停自动保存，杜绝静默覆盖。
-- **技术写作开箱即用**：
-  - 剪贴板粘贴或拖拽图片直接落盘至 `./assets` 或 `./<文件名>.assets`，通过异步自定义 `taut-img` 协议跨平台安全渲染，绝不污染 Markdown 相对路径。
-  - 按需懒加载 **KaTeX** 行内公式（`$...$`）与块级公式（`$$...$$`，强制 `trust: false`）。
-  - 按需懒加载 **Mermaid 13** 图表实时预览（强制 `securityLevel: "strict"`），切换浅色/深色主题时自动重绘配色，点击即可展开源码编辑。
-  - 代码块内嵌懒加载 **CodeMirror 6**，支持按语言动态高亮、语言切换与一键复制。
-- **极速检索与多格式导出**：
-  - 单文件内查找与替换（`Ctrl+F` / `Ctrl+H`），支持大小写敏感、正则匹配与防抖大文档优化。
+- **技术写作与精选扩展开箱即用**：
+  - **本地图片闭环治理**：剪贴板粘贴或拖拽图片直接落盘至 `./assets` 或 `./<文件名>.assets`，通过异步自定义 `taut-img` 协议安全渲染（同时兼容原始 HTML 块内的相对图片与 `<picture>`），绝不污染 Markdown 相对路径；单击图片弹出 **图片悬浮操作条**（原图 / 75% / 50% / 25% 宽度预设、编辑 Alt/路径、定位文件、安全移入回收站），并在偏好设置中内置 **未引用本地图片扫描与回收站清理**。
+  - **精选 Markdown 扩展语法**：支持 **GitHub Callouts**（`> [!NOTE]` / `[!TIP]` / `[!IMPORTANT]` / `[!WARNING]` / `[!CAUTION]`）、**行内高亮**（`==highlight==`）、**GFM 脚注点击互跳**（`[^1]`）以及 **实时可点击自动目录块**（`[TOC]`，支持打印与独立 HTML 静态锚点导出）。
+  - **公式、图表与代码块**：按需懒加载 **KaTeX** 行内/块级公式（强制 `trust: false`）、**Mermaid 13** 实时图表（强制 `securityLevel: "strict"`，随浅/深主题自动重绘），以及内嵌懒加载 **CodeMirror 6** 代码块（语言切换、一键复制与快捷删除）。
+- **高对比检索、富文本复制与导入导出**：
+  - 单文件内查找与替换（`Ctrl+F` / `Ctrl+H`），在所见即所得与源码双端提供**高对比反白当前命中高亮**与全部命中高亮，支持大小写敏感、**全词匹配（`|ab|`）**、正则匹配及单步可撤销原地替换。
   - 基于 Rust `ignore` + `regex` 的多线程工作区全文搜索（`Ctrl+Shift+F`），点击结果直达目标文件与行号。
-  - 支持导出 **自包含单文件 HTML**（打包当前主题样式并将本地图片 Base64 内联）、**打印 / 导出 PDF**（`Ctrl+P`，专用 `@media print` 防跨页截断样式）以及调用本地 Pandoc CLI 导出 **Word（`.docx`）** 与 **EPUB**。
-- **多主题与双语界面**：内置 **Taut 浅色（Taut Light）**、**Taut 深色（Taut Dark）** 与 **报刊（Newsprint）** 三套主题，支持通过外部 `.css` 文件自由扩展外观，并在偏好设置（`Ctrl+,`）中提供 **简体中文** 与 **English** 实时切换、正文字号/行宽调节与快捷键一览。
-- **最小权限安全设计**：不向前端开放原始文件系统（`plugin-fs`）或任意命令执行（`plugin-shell`）；所有磁盘读写由 Rust 侧 `AuthorizedPaths` 白名单强校验（与只读图片资源域 `asset_roots` 彻底隔离），配合严格 CSP、`DOMPurify` 消毒、SVG 沙箱 CSP、Pandoc 可执行文件白名单以及 `32 MB` 文档 / `20 MB` 单图安全上限。
+  - 支持一键 **复制为富文本**（自动清洗编辑器控件并生成高对比内联样式 HTML，直接粘贴至微信公众号、飞书、语雀、Word 与邮件）、导出 **自包含单文件 HTML**（内联主题样式与本地图片 Base64）、**打印 / 导出 PDF**（`Ctrl+P`），以及调用本地 Pandoc CLI 导出 **Word（`.docx`）** / **EPUB** 与 **反向导入文档**（**文件 → 导入文档…**，支持 `.docx` / `.html` / `.epub` / `.rst` / `.tex` / `.org` / `.rtf` / `.odt`）。
+- **多主题、双语界面与签名自动更新**：内置 **Taut 浅色（Taut Light）**、**Taut 深色（Taut Dark）** 与 **报刊（Newsprint）** 三套主题，支持通过外部 `.css` 文件自由扩展外观；在偏好设置（`Ctrl+,`）中提供 **简体中文** 与 **English** 实时切换、正文字号/行宽调节与快捷键一览，并内置基于 Ed25519 签名校验的自动检查更新（**帮助 → 检查更新…**，支持启动静默检查与跳过指定版本）。
+- **最小权限安全设计**：不向前端开放原始文件系统（`plugin-fs`）或任意命令执行（`plugin-shell`）；所有磁盘读写由 Rust 侧 `AuthorizedPaths` 白名单强校验（与只读图片资源域 `asset_roots` 彻底隔离），配合严格 CSP、`DOMPurify` 消毒、SVG 沙箱 CSP、Pandoc 可执行文件与导入格式白名单、受限 `assets` 回收站边界以及 `32 MB` 文档 / `20 MB` 单图安全上限。
 
 ## 界面预览
 
@@ -153,7 +153,7 @@
 - **Node.js 22+** 与 **pnpm**
 - **Rust stable** 工具链（`rustup`、`rustc`、`cargo`、`rustfmt`、`clippy`）
 - Tauri 2 对应操作系统的桌面构建依赖（参考 [Tauri 2 Prerequisites](https://v2.tauri.app/start/prerequisites/)）
-- _（可选）_ 如需导出 `.docx` / `.epub`，请安装 [Pandoc](https://pandoc.org/)
+- _（可选）_ 如需导出 `.docx` / `.epub` 或反向导入外部文档（`.docx` / `.html` / `.epub` / `.rst` / `.tex` / `.org` / `.rtf` / `.odt`），请安装 [Pandoc](https://pandoc.org/)
 
 ### 启动开发模式
 
@@ -187,7 +187,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 ## 致谢与商标声明
 
-- Taut 无分栏、单窗单文档的沉浸式写作交互理念，受 **Typora** 等经典极简 Markdown 编辑器启发。
+- Taut 无分栏、沉浸式的所见即所得写作交互理念，受 **Typora** 等经典极简 Markdown 编辑器启发。
 - **免责声明**：Taut 为完全独立的开源项目，与 Typora 及其开发者**无任何关联、合作或背书关系**。文中提及的产品名称及商标均归其各自权利人所有。
 - 本项目所使用的第三方开源组件及其许可证清单请参阅 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 

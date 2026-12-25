@@ -20,6 +20,7 @@ This guide lists the keyboard shortcuts available in Taut across Windows, Linux,
 | Next / Previous Tab   | `Ctrl + Tab` / `Ctrl + Shift + Tab` | `Ctrl + Tab` / `Ctrl + Shift + Tab` |
 | Save                  | `Ctrl + S`                          | `⌘ + S`                             |
 | Save As               | `Ctrl + Shift + S`                  | `⌘ + Shift + S`                     |
+| Import Document…      | File Menu (via Pandoc)              | File Menu (via Pandoc)              |
 | Print / Export PDF    | `Ctrl + P`                          | `⌘ + P`                             |
 | Open Preferences      | `Ctrl + ,`                          | `⌘ + ,`                             |
 
@@ -30,6 +31,7 @@ This guide lists the keyboard shortcuts available in Taut across Windows, Linux,
 | Undo / Redo                         | `Ctrl + Z` / `Ctrl + Y`              | `⌘ + Z` / `⌘ + Shift + Z`   |
 | Cut / Copy / Paste                  | `Ctrl + X` / `Ctrl + C` / `Ctrl + V` | `⌘ + X` / `⌘ + C` / `⌘ + V` |
 | Copy as Markdown                    | `Ctrl + Shift + C`                   | `⌘ + Shift + C`             |
+| Copy as Rich Text                   | Edit Menu / Right-Click              | Edit Menu / Right-Click     |
 | Select All                          | `Ctrl + A`                           | `⌘ + A`                     |
 | Move Block / List Item Up & Down    | `Alt + ↑` / `Alt + ↓`                | `⌥ + ↑` / `⌥ + ↓`           |
 | Find in Document                    | `Ctrl + F`                           | `⌘ + F`                     |
@@ -51,6 +53,8 @@ This guide lists the keyboard shortcuts available in Taut across Windows, Linux,
 | Math Block (`$$ ... $$`)          | `Ctrl + Shift + M`           | `⌘ + Shift + M`              |
 | Mermaid Diagram                   | Paragraph Menu / Right-Click | Paragraph Menu / Right-Click |
 | Quote (Blockquote)                | `Ctrl + Shift + Q`           | `⌘ + Shift + Q`              |
+| Callout (`> [!NOTE]`)             | Paragraph Menu / Right-Click | Paragraph Menu / Right-Click |
+| Table of Contents (`[TOC]`)       | Paragraph Menu / Right-Click | Paragraph Menu / Right-Click |
 | Ordered List                      | `Ctrl + Shift + [`           | `⌘ + Shift + [`              |
 | Unordered List                    | `Ctrl + Shift + ]`           | `⌘ + Shift + ]`              |
 | Task List                         | `Ctrl + Shift + X`           | `⌘ + Shift + X`              |
@@ -58,16 +62,17 @@ This guide lists the keyboard shortcuts available in Taut across Windows, Linux,
 
 ## Format
 
-| Action                 | Windows / Linux       | macOS              |
-| :--------------------- | :-------------------- | :----------------- |
-| Strong (Bold)          | `Ctrl + B`            | `⌘ + B`            |
-| Emphasis (Italic)      | `Ctrl + I`            | `⌘ + I`            |
-| Strike (Strikethrough) | `Alt + Shift + 5`     | `⌥ + Shift + 5`    |
-| Inline Code            | ``Ctrl + Shift + ` `` | ``⌘ + Shift + ` `` |
-| Inline Math (`$...$`)  | Format Menu           | Format Menu        |
-| Insert Hyperlink       | `Ctrl + K`            | `⌘ + K`            |
-| Insert Image           | `Ctrl + Shift + I`    | `⌘ + Shift + I`    |
-| Clear Format           | `Ctrl + \`            | `⌘ + \`            |
+| Action                 | Windows / Linux       | macOS                 |
+| :--------------------- | :-------------------- | :-------------------- |
+| Strong (Bold)          | `Ctrl + B`            | `⌘ + B`               |
+| Emphasis (Italic)      | `Ctrl + I`            | `⌘ + I`               |
+| Strike (Strikethrough) | `Alt + Shift + 5`     | `⌥ + Shift + 5`       |
+| Highlight (`==text==`) | Format Menu / Context | Format Menu / Context |
+| Inline Code            | ``Ctrl + Shift + ` `` | ``⌘ + Shift + ` ``    |
+| Inline Math (`$...$`)  | Format Menu           | Format Menu           |
+| Insert Hyperlink       | `Ctrl + K`            | `⌘ + K`               |
+| Insert Image           | `Ctrl + Shift + I`    | `⌘ + Shift + I`       |
+| Clear Format           | `Ctrl + \`            | `⌘ + \`               |
 
 ## View & Modes
 
