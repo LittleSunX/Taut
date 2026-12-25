@@ -27,6 +27,8 @@ export const en = {
   "menu.copyAsMarkdown": "Copy as Markdown",
   "menu.paste": "Paste",
   "menu.selectAll": "Select All",
+  "menu.moveBlockUp": "Move Block Up",
+  "menu.moveBlockDown": "Move Block Down",
   "menu.find": "Find",
   "menu.replace": "Find & Replace",
   "menu.searchWorkspace": "Search in Workspace",
@@ -268,6 +270,14 @@ export const en = {
   "quickOpen.kindWorkspace": "Folder",
   "quickOpen.hintNavigate": "↑↓ Move · Enter Open · {mod}+Enter New Window · Esc Close",
   "quickOpen.count": "{count} items",
+  "link.popoverAria": "Link actions",
+  "link.open": "Open link",
+  "link.edit": "Edit link",
+  "link.unlink": "Remove link",
+  "link.save": "Save",
+  "link.cancel": "Cancel",
+  "link.textPlaceholder": "Display text",
+  "link.urlPlaceholder": "https://example.com",
 } as const;
 
 export type TranslationKey = keyof typeof en;

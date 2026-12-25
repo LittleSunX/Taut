@@ -12,6 +12,7 @@ import { gfm, taskCheckboxPlugin } from "@milkdown/kit/preset/gfm";
 import { getMarkdown } from "@milkdown/kit/utils";
 import type { Platform } from "@/services/asset-url";
 import { codeBlockViewPlugin } from "./codeBlockView";
+import { editorErgonomicsPlugin } from "./ergonomicsPlugin";
 import { focusBlockPlugin } from "./focusBlockPlugin";
 import { frontmatterPlugins } from "./frontmatter";
 import { createImageProxyPlugin } from "./imageNodeView";
@@ -20,6 +21,7 @@ import { imeSafePlugin } from "./imeSafeRules";
 import { mathPlugins } from "./mathPlugin";
 import { rawHtmlViewPlugin } from "./rawHtmlView";
 import { searchHighlightPlugin } from "./searchHighlightPlugin";
+import { smartPastePlugin } from "./smartPastePlugin";
 
 const codeBlockMetaPlugin = codeBlockSchema.extendSchema((prev) => (ctx) => {
   const base = prev(ctx);
@@ -121,6 +123,8 @@ export async function createMilkdownEditor(options: CreateMilkdownEditorOptions)
     .use(mathPlugins)
     .use(focusBlockPlugin)
     .use(searchHighlightPlugin)
+    .use(editorErgonomicsPlugin)
+    .use(smartPastePlugin)
     .use(imeSafePlugin)
     .use(rawHtmlViewPlugin)
     .use(codeBlockViewPlugin)

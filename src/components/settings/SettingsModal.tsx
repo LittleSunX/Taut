@@ -79,6 +79,8 @@ const SHORTCUT_GROUPS: readonly {
       { labelKey: "menu.undo", keys: "{mod}+Z" },
       { labelKey: "menu.redo", keys: "{mod}+Shift+Z" },
       { labelKey: "menu.copyAsMarkdown", keys: "{mod}+Shift+C" },
+      { labelKey: "menu.moveBlockUp", keys: "Alt+↑" },
+      { labelKey: "menu.moveBlockDown", keys: "Alt+↓" },
       { labelKey: "menu.find", keys: "{mod}+F" },
       { labelKey: "menu.replace", keys: "{mod}+H" },
       { labelKey: "menu.searchWorkspace", keys: "{mod}+Shift+F" },

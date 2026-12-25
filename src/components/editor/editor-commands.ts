@@ -6,6 +6,8 @@ export type EditorCommandId =
   | "edit.copyAsMarkdown"
   | "edit.paste"
   | "edit.selectAll"
+  | "edit.moveBlockUp"
+  | "edit.moveBlockDown"
   | "paragraph.heading1"
   | "paragraph.heading2"
   | "paragraph.heading3"

@@ -382,6 +382,16 @@ export function App() {
         return;
       }
 
+      // Alt+Up / Alt+Down: Move block / list item / line up or down (fallback if not handled by editor keymap)
+      if (!mod && event.altKey && !event.shiftKey && (code === "ArrowUp" || code === "ArrowDown")) {
+        if (event.defaultPrevented || isInputControlFocused(event.target)) return;
+        event.preventDefault();
+        void editorRef.current?.executeCommand(
+          code === "ArrowUp" ? "edit.moveBlockUp" : "edit.moveBlockDown",
+        );
+        return;
+      }
+
       if (!mod) return;
 
       // Application-level file, search, print & view shortcuts

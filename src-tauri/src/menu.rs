@@ -53,6 +53,10 @@ const MENU_EXPORT_EPUB: &str = "file.export_epub";
 #[cfg(target_os = "macos")]
 const MENU_COPY_AS_MARKDOWN: &str = "edit.copyAsMarkdown";
 #[cfg(target_os = "macos")]
+const MENU_MOVE_BLOCK_UP: &str = "edit.moveBlockUp";
+#[cfg(target_os = "macos")]
+const MENU_MOVE_BLOCK_DOWN: &str = "edit.moveBlockDown";
+#[cfg(target_os = "macos")]
 const MENU_FIND: &str = "edit.find";
 #[cfg(target_os = "macos")]
 const MENU_REPLACE: &str = "edit.replace";
@@ -315,6 +319,31 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
         )
         .paste()
         .select_all()
+        .separator()
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_MOVE_BLOCK_UP,
+                if is_zh {
+                    "上移段落 / 列表项"
+                } else {
+                    "Move Block Up"
+                },
+            )
+            .accelerator("Alt+Up")
+            .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_MOVE_BLOCK_DOWN,
+                if is_zh {
+                    "下移段落 / 列表项"
+                } else {
+                    "Move Block Down"
+                },
+            )
+            .accelerator("Alt+Down")
+            .build(app)?,
+        )
         .separator()
         .item(
             &MenuItemBuilder::with_id(MENU_FIND, if is_zh { "查找" } else { "Find" })

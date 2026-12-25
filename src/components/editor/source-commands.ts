@@ -1,6 +1,77 @@
 import { redo, selectAll, undo } from "@codemirror/commands";
 import type { EditorView } from "@codemirror/view";
 import type { EditorCommandId, EditorCommandPayload, EditorCommandResult } from "./editor-commands";
+import { parseStandaloneHttpUrl } from "./milkdown/smartPastePlugin";
+
+/**
+ * Moves the active line (or selected line range) up (`-1`) or down (`1`) by one line
+ * in a single undoable CodeMirror transaction, keeping the selection anchored to the moved text.
+ */
+export function moveSelectedSourceLines(view: EditorView, direction: -1 | 1): boolean {
+  const { doc, selection } = view.state;
+  const { from, to, anchor, head } = selection.main;
+  const startLine = doc.lineAt(from);
+  const endLine = doc.lineAt(to);
+
+  if (direction === -1) {
+    if (startLine.number <= 1) return false;
+    const prevLine = doc.line(startLine.number - 1);
+    const blockText = doc.sliceString(startLine.from, endLine.to);
+    const delta = -(prevLine.length + 1);
+    view.dispatch({
+      changes: {
+        from: prevLine.from,
+        to: endLine.to,
+        insert: `${blockText}\n${prevLine.text}`,
+      },
+      selection: {
+        anchor: anchor + delta,
+        head: head + delta,
+      },
+      scrollIntoView: true,
+    });
+    return true;
+  }
+
+  if (endLine.number >= doc.lines) return false;
+  const nextLine = doc.line(endLine.number + 1);
+  const blockText = doc.sliceString(startLine.from, endLine.to);
+  const delta = nextLine.length + 1;
+  view.dispatch({
+    changes: {
+      from: startLine.from,
+      to: nextLine.to,
+      insert: `${nextLine.text}\n${blockText}`,
+    },
+    selection: {
+      anchor: anchor + delta,
+      head: head + delta,
+    },
+    scrollIntoView: true,
+  });
+  return true;
+}
+
+/**
+ * Wraps non-empty single-line selected text in Source Mode as `[selected](url)`
+ * when pasting a standalone HTTP(S) URL.
+ */
+export function trySmartPasteUrlInSource(view: EditorView, plainText: string): boolean {
+  const url = parseStandaloneHttpUrl(plainText);
+  if (!url) return false;
+  const { from, to } = view.state.selection.main;
+  if (from === to) return false;
+  const selected = view.state.sliceDoc(from, to);
+  if (!selected.trim() || selected.includes("\n") || /^\[.*\]\(.*\)$/.test(selected.trim())) {
+    return false;
+  }
+  const insert = `[${selected}](${url})`;
+  view.dispatch({
+    changes: { from, to, insert },
+    selection: { anchor: from + insert.length },
+  });
+  return true;
+}
 
 function buildMarkdownTable(rows: number, cols: number): string {
   const safeRows = Math.max(2, Math.min(20, rows));
@@ -101,6 +172,10 @@ export async function executeSourceCommand(
       return { handled: redo(view) };
     case "edit.selectAll":
       return { handled: selectAll(view) };
+    case "edit.moveBlockUp":
+      return { handled: moveSelectedSourceLines(view, -1) };
+    case "edit.moveBlockDown":
+      return { handled: moveSelectedSourceLines(view, 1) };
     case "edit.copy":
       if (selected) {
         await navigator.clipboard?.writeText(selected).catch(() => undefined);
@@ -120,10 +195,12 @@ export async function executeSourceCommand(
     case "edit.paste": {
       const text = await navigator.clipboard?.readText().catch(() => "");
       if (text) {
-        view.dispatch({
-          changes: { from, to, insert: text },
-          selection: { anchor: from + text.length },
-        });
+        if (!trySmartPasteUrlInSource(view, text)) {
+          view.dispatch({
+            changes: { from, to, insert: text },
+            selection: { anchor: from + text.length },
+          });
+        }
       }
       return { handled: true };
     }

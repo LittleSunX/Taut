@@ -28,6 +28,7 @@ This guide lists the keyboard shortcuts available in Taut across Windows, Linux,
 | Cut / Copy / Paste                  | `Ctrl + X` / `Ctrl + C` / `Ctrl + V` | `⌘ + X` / `⌘ + C` / `⌘ + V` |
 | Copy as Markdown                    | `Ctrl + Shift + C`                   | `⌘ + Shift + C`             |
 | Select All                          | `Ctrl + A`                           | `⌘ + A`                     |
+| Move Block / List Item Up & Down    | `Alt + ↑` / `Alt + ↓`                | `⌥ + ↑` / `⌥ + ↓`           |
 | Find in Document                    | `Ctrl + F`                           | `⌘ + F`                     |
 | Find & Replace in Document          | `Ctrl + H`                           | `⌘ + H`                     |
 | Search Across Workspace             | `Ctrl + Shift + F`                   | `⌘ + Shift + F`             |
@@ -42,6 +43,7 @@ This guide lists the keyboard shortcuts available in Taut across Windows, Linux,
 | Paragraph (Plain Text)            | `Ctrl + 0`                   | `⌘ + 0`                      |
 | Increase / Decrease Heading Level | `Ctrl + =` / `Ctrl + -`      | `⌘ + =` / `⌘ + -`            |
 | Insert Table                      | `Ctrl + T`                   | `⌘ + T`                      |
+| Table Next / Prev Cell (auto-row) | `Tab` / `Shift + Tab`        | `Tab` / `Shift + Tab`        |
 | Code Fences (Code Block)          | `Ctrl + Shift + K`           | `⌘ + Shift + K`              |
 | Math Block (`$$ ... $$`)          | `Ctrl + Shift + M`           | `⌘ + Shift + M`              |
 | Mermaid Diagram                   | Paragraph Menu / Right-Click | Paragraph Menu / Right-Click |

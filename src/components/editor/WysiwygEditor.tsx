@@ -4,8 +4,15 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { resolveAssetUrl, type Platform } from "@/services/asset-url";
 import { isTauriRuntime } from "@/services/tauri-api";
 import type { EditorCommandId, EditorCommandPayload, EditorCommandResult } from "./editor-commands";
+import { LinkPopover, type LinkPopoverState } from "./LinkPopover";
 import { createMilkdownEditor } from "./milkdown/createMilkdownEditor";
 import { executeWysiwygCommand, getWysiwygSelectedText } from "./milkdown/executeWysiwygCommand";
+import {
+  findActiveLinkRange,
+  unlinkAtRange,
+  updateLinkAtRange,
+  type ActiveLinkRange,
+} from "./milkdown/linkUtils";
 import {
   replaceActiveWysiwygMatch,
   replaceAllWysiwygMatches,
@@ -14,6 +21,14 @@ import {
   type SearchMatchSummary,
 } from "./milkdown/searchHighlightPlugin";
 import { TableToolbar, type TableAlignment, type TableToolbarPosition } from "./TableToolbar";
+
+function slugifyHeadingText(text: string): string {
+  return text
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]/gu, "")
+    .replace(/\s+/g, "-");
+}
 
 export interface WysiwygEditorHandle {
   scrollToHeadingIndex: (index: number) => void;
@@ -67,6 +82,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
     const onReadyRef = useRef(onReady);
     const initialContentRef = useRef(initialContent);
     const [tableToolbarPos, setTableToolbarPos] = useState<TableToolbarPosition | null>(null);
+    const [linkPopoverState, setLinkPopoverState] = useState<LinkPopoverState | null>(null);
 
     const updateTableToolbar = useCallback(() => {
       const container = containerRef.current;
@@ -117,6 +133,140 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
 
       setTableToolbarPos({ left, top, activeAlign });
     }, [scrollContainerRef]);
+
+    const updateLinkPopover = useCallback(
+      (explicitAnchorEl?: HTMLAnchorElement | null) => {
+        const container = containerRef.current;
+        const editor = editorInstanceRef.current;
+        if (!container || !editor) {
+          setLinkPopoverState(null);
+          return;
+        }
+
+        // Keep popover mounted while the user is actively typing inside its inline edit form.
+        const activeEl = document.activeElement;
+        if (
+          !explicitAnchorEl &&
+          activeEl instanceof HTMLElement &&
+          activeEl.closest('[data-taut-link-popover="true"]')
+        ) {
+          return;
+        }
+
+        let view;
+        try {
+          view = editor.ctx.get(editorViewCtx);
+        } catch {
+          setLinkPopoverState(null);
+          return;
+        }
+
+        const sel = window.getSelection();
+        let anchorEl: HTMLAnchorElement | null = explicitAnchorEl ?? null;
+        if (
+          !anchorEl &&
+          sel &&
+          sel.rangeCount > 0 &&
+          sel.anchorNode &&
+          container.contains(sel.anchorNode)
+        ) {
+          const domNode =
+            sel.anchorNode instanceof HTMLElement ? sel.anchorNode : sel.anchorNode.parentElement;
+          anchorEl = domNode?.closest<HTMLAnchorElement>("a[href]") ?? null;
+        }
+
+        if (!anchorEl || !container.contains(anchorEl)) {
+          setLinkPopoverState(null);
+          return;
+        }
+
+        const range = findActiveLinkRange(view.state, {
+          includeBoundaryBefore: Boolean(explicitAnchorEl),
+        });
+        if (!range) {
+          setLinkPopoverState(null);
+          return;
+        }
+
+        const rect = anchorEl.getBoundingClientRect();
+        const scroller = scrollContainerRef?.current;
+        const scrollerRect = scroller
+          ? scroller.getBoundingClientRect()
+          : { top: 44, bottom: window.innerHeight - 28 };
+        if (rect.bottom < scrollerRect.top + 8 || rect.top > scrollerRect.bottom - 8) {
+          setLinkPopoverState(null);
+          return;
+        }
+
+        setLinkPopoverState({
+          range,
+          anchorRect: {
+            top: rect.top,
+            bottom: rect.bottom,
+            left: rect.left,
+            right: rect.right,
+          },
+        });
+      },
+      [scrollContainerRef],
+    );
+
+    const handleOpenLinkHref = useCallback((rawHref: string) => {
+      const href = rawHref.trim();
+      if (!href) return;
+
+      if (href.startsWith("#")) {
+        const container = containerRef.current;
+        if (!container) return;
+        let targetSlug = href.slice(1);
+        try {
+          targetSlug = decodeURIComponent(targetSlug);
+        } catch {
+          // Keep raw fragment if malformed
+        }
+        const normalizedTarget = slugifyHeadingText(targetSlug);
+        const headings = Array.from(
+          container.querySelectorAll<HTMLElement>(
+            ".ProseMirror h1, .ProseMirror h2, .ProseMirror h3, .ProseMirror h4, .ProseMirror h5, .ProseMirror h6",
+          ),
+        );
+        const matched = headings.find(
+          (h) => slugifyHeadingText(h.textContent ?? "") === normalizedTarget,
+        );
+        matched?.scrollIntoView({ behavior: "smooth", block: "start" });
+        setLinkPopoverState(null);
+        return;
+      }
+
+      if (/^(?:https?:|mailto:)/i.test(href)) {
+        if (isTauriRuntime()) {
+          void openUrl(href);
+        } else {
+          window.open(href, "_blank", "noopener,noreferrer");
+        }
+      }
+    }, []);
+
+    const handleSaveLink = useCallback(
+      (range: ActiveLinkRange, next: { text: string; href: string }) => {
+        const editor = editorInstanceRef.current;
+        if (!editor) return;
+        const view = editor.ctx.get(editorViewCtx);
+        updateLinkAtRange(view, range, next);
+        view.focus();
+        requestAnimationFrame(() => updateLinkPopover());
+      },
+      [updateLinkPopover],
+    );
+
+    const handleUnlink = useCallback((range: ActiveLinkRange) => {
+      const editor = editorInstanceRef.current;
+      if (!editor) return;
+      const view = editor.ctx.get(editorViewCtx);
+      unlinkAtRange(view, range);
+      setLinkPopoverState(null);
+      view.focus();
+    }, []);
 
     const handleTableAction = useCallback(
       (commandId: EditorCommandId) => {
@@ -241,7 +391,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       };
     }, [scrollContainerRef, typewriterMode]);
 
-    // Track active table selection for floating TableToolbar & Ctrl/Cmd+Click external link open.
+    // Track active table selection for floating TableToolbar & link clicks for LinkPopover.
     useEffect(() => {
       const container = containerRef.current;
       const scroller = scrollContainerRef?.current;
@@ -250,24 +400,44 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       const handleClick = (event: MouseEvent) => {
         const target = event.target instanceof HTMLElement ? event.target : null;
         const anchor = target?.closest<HTMLAnchorElement>("a[href]");
-        if (anchor && (event.ctrlKey || event.metaKey)) {
+        if (anchor) {
+          event.preventDefault();
           const href = anchor.getAttribute("href")?.trim() ?? "";
-          if (/^https?:\/\//i.test(href)) {
-            event.preventDefault();
-            if (isTauriRuntime()) {
-              void openUrl(href);
-            } else {
-              window.open(href, "_blank", "noopener,noreferrer");
-            }
+          if (event.ctrlKey || event.metaKey) {
+            handleOpenLinkHref(href);
             return;
           }
+          requestAnimationFrame(() => {
+            updateTableToolbar();
+            updateLinkPopover(anchor);
+          });
+          return;
         }
-        requestAnimationFrame(updateTableToolbar);
+        requestAnimationFrame(() => {
+          updateTableToolbar();
+          updateLinkPopover();
+        });
       };
 
-      const scheduleUpdate = () => requestAnimationFrame(updateTableToolbar);
+      const handleOutsideMouseDown = (event: MouseEvent) => {
+        const target = event.target as Node | null;
+        if (!target) return;
+        if (target instanceof HTMLElement && target.closest('[data-taut-link-popover="true"]')) {
+          return;
+        }
+        if (!container.contains(target)) {
+          setLinkPopoverState(null);
+        }
+      };
+
+      const scheduleUpdate = () =>
+        requestAnimationFrame(() => {
+          updateTableToolbar();
+          updateLinkPopover();
+        });
 
       document.addEventListener("selectionchange", scheduleUpdate);
+      document.addEventListener("mousedown", handleOutsideMouseDown);
       container.addEventListener("click", handleClick);
       container.addEventListener("keyup", scheduleUpdate);
       scroller?.addEventListener("scroll", scheduleUpdate, { passive: true });
@@ -276,13 +446,14 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
 
       return () => {
         document.removeEventListener("selectionchange", scheduleUpdate);
+        document.removeEventListener("mousedown", handleOutsideMouseDown);
         container.removeEventListener("click", handleClick);
         container.removeEventListener("keyup", scheduleUpdate);
         scroller?.removeEventListener("scroll", scheduleUpdate);
         window.removeEventListener("scroll", scheduleUpdate, { capture: true });
         window.removeEventListener("resize", scheduleUpdate);
       };
-    }, [scrollContainerRef, updateTableToolbar]);
+    }, [handleOpenLinkHref, scrollContainerRef, updateLinkPopover, updateTableToolbar]);
 
     useEffect(() => {
       const root = containerRef.current;
@@ -347,6 +518,13 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
           style={{ maxWidth: "var(--taut-editor-max-width)" }}
         />
         <TableToolbar position={tableToolbarPos} onExecute={handleTableAction} />
+        <LinkPopover
+          state={linkPopoverState}
+          onOpenHref={handleOpenLinkHref}
+          onSave={handleSaveLink}
+          onUnlink={handleUnlink}
+          onClose={() => setLinkPopoverState(null)}
+        />
       </>
     );
   },

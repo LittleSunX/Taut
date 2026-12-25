@@ -14,7 +14,12 @@ import {
 import { tags } from "@lezer/highlight";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import type { EditorCommandId, EditorCommandPayload, EditorCommandResult } from "./editor-commands";
-import { executeSourceCommand, getSourceSelectedText } from "./source-commands";
+import {
+  executeSourceCommand,
+  getSourceSelectedText,
+  moveSelectedSourceLines,
+  trySmartPasteUrlInSource,
+} from "./source-commands";
 
 export interface SourceSearchHighlightSpec {
   matches: Array<{ start: number; end: number }>;
@@ -254,7 +259,29 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
         markdown(),
         syntaxHighlighting(tautMarkdownHighlight),
         tautCmTheme,
-        keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
+        keymap.of([
+          {
+            key: "Alt-ArrowUp",
+            run: (v) => moveSelectedSourceLines(v, -1),
+          },
+          {
+            key: "Alt-ArrowDown",
+            run: (v) => moveSelectedSourceLines(v, 1),
+          },
+          indentWithTab,
+          ...defaultKeymap,
+          ...historyKeymap,
+        ]),
+        EditorView.domEventHandlers({
+          paste(event, cmView) {
+            const plain = event.clipboardData?.getData("text/plain") ?? "";
+            if (plain && trySmartPasteUrlInSource(cmView, plain)) {
+              event.preventDefault();
+              return true;
+            }
+            return false;
+          },
+        }),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
             const nextDoc = update.state.doc.toString();

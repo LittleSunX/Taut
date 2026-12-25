@@ -43,7 +43,9 @@ import type {
   EditorCommandPayload,
   EditorCommandResult,
 } from "../editor-commands";
+import { moveActiveBlockInView } from "./ergonomicsPlugin";
 import { mathBlockSchema, mathInlineSchema } from "./mathPlugin";
+import { trySmartPasteUrlOnSelection } from "./smartPastePlugin";
 
 const DEFAULT_MERMAID_TEMPLATE = "graph TD\n  A[Start] --> B[End]";
 
@@ -158,7 +160,9 @@ export async function executeWysiwygCommand(
       editor.action((ctx) => {
         const view = ctx.get(editorViewCtx);
         view.focus();
-        view.dispatch(view.state.tr.insertText(clipText));
+        if (!trySmartPasteUrlOnSelection(view, clipText)) {
+          view.dispatch(view.state.tr.insertText(clipText));
+        }
       });
       return { handled: true };
     }
@@ -178,6 +182,10 @@ export async function executeWysiwygCommand(
         return commands.call(redoCommand.key);
       case "edit.selectAll":
         return selectAll(view.state, view.dispatch);
+      case "edit.moveBlockUp":
+        return moveActiveBlockInView(view, -1);
+      case "edit.moveBlockDown":
+        return moveActiveBlockInView(view, 1);
 
       case "paragraph.heading1":
         return commands.call(wrapInHeadingCommand.key, 1);

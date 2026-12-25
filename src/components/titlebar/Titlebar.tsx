@@ -387,6 +387,19 @@ export function Titlebar({
         { type: "separator" },
         {
           type: "item",
+          label: t("menu.moveBlockUp"),
+          shortcut: isMac ? "⌥+↑" : "Alt+↑",
+          action: () => runCmd("edit.moveBlockUp"),
+        },
+        {
+          type: "item",
+          label: t("menu.moveBlockDown"),
+          shortcut: isMac ? "⌥+↓" : "Alt+↓",
+          action: () => runCmd("edit.moveBlockDown"),
+        },
+        { type: "separator" },
+        {
+          type: "item",
           label: t("menu.find"),
           shortcut: `${modKey}+F`,
           action: () => runAction(onOpenFind),
