@@ -143,11 +143,11 @@ function buildCalloutDecorations(state: EditorState): DecorationSet {
       }),
     );
 
-    // 3. Reveal the raw `[!TYPE]` token when the user places the caret on the marker line;
-    // otherwise fold it away so the callout reads cleanly like rendered GitHub alerts.
+    // 3. Reveal the raw `[!TYPE]` token only when the caret/selection stays strictly
+    // inside the marker line; multi-block selections like Ctrl+A keep the callout cleanly folded.
     const cursorInMarker = parsed.markerOnlyParagraph
       ? selFrom >= firstParaPos && selTo <= firstParaPos + firstPara.nodeSize
-      : selFrom <= markerTo && selTo >= firstParaPos;
+      : selFrom >= firstParaPos && selTo <= markerTo;
 
     if (cursorInMarker) {
       decorations.push(

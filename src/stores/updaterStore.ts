@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import pkg from "../../package.json";
 
 export type UpdateStatus =
   "idle" | "checking" | "available" | "up-to-date" | "downloading" | "installing" | "error";
@@ -53,7 +54,7 @@ interface UpdaterStoreState {
 }
 
 const INITIAL_STATE = {
-  currentVersion: "0.1.0",
+  currentVersion: pkg.version,
   status: "idle" as UpdateStatus,
   availableVersion: null as string | null,
   releaseNotes: null as string | null,

@@ -46,6 +46,19 @@ export function LinkPopover({ state, onOpenHref, onSave, onUnlink, onClose }: Li
   }, [rangeKey, state]);
 
   useEffect(() => {
+    if (!state) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setEditing(false);
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose, state]);
+
+  useEffect(() => {
     if (editing) {
       requestAnimationFrame(() => {
         urlInputRef.current?.focus();

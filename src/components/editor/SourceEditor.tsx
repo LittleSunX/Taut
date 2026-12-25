@@ -28,6 +28,14 @@ export interface SourceSearchHighlightSpec {
 
 const MAX_CM_HIGHLIGHTS = 2_000;
 
+// CodeMirror's defaultKeymap binds Mod-/ (toggleComment), Shift-Mod-k (deleteLine),
+// and Mod-i (selectParentSyntax), which collide with Taut's global Source Mode toggle,
+// Insert Code Block, and Italic shortcuts and would silently mutate lines on keypress.
+const SOURCE_CONFLICTING_CM_KEYS = new Set(["Mod-/", "Shift-Mod-k", "Mod-i"]);
+export const SAFE_SOURCE_DEFAULT_KEYMAP = defaultKeymap.filter(
+  (binding) => !binding.key || !SOURCE_CONFLICTING_CM_KEYS.has(binding.key),
+);
+
 const setSourceSearchHighlightsEffect = StateEffect.define<SourceSearchHighlightSpec | null>();
 
 const searchMatchMark = Decoration.mark({ class: "cm-taut-search-match" });
@@ -269,7 +277,7 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
             run: (v) => moveSelectedSourceLines(v, 1),
           },
           indentWithTab,
-          ...defaultKeymap,
+          ...SAFE_SOURCE_DEFAULT_KEYMAP,
           ...historyKeymap,
         ]),
         EditorView.domEventHandlers({

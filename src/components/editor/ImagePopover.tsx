@@ -77,6 +77,20 @@ export function ImagePopover({
   }, [target, targetKey]);
 
   useEffect(() => {
+    if (!target) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setEditing(false);
+        setConfirmTrash(false);
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose, target]);
+
+  useEffect(() => {
     if (editing) {
       requestAnimationFrame(() => {
         altInputRef.current?.focus();

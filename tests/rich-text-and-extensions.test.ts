@@ -1,7 +1,8 @@
 import { editorViewCtx } from "@milkdown/kit/core";
-import { TextSelection } from "@milkdown/kit/prose/state";
+import { AllSelection, TextSelection } from "@milkdown/kit/prose/state";
 import { getMarkdown } from "@milkdown/kit/utils";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { SAFE_SOURCE_DEFAULT_KEYMAP } from "@/components/editor/SourceEditor";
 import readmeZh from "../README.zh-CN.md?raw";
 import { createMilkdownEditor } from "@/components/editor/milkdown/createMilkdownEditor";
 import { executeWysiwygCommand } from "@/components/editor/milkdown/executeWysiwygCommand";
@@ -241,6 +242,33 @@ describe("Curated Markdown Extensions, Rich Text Copy & Import Store", () => {
       const serialized = editor.action(getMarkdown());
       expect(serialized).not.toContain("taut-img.localhost");
       expect(serialized).toContain('src="src-tauri/icons/128x128@2x.png"');
+    } finally {
+      await editor.destroy();
+      root.remove();
+    }
+  });
+
+  it("strips conflicting CodeMirror keybindings (Mod-/, Shift-Mod-k, Mod-i) and keeps Callout markers folded on Select All", async () => {
+    const keys = SAFE_SOURCE_DEFAULT_KEYMAP.map((b) => b.key);
+    expect(keys).not.toContain("Mod-/");
+    expect(keys).not.toContain("Shift-Mod-k");
+    expect(keys).not.toContain("Mod-i");
+
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    const editor = await createMilkdownEditor({
+      root,
+      defaultValue: "# Top\n\n> [!NOTE]\n> Callout body.\n\nBottom paragraph.\n",
+      getAssetToken: () => null,
+      getPlatform: () => "web",
+    });
+
+    try {
+      const view = editor.ctx.get(editorViewCtx);
+      // Select entire document (Ctrl+A)
+      view.dispatch(view.state.tr.setSelection(new AllSelection(view.state.doc)));
+      expect(root.querySelectorAll(".taut-callout-marker-editing").length).toBe(0);
+      expect(root.querySelectorAll(".taut-callout-marker-hidden").length).toBeGreaterThanOrEqual(1);
     } finally {
       await editor.destroy();
       root.remove();

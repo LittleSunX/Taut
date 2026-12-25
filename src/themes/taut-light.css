@@ -269,7 +269,10 @@
 .taut-editor .ProseMirror sup[data-type="footnote_reference"] {
   display: inline-flex;
   align-items: center;
+  vertical-align: super;
+  top: 0;
   font-size: 0.74em;
+  line-height: 1.3;
   font-weight: 600;
   color: var(--taut-accent);
   padding: 0 3px;
@@ -629,6 +632,7 @@
   width: 100%;
   border-collapse: collapse;
   font-size: 0.95rem;
+  margin-top: 1.45em;
 }
 
 .taut-editor .ProseMirror th,

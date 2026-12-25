@@ -205,7 +205,11 @@ export async function createEmbeddedCodeMirror(options: {
         syntaxHighlighting(highlight),
         theme,
         languageCompartment.of(langExt),
-        keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
+        keymap.of([
+          indentWithTab,
+          ...defaultKeymap.filter((binding) => binding.key !== "Mod-/"),
+          ...historyKeymap,
+        ]),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
             options.onChange(update.state.doc.toString());
