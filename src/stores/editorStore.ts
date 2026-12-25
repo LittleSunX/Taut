@@ -27,6 +27,7 @@ import {
   type EditorMode,
   type SaveStatus,
 } from "./tab-helpers";
+import { flushActiveWysiwygEditor } from "./wysiwyg-sync";
 
 export {
   countLines,
@@ -264,7 +265,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
       };
     }),
 
-  loadDocument: (payload, options) =>
+  loadDocument: (payload, options) => {
+    flushActiveWysiwygEditor();
     set((state) => {
       clearPendingMetricsTimer();
       const existingIdx = findTabIndexByPath(state.tabs, payload.path);
@@ -315,9 +317,11 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
         ...projectTabToActiveFields(freshTab),
         documentVersion: state.documentVersion + 1,
       };
-    }),
+    });
+  },
 
-  newDocument: () =>
+  newDocument: () => {
+    flushActiveWysiwygEditor();
     set((state) => {
       clearPendingMetricsTimer();
       const osEnding: LineEnding = state.platform === "windows" ? "crlf" : "lf";
@@ -327,9 +331,11 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
         ...projectTabToActiveFields(blank),
         documentVersion: state.documentVersion + 1,
       };
-    }),
+    });
+  },
 
-  openNewTab: () =>
+  openNewTab: () => {
+    flushActiveWysiwygEditor();
     set((state) => {
       clearPendingMetricsTimer();
       const osEnding: LineEnding = state.platform === "windows" ? "crlf" : "lf";
@@ -345,9 +351,11 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
         ...projectTabToActiveFields(blank),
         documentVersion: state.documentVersion + 1,
       };
-    }),
+    });
+  },
 
-  switchTab: (tabId) =>
+  switchTab: (tabId) => {
+    flushActiveWysiwygEditor();
     set((state) => {
       if (tabId === state.activeTabId) return state;
       const target = state.tabs.find((t) => t.id === tabId);
@@ -357,9 +365,11 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
         ...projectTabToActiveFields(target),
         documentVersion: state.documentVersion + 1,
       };
-    }),
+    });
+  },
 
-  cycleTab: (delta) =>
+  cycleTab: (delta) => {
+    flushActiveWysiwygEditor();
     set((state) => {
       if (state.tabs.length <= 1) return state;
       const activeIdx = state.tabs.findIndex((t) => t.id === state.activeTabId);
@@ -372,9 +382,11 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
         ...projectTabToActiveFields(target),
         documentVersion: state.documentVersion + 1,
       };
-    }),
+    });
+  },
 
-  closeTab: (tabId) =>
+  closeTab: (tabId) => {
+    flushActiveWysiwygEditor();
     set((state) => {
       const idx = state.tabs.findIndex((t) => t.id === tabId);
       if (idx === -1) return state;
@@ -404,7 +416,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
         ...projectTabToActiveFields(nextActive),
         documentVersion: state.documentVersion + 1,
       };
-    }),
+    });
+  },
 
   reorderTabs: (fromId, toId) =>
     set((state) => ({ tabs: reorderTabList(state.tabs, fromId, toId) })),
@@ -492,7 +505,10 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     return idx === -1 ? undefined : get().tabs[idx];
   },
 
-  hasAnyDirtyTab: () => get().tabs.some((t) => t.isDirty),
+  hasAnyDirtyTab: () => {
+    flushActiveWysiwygEditor();
+    return get().tabs.some((t) => t.isDirty);
+  },
 
   syncWelcomeLocale: (locale) =>
     set((state) => {
@@ -551,7 +567,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
       };
     }),
 
-  setMode: (mode) =>
+  setMode: (mode) => {
+    flushActiveWysiwygEditor();
     set((state) => {
       const nextAutoSwitched = mode === "wysiwyg" ? false : state.autoSwitchedLargeDoc;
       return {
@@ -562,9 +579,11 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
         mode,
         autoSwitchedLargeDoc: nextAutoSwitched,
       };
-    }),
+    });
+  },
 
-  toggleMode: () =>
+  toggleMode: () => {
+    flushActiveWysiwygEditor();
     set((state) => {
       const next: EditorMode = state.mode === "wysiwyg" ? "source" : "wysiwyg";
       const nextAutoSwitched = next === "wysiwyg" ? false : state.autoSwitchedLargeDoc;
@@ -576,7 +595,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
         mode: next,
         autoSwitchedLargeDoc: nextAutoSwitched,
       };
-    }),
+    });
+  },
 
   toggleFocusMode: () => set((state) => ({ focusMode: !state.focusMode })),
   toggleTypewriterMode: () => set((state) => ({ typewriterMode: !state.typewriterMode })),

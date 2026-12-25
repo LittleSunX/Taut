@@ -1,3 +1,4 @@
+import { closeHistory } from "@milkdown/kit/prose/history";
 import { TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 
@@ -16,7 +17,7 @@ export function deleteBlockNode(view: EditorView, pos: number, nodeSize: number)
 
   const from = pos;
   const to = Math.min(pos + nodeSize, state.doc.content.size);
-  let tr = state.tr.delete(from, to);
+  let tr = closeHistory(state.tr).delete(from, to);
 
   const paragraphType = state.schema.nodes.paragraph;
   if (tr.doc.childCount === 0 && paragraphType) {

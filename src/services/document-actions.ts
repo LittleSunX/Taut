@@ -14,6 +14,7 @@ import {
   watchStandaloneFile,
 } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
+import { flushActiveWysiwygEditor } from "@/stores/wysiwyg-sync";
 import { useRecentStore } from "@/stores/recentStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
@@ -44,6 +45,7 @@ export async function saveDocumentAs(t: TranslateFn): Promise<boolean> {
 
 export async function saveDocumentToPath(targetPath: string): Promise<boolean> {
   const run = async (): Promise<boolean> => {
+    flushActiveWysiwygEditor();
     const store = useEditorStore.getState();
     const contentSnapshot = store.content;
     const lineEndingSnapshot = store.lineEnding;
@@ -89,6 +91,7 @@ export async function saveCurrentDocument(t: TranslateFn): Promise<boolean> {
 }
 
 export async function confirmDiscardIfDirty(t: TranslateFn): Promise<boolean> {
+  flushActiveWysiwygEditor();
   const { isDirty, title } = useEditorStore.getState();
   if (!isDirty) {
     return true;

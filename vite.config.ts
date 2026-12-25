@@ -65,5 +65,18 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     include: ["tests/**/*.test.ts", "tests/**/*.test.tsx", "src/**/*.test.ts", "src/**/*.test.tsx"],
+    coverage: {
+      provider: "v8",
+      reporter: ["text", "html"],
+      include: [
+        "src/constants/**/*.ts",
+        "src/stores/**/*.ts",
+        "src/utils/**/*.ts",
+        "src/services/asset-url.ts",
+        "src/components/editor/milkdown/mathSyntax.ts",
+        "src/components/editor/milkdown/linkUtils.ts",
+        "src/components/editor/milkdown/blockNodeUtils.ts",
+      ],
+    },
   },
 });

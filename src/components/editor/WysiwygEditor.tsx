@@ -1,7 +1,9 @@
 import { editorViewCtx, type Editor } from "@milkdown/kit/core";
+import { listenerCtx } from "@milkdown/kit/plugin/listener";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { resolveAssetUrl, resolveSrcset, type Platform } from "@/services/asset-url";
 import { useEditorStore } from "@/stores/editorStore";
+import { registerActiveWysiwygFlusher } from "@/stores/wysiwyg-sync";
 import type { EditorCommandId, EditorCommandPayload, EditorCommandResult } from "./editor-commands";
 import { useFloatingToolbars } from "./hooks/useFloatingToolbars";
 import { useTypewriterScroll } from "./hooks/useTypewriterScroll";
@@ -181,6 +183,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       let cancelled = false;
       let hydrated = false;
       let instance: Editor | null = null;
+      let unregisterFlusher: (() => void) | null = null;
 
       // Clear container in case React 19 StrictMode mounts twice back-to-back.
       root.innerHTML = "";
@@ -205,6 +208,11 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         }
         instance = editor;
         editorInstanceRef.current = editor;
+        unregisterFlusher = registerActiveWysiwygFlusher(() => {
+          if (!cancelled && hydrated && instance) {
+            instance.ctx.get(listenerCtx).flush();
+          }
+        });
         // Enable dirty change tracking only after initial ProseMirror hydration settles.
         queueMicrotask(() => {
           if (!cancelled) {
@@ -215,6 +223,15 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       });
 
       return () => {
+        if (hydrated && instance) {
+          try {
+            instance.ctx.get(listenerCtx).flush();
+          } catch {
+            // Ignore flush errors on teardown.
+          }
+        }
+        unregisterFlusher?.();
+        unregisterFlusher = null;
         cancelled = true;
         hydrated = false;
         const toDestroy = instance;

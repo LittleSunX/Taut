@@ -1,4 +1,5 @@
 import { editorViewCtx, type Editor } from "@milkdown/kit/core";
+import { closeHistory } from "@milkdown/kit/prose/history";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { isTauriRuntime, revealLocalImage, trashLocalImage } from "@/services/tauri-api";
@@ -311,7 +312,7 @@ export function useFloatingToolbars({
         return;
       }
       view.dispatch(
-        view.state.tr.setNodeMarkup(target.pos, undefined, {
+        closeHistory(view.state.tr).setNodeMarkup(target.pos, undefined, {
           ...node.attrs,
           src: next.src,
           alt: next.alt,

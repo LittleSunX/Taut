@@ -6,7 +6,14 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: ["dist/**", "src-tauri/**", "docs/**", "coverage/**"],
+    ignores: [
+      "dist/**",
+      "src-tauri/**",
+      "docs/**",
+      "coverage/**",
+      "playwright-report/**",
+      "test-results/**",
+    ],
   },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
