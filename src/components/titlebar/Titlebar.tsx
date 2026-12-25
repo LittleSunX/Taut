@@ -669,6 +669,7 @@ export function Titlebar({
           type="button"
           title={t("titlebar.focusMode")}
           aria-label={t("titlebar.focusMode")}
+          onMouseDown={(e) => e.preventDefault()}
           onClick={toggleFocusMode}
           className={`flex h-7 w-7 items-center justify-center rounded transition-colors taut-hover ${
             focusMode ? "text-blue-600" : ""
@@ -681,6 +682,7 @@ export function Titlebar({
           type="button"
           title={t("titlebar.typewriterMode")}
           aria-label={t("titlebar.typewriterMode")}
+          onMouseDown={(e) => e.preventDefault()}
           onClick={toggleTypewriterMode}
           className={`flex h-7 w-7 items-center justify-center rounded transition-colors taut-hover ${
             typewriterMode ? "text-blue-600" : ""

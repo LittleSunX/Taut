@@ -601,10 +601,11 @@ export function SettingsModal() {
 
                 {pandocInfo && (
                   <div
+                    style={{ color: "var(--taut-text)" }}
                     className={`rounded-md border p-3 text-xs ${
                       pandocInfo.available
-                        ? "border-emerald-200 bg-emerald-50 text-emerald-900"
-                        : "border-amber-200 bg-amber-50 text-amber-900"
+                        ? "border-emerald-500/35 bg-emerald-500/10"
+                        : "border-amber-500/35 bg-amber-500/10"
                     }`}
                   >
                     {pandocInfo.available ? (

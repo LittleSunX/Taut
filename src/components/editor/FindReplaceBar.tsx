@@ -105,7 +105,7 @@ export function FindReplaceBar({
             type="button"
             title={t("find.toggleReplace")}
             onClick={onToggleReplace}
-            className="flex h-7 w-7 items-center justify-center rounded transition-colors hover:opacity-80"
+            className="taut-hover flex h-7 w-7 items-center justify-center rounded transition-colors"
             style={{
               backgroundColor: showReplace ? "var(--taut-bg-hover)" : "transparent",
               color: "var(--taut-text-muted)",
@@ -186,7 +186,7 @@ export function FindReplaceBar({
             title={t("find.previous")}
             disabled={result.matches.length === 0}
             onClick={() => stepMatch(-1)}
-            className="flex h-7 w-7 items-center justify-center rounded disabled:opacity-35"
+            className="taut-hover flex h-7 w-7 items-center justify-center rounded disabled:opacity-35"
           >
             <ChevronUp className="h-3.5 w-3.5" />
           </button>
@@ -195,7 +195,7 @@ export function FindReplaceBar({
             title={t("find.next")}
             disabled={result.matches.length === 0}
             onClick={() => stepMatch(1)}
-            className="flex h-7 w-7 items-center justify-center rounded disabled:opacity-35"
+            className="taut-hover flex h-7 w-7 items-center justify-center rounded disabled:opacity-35"
           >
             <ChevronDown className="h-3.5 w-3.5" />
           </button>
@@ -204,7 +204,7 @@ export function FindReplaceBar({
             title={t("settings.close")}
             aria-label={t("settings.close")}
             onClick={onClose}
-            className="flex h-7 w-7 items-center justify-center rounded"
+            className="taut-hover flex h-7 w-7 items-center justify-center rounded"
             style={{ color: "var(--taut-text-muted)" }}
           >
             <X className="h-3.5 w-3.5" />
@@ -239,7 +239,7 @@ export function FindReplaceBar({
               disabled={result.matches.length === 0}
               onClick={handleReplaceCurrent}
               style={{ borderColor: "var(--taut-border)" }}
-              className="flex h-7 items-center gap-1 rounded border px-2.5 text-xs disabled:opacity-40"
+              className="taut-hover flex h-7 items-center gap-1 rounded border px-2.5 text-xs disabled:opacity-40"
             >
               <Replace className="h-3 w-3" />
               <span>{t("find.replace")}</span>
@@ -249,7 +249,7 @@ export function FindReplaceBar({
               disabled={result.matches.length === 0}
               onClick={handleReplaceAll}
               style={{ borderColor: "var(--taut-border)" }}
-              className="flex h-7 items-center gap-1 rounded border px-2.5 text-xs disabled:opacity-40"
+              className="taut-hover flex h-7 items-center gap-1 rounded border px-2.5 text-xs disabled:opacity-40"
             >
               <ReplaceAll className="h-3 w-3" />
               <span>{t("find.replaceAll")}</span>

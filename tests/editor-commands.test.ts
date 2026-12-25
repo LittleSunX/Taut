@@ -10,6 +10,7 @@ import {
   executeSourceCommand,
   stripMarkdownInlineFormatting,
 } from "@/components/editor/source-commands";
+import { extractCleanCodeBlockText } from "@/services/export-actions";
 
 beforeAll(() => {
   // jsdom omits layout rect APIs that ProseMirror's scrollIntoView queries after block transforms.
@@ -172,6 +173,84 @@ describe("WYSIWYG editor commands", () => {
       await editor.destroy();
       root.remove();
     }
+  });
+
+  it("supports floating table toolbar row, column, align, and delete commands", async () => {
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+
+    const tableMd = "| A | B |\n| --- | --- |\n| 1 | 2 |\n";
+    const editor = await createMilkdownEditor({
+      root,
+      defaultValue: tableMd,
+      getAssetToken: () => null,
+      getPlatform: () => "web",
+    });
+
+    try {
+      editor.action((ctx) => {
+        const view = ctx.get(editorViewCtx);
+        let cellPos = 1;
+        view.state.doc.descendants((node, pos) => {
+          if (node.isText && node.text === "1") {
+            cellPos = pos;
+            return false;
+          }
+          return true;
+        });
+        view.dispatch(
+          view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(cellPos))),
+        );
+      });
+
+      await executeWysiwygCommand(editor, "table.addRowAfter");
+      await executeWysiwygCommand(editor, "table.addColAfter");
+      await executeWysiwygCommand(editor, "table.alignCenter");
+      const expanded = editor.action(getMarkdown());
+      // Should now have 3 columns (4 pipes per row) and 3 body+header rows
+      expect(expanded).toContain(":-:");
+      expect(expanded.trim().split("\n").length).toBeGreaterThanOrEqual(4);
+
+      await executeWysiwygCommand(editor, "table.deleteTable");
+      expect(editor.action(getMarkdown()).trim()).not.toContain("| A |");
+    } finally {
+      await editor.destroy();
+      root.remove();
+    }
+  });
+
+  it("renders interactive task list checkboxes and toggles checked state", async () => {
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+
+    const editor = await createMilkdownEditor({
+      root,
+      defaultValue: "- [ ] Ship v0.1.0\n",
+      getAssetToken: () => null,
+      getPlatform: () => "web",
+    });
+
+    try {
+      const checkbox = root.querySelector<HTMLInputElement>("input.milkdown-task-checkbox");
+      expect(checkbox).not.toBeNull();
+      expect(checkbox?.checked).toBe(false);
+
+      checkbox?.click();
+      expect(editor.action(getMarkdown())).toContain("- [x] Ship v0.1.0");
+    } finally {
+      await editor.destroy();
+      root.remove();
+    }
+  });
+});
+
+describe("HTML export code block extraction", () => {
+  it("preserves newlines across CodeMirror .cm-line nodes", () => {
+    const wrapper = document.createElement("div");
+    wrapper.innerHTML = `<div class="cm-content"><div class="cm-line">const a = 1;</div><div class="cm-line">const b = 2;</div><div class="cm-line"></div><div class="cm-line">console.log(a + b);</div></div>`;
+    expect(extractCleanCodeBlockText(wrapper)).toBe(
+      "const a = 1;\nconst b = 2;\n\nconsole.log(a + b);",
+    );
   });
 });
 

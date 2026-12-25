@@ -311,21 +311,22 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
         {/* Export / action status notice banner */}
         {notice && (
           <div
+            style={{ color: "var(--taut-text)" }}
             className={`taut-no-print flex shrink-0 items-center justify-between gap-3 border-b px-4 py-1.5 text-xs ${
               notice.kind === "error"
-                ? "border-red-200 bg-red-50 text-red-800"
+                ? "border-red-500/35 bg-red-500/10"
                 : notice.kind === "success"
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-900"
-                  : "border-blue-200 bg-blue-50 text-blue-900"
+                  ? "border-emerald-500/35 bg-emerald-500/10"
+                  : "border-blue-500/35 bg-blue-500/10"
             }`}
           >
             <div className="flex items-center gap-2 truncate">
               {notice.kind === "error" ? (
-                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-500" />
               ) : notice.kind === "success" ? (
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
               ) : (
-                <Info className="h-3.5 w-3.5 shrink-0" />
+                <Info className="h-3.5 w-3.5 shrink-0 text-blue-500" />
               )}
               <span className="truncate" title={notice.text}>
                 {notice.text}
@@ -343,9 +344,12 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
 
         {/* External modification conflict banner */}
         {externalConflict && filePath && (
-          <div className="taut-no-print flex shrink-0 items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
+          <div
+            style={{ color: "var(--taut-text)" }}
+            className="taut-no-print flex shrink-0 items-center justify-between gap-3 border-b border-amber-500/35 bg-amber-500/10 px-4 py-2 text-xs"
+          >
             <div className="flex items-center gap-2">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-500" />
               <span>{t("conflict.externalModified")}</span>
             </div>
             <div className="flex shrink-0 items-center gap-2">
@@ -363,7 +367,8 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
               <button
                 type="button"
                 onClick={() => setExternalConflict(null)}
-                className="rounded border border-amber-300 bg-white px-2.5 py-1 font-medium text-amber-900 transition-colors hover:bg-amber-100"
+                style={{ borderColor: "var(--taut-border)" }}
+                className="taut-hover rounded border px-2.5 py-1 font-medium transition-colors"
               >
                 {t("conflict.keepCurrent")}
               </button>
@@ -373,15 +378,18 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
 
         {/* Friendly image paste feedback notice */}
         {imageNotice && (
-          <div className="taut-no-print flex shrink-0 items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs text-amber-900">
+          <div
+            style={{ color: "var(--taut-text)" }}
+            className="taut-no-print flex shrink-0 items-center justify-between gap-3 border-b border-amber-500/35 bg-amber-500/10 px-4 py-1.5 text-xs"
+          >
             <div className="flex items-center gap-2">
-              <Image className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+              <Image className="h-3.5 w-3.5 shrink-0 text-amber-500" />
               <span>{imageNotice}</span>
             </div>
             <button
               type="button"
               onClick={() => setImageNotice(null)}
-              className="rounded px-1.5 py-0.5 text-amber-800 hover:bg-amber-100"
+              className="taut-hover rounded px-1.5 py-0.5"
             >
               {t("settings.close")}
             </button>
@@ -390,9 +398,12 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
 
         {/* Friendly large-document recommendation banner (> 10,000 lines) */}
         {showLargeDocPrompt && (
-          <div className="taut-no-print flex shrink-0 items-center justify-between gap-3 border-b border-blue-200 bg-blue-50 px-4 py-2 text-xs text-blue-900">
+          <div
+            style={{ color: "var(--taut-text)" }}
+            className="taut-no-print flex shrink-0 items-center justify-between gap-3 border-b border-blue-500/35 bg-blue-500/10 px-4 py-2 text-xs"
+          >
             <div className="flex items-center gap-2">
-              <Code2 className="h-3.5 w-3.5 shrink-0 text-blue-600" />
+              <Code2 className="h-3.5 w-3.5 shrink-0 text-blue-500" />
               <span>{t("editor.largeFileHint", { lines: lineCount })}</span>
             </div>
             <div className="flex shrink-0 items-center gap-2">
@@ -406,7 +417,8 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
               <button
                 type="button"
                 onClick={() => setDismissedLargeDocVersion(documentVersion)}
-                className="rounded border border-blue-200 bg-white px-2 py-1 text-blue-900 hover:bg-blue-100"
+                style={{ borderColor: "var(--taut-border)" }}
+                className="taut-hover rounded border px-2 py-1"
               >
                 {t("settings.close")}
               </button>

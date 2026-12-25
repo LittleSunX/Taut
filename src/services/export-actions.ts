@@ -61,6 +61,20 @@ function collectActiveThemeCss(): string {
 ${userStyle}`;
 }
 
+export function extractCleanCodeBlockText(block: Element): string {
+  const cmLines = block.querySelectorAll(".cm-line");
+  if (cmLines.length > 0) {
+    return Array.from(cmLines)
+      .map((line) => line.textContent ?? "")
+      .join("\n");
+  }
+  return (
+    block.querySelector(".taut-code-block-fallback")?.textContent ??
+    block.querySelector(".cm-content")?.textContent ??
+    ""
+  );
+}
+
 function snapshotCleanRenderedHtml(): string {
   const proseMirror = document.querySelector(".taut-editor .ProseMirror");
   if (!proseMirror) {
@@ -87,10 +101,7 @@ function snapshotCleanRenderedHtml(): string {
       }
       return;
     }
-    const text =
-      block.querySelector(".cm-content")?.textContent ??
-      block.querySelector(".taut-code-block-fallback")?.textContent ??
-      "";
+    const text = extractCleanCodeBlockText(block);
     const pre = document.createElement("pre");
     const code = document.createElement("code");
     if (block.dataset.language) {

@@ -1,9 +1,12 @@
 import type { Editor } from "@milkdown/kit/core";
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { resolveAssetUrl, type Platform } from "@/services/asset-url";
+import { isTauriRuntime } from "@/services/tauri-api";
 import type { EditorCommandId, EditorCommandPayload, EditorCommandResult } from "./editor-commands";
 import { createMilkdownEditor } from "./milkdown/createMilkdownEditor";
 import { executeWysiwygCommand, getWysiwygSelectedText } from "./milkdown/executeWysiwygCommand";
+import { TableToolbar, type TableAlignment, type TableToolbarPosition } from "./TableToolbar";
 
 export interface WysiwygEditorHandle {
   scrollToHeadingIndex: (index: number) => void;
@@ -47,6 +50,68 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
     const onSaveImageRef = useRef(onSaveImage);
     const onChangeRef = useRef(onChange);
     const initialContentRef = useRef(initialContent);
+    const [tableToolbarPos, setTableToolbarPos] = useState<TableToolbarPosition | null>(null);
+
+    const updateTableToolbar = useCallback(() => {
+      const container = containerRef.current;
+      if (!container) {
+        setTableToolbarPos(null);
+        return;
+      }
+
+      const sel = window.getSelection();
+      if (!sel || sel.rangeCount === 0 || !sel.anchorNode || !container.contains(sel.anchorNode)) {
+        setTableToolbarPos(null);
+        return;
+      }
+
+      const anchorEl =
+        sel.anchorNode instanceof HTMLElement ? sel.anchorNode : sel.anchorNode.parentElement;
+      const tableEl = anchorEl?.closest("table");
+      if (!tableEl || !container.contains(tableEl)) {
+        setTableToolbarPos(null);
+        return;
+      }
+
+      const tableRect = tableEl.getBoundingClientRect();
+      const scroller = scrollContainerRef?.current;
+      const scrollerRect = scroller
+        ? scroller.getBoundingClientRect()
+        : { top: 44, bottom: window.innerHeight - 28, left: 0, right: window.innerWidth };
+
+      if (tableRect.bottom < scrollerRect.top + 16 || tableRect.top > scrollerRect.bottom - 16) {
+        setTableToolbarPos(null);
+        return;
+      }
+
+      const toolbarWidth = 310;
+      const top = Math.max(scrollerRect.top + 6, tableRect.top - 38);
+      const left = Math.max(
+        scrollerRect.left + 8,
+        Math.min(tableRect.left, scrollerRect.right - toolbarWidth - 8),
+      );
+      const cellEl = anchorEl?.closest<HTMLElement>("td, th");
+      const rawAlign = (
+        cellEl?.style.textAlign ||
+        cellEl?.getAttribute("align") ||
+        "left"
+      ).toLowerCase();
+      const activeAlign: TableAlignment =
+        rawAlign === "center" || rawAlign === "right" ? rawAlign : "left";
+
+      setTableToolbarPos({ left, top, activeAlign });
+    }, [scrollContainerRef]);
+
+    const handleTableAction = useCallback(
+      (commandId: EditorCommandId) => {
+        const editor = editorInstanceRef.current;
+        if (!editor) return;
+        void executeWysiwygCommand(editor, commandId).then(() => {
+          requestAnimationFrame(updateTableToolbar);
+        });
+      },
+      [updateTableToolbar],
+    );
 
     useEffect(() => {
       assetTokenRef.current = assetToken;
@@ -141,6 +206,49 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       };
     }, [scrollContainerRef, typewriterMode]);
 
+    // Track active table selection for floating TableToolbar & Ctrl/Cmd+Click external link open.
+    useEffect(() => {
+      const container = containerRef.current;
+      const scroller = scrollContainerRef?.current;
+      if (!container) return;
+
+      const handleClick = (event: MouseEvent) => {
+        const target = event.target instanceof HTMLElement ? event.target : null;
+        const anchor = target?.closest<HTMLAnchorElement>("a[href]");
+        if (anchor && (event.ctrlKey || event.metaKey)) {
+          const href = anchor.getAttribute("href")?.trim() ?? "";
+          if (/^https?:\/\//i.test(href)) {
+            event.preventDefault();
+            if (isTauriRuntime()) {
+              void openUrl(href);
+            } else {
+              window.open(href, "_blank", "noopener,noreferrer");
+            }
+            return;
+          }
+        }
+        requestAnimationFrame(updateTableToolbar);
+      };
+
+      const scheduleUpdate = () => requestAnimationFrame(updateTableToolbar);
+
+      document.addEventListener("selectionchange", scheduleUpdate);
+      container.addEventListener("click", handleClick);
+      container.addEventListener("keyup", scheduleUpdate);
+      scroller?.addEventListener("scroll", scheduleUpdate, { passive: true });
+      window.addEventListener("scroll", scheduleUpdate, { capture: true, passive: true });
+      window.addEventListener("resize", scheduleUpdate);
+
+      return () => {
+        document.removeEventListener("selectionchange", scheduleUpdate);
+        container.removeEventListener("click", handleClick);
+        container.removeEventListener("keyup", scheduleUpdate);
+        scroller?.removeEventListener("scroll", scheduleUpdate);
+        window.removeEventListener("scroll", scheduleUpdate, { capture: true });
+        window.removeEventListener("resize", scheduleUpdate);
+      };
+    }, [scrollContainerRef, updateTableToolbar]);
+
     useEffect(() => {
       const root = containerRef.current;
       if (!root) return;
@@ -194,13 +302,16 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
     }, []);
 
     return (
-      <div
-        ref={containerRef}
-        className={`taut-editor mx-auto w-full px-8 py-10 ${focusMode ? "taut-focus-mode" : ""} ${
-          typewriterMode ? "pb-[45vh] pt-[30vh]" : ""
-        }`}
-        style={{ maxWidth: "var(--taut-editor-max-width)" }}
-      />
+      <>
+        <div
+          ref={containerRef}
+          className={`taut-editor mx-auto w-full px-8 py-10 ${focusMode ? "taut-focus-mode" : ""} ${
+            typewriterMode ? "pb-[45vh] pt-[30vh]" : ""
+          }`}
+          style={{ maxWidth: "var(--taut-editor-max-width)" }}
+        />
+        <TableToolbar position={tableToolbarPos} onExecute={handleTableAction} />
+      </>
     );
   },
 );

@@ -31,7 +31,17 @@ export type EditorCommandId =
   | "format.inlineMath"
   | "format.link"
   | "format.image"
-  | "format.clearFormat";
+  | "format.clearFormat"
+  | "table.addRowBefore"
+  | "table.addRowAfter"
+  | "table.deleteRow"
+  | "table.addColBefore"
+  | "table.addColAfter"
+  | "table.deleteCol"
+  | "table.alignLeft"
+  | "table.alignCenter"
+  | "table.alignRight"
+  | "table.deleteTable";
 
 export interface EditorCommandPayload {
   rows?: number;
@@ -49,5 +59,10 @@ export interface EditorCommandResult {
 }
 
 export function isEditorCommandId(id: string): id is EditorCommandId {
-  return id.startsWith("edit.") || id.startsWith("paragraph.") || id.startsWith("format.");
+  return (
+    id.startsWith("edit.") ||
+    id.startsWith("paragraph.") ||
+    id.startsWith("format.") ||
+    id.startsWith("table.")
+  );
 }

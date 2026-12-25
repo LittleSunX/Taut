@@ -25,6 +25,18 @@ import {
 } from "@milkdown/kit/preset/gfm";
 import { selectAll } from "@milkdown/kit/prose/commands";
 import { TextSelection } from "@milkdown/kit/prose/state";
+import {
+  addColumnAfter,
+  addColumnBefore,
+  addRowAfter,
+  addRowBefore,
+  deleteColumn,
+  deleteRow,
+  deleteTable,
+  selectionCell,
+  TableMap,
+} from "@milkdown/kit/prose/tables";
+import type { EditorView } from "@milkdown/kit/prose/view";
 import { getMarkdown } from "@milkdown/kit/utils";
 import type {
   EditorCommandId,
@@ -34,6 +46,46 @@ import type {
 import { mathBlockSchema, mathInlineSchema } from "./mathPlugin";
 
 const DEFAULT_MERMAID_TEMPLATE = "graph TD\n  A[Start] --> B[End]";
+
+function setActiveTableColumnAlignment(
+  view: EditorView,
+  alignment: "left" | "center" | "right",
+): boolean {
+  let $cell;
+  try {
+    $cell = selectionCell(view.state);
+  } catch {
+    return false;
+  }
+
+  let tableDepth = -1;
+  for (let d = $cell.depth; d > 0; d--) {
+    if ($cell.node(d).type.name === "table") {
+      tableDepth = d;
+      break;
+    }
+  }
+  if (tableDepth < 0) return false;
+
+  const table = $cell.node(tableDepth);
+  const tableStart = $cell.start(tableDepth);
+  const map = TableMap.get(table);
+  const cellRect = map.findCell($cell.pos - tableStart);
+  const tr = view.state.tr;
+  const visited = new Set<number>();
+
+  for (let col = cellRect.left; col < cellRect.right; col++) {
+    for (let row = 0; row < map.height; row++) {
+      const cellOffset = map.map[row * map.width + col];
+      if (cellOffset === undefined || visited.has(cellOffset)) continue;
+      visited.add(cellOffset);
+      tr.setNodeAttribute(tableStart + cellOffset, "alignment", alignment);
+    }
+  }
+
+  view.dispatch(tr);
+  return true;
+}
 
 function getSelectedPlainText(editor: Editor): string {
   return editor.action((ctx) => {
@@ -294,6 +346,27 @@ export async function executeWysiwygCommand(
         view.dispatch(tr);
         return true;
       }
+
+      case "table.addRowBefore":
+        return addRowBefore(view.state, view.dispatch);
+      case "table.addRowAfter":
+        return addRowAfter(view.state, view.dispatch);
+      case "table.deleteRow":
+        return deleteRow(view.state, view.dispatch);
+      case "table.addColBefore":
+        return addColumnBefore(view.state, view.dispatch);
+      case "table.addColAfter":
+        return addColumnAfter(view.state, view.dispatch);
+      case "table.deleteCol":
+        return deleteColumn(view.state, view.dispatch);
+      case "table.alignLeft":
+        return setActiveTableColumnAlignment(view, "left");
+      case "table.alignCenter":
+        return setActiveTableColumnAlignment(view, "center");
+      case "table.alignRight":
+        return setActiveTableColumnAlignment(view, "right");
+      case "table.deleteTable":
+        return deleteTable(view.state, view.dispatch);
 
       default:
         return false;

@@ -44,7 +44,9 @@
 .taut-editor .ProseMirror h1,
 .taut-editor .ProseMirror h2,
 .taut-editor .ProseMirror h3,
-.taut-editor .ProseMirror h4 {
+.taut-editor .ProseMirror h4,
+.taut-editor .ProseMirror h5,
+.taut-editor .ProseMirror h6 {
   color: var(--taut-heading);
   font-weight: 600;
   line-height: 1.35;
@@ -68,6 +70,22 @@
   margin-top: 1.25rem;
 }
 
+.taut-editor .ProseMirror h4 {
+  font-size: 1.08rem;
+  margin-top: 1.1rem;
+}
+
+.taut-editor .ProseMirror h5 {
+  font-size: 0.98rem;
+  margin-top: 1rem;
+}
+
+.taut-editor .ProseMirror h6 {
+  font-size: 0.9rem;
+  margin-top: 0.95rem;
+  color: var(--taut-text-muted);
+}
+
 .taut-editor .ProseMirror blockquote {
   border-left: 3px solid var(--taut-blockquote-border);
   padding-left: 1rem;
@@ -82,6 +100,32 @@
 .taut-editor .ProseMirror ol {
   list-style-type: decimal;
   padding-left: 1.5rem;
+}
+
+.taut-editor .ProseMirror li[data-item-type="task"] {
+  list-style: none;
+  position: relative;
+}
+
+.taut-editor .ProseMirror li[data-item-type="task"] > input.milkdown-task-checkbox {
+  position: absolute;
+  left: -1.35rem;
+  top: 0.36em;
+  width: 0.95rem;
+  height: 0.95rem;
+  cursor: pointer;
+  accent-color: var(--taut-accent);
+}
+
+.taut-editor .ProseMirror li[data-item-type="task"][data-checked="true"] > p {
+  text-decoration: line-through;
+  color: var(--taut-text-muted);
+}
+
+.taut-editor .ProseMirror del,
+.taut-editor .ProseMirror s {
+  color: var(--taut-text-muted);
+  text-decoration-thickness: 1.5px;
 }
 
 .taut-editor .ProseMirror code {
@@ -296,12 +340,30 @@
 .taut-editor .ProseMirror td {
   border: 1px solid var(--taut-border);
   padding: 0.5rem 0.75rem;
+}
+
+.taut-editor .ProseMirror th[align="center"],
+.taut-editor .ProseMirror td[align="center"] {
+  text-align: center;
+}
+
+.taut-editor .ProseMirror th[align="right"],
+.taut-editor .ProseMirror td[align="right"] {
+  text-align: right;
+}
+
+.taut-editor .ProseMirror th[align="left"],
+.taut-editor .ProseMirror td[align="left"] {
   text-align: left;
 }
 
 .taut-editor .ProseMirror th {
   background-color: var(--taut-bg-subtle);
   font-weight: 600;
+}
+
+.taut-editor .ProseMirror .selectedCell::after {
+  background: rgba(37, 99, 235, 0.14);
 }
 
 .taut-editor .ProseMirror hr {

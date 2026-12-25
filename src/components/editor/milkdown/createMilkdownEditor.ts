@@ -8,7 +8,7 @@ import {
 import { history } from "@milkdown/kit/plugin/history";
 import { listener, listenerCtx } from "@milkdown/kit/plugin/listener";
 import { commonmark } from "@milkdown/kit/preset/commonmark";
-import { gfm } from "@milkdown/kit/preset/gfm";
+import { gfm, taskCheckboxPlugin } from "@milkdown/kit/preset/gfm";
 import { getMarkdown } from "@milkdown/kit/utils";
 import type { Platform } from "@/services/asset-url";
 import { codeBlockViewPlugin } from "./codeBlockView";
@@ -55,6 +55,7 @@ export async function createMilkdownEditor(options: CreateMilkdownEditorOptions)
     })
     .use(commonmark)
     .use(gfm)
+    .use(taskCheckboxPlugin)
     .use(history)
     .use(listener)
     .use(frontmatterPlugins)

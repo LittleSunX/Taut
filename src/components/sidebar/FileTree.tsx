@@ -473,11 +473,12 @@ export function FileTree() {
       {/* Right-click context menu */}
       {contextMenu && (
         <div
+          role="menu"
           onMouseDown={(e) => e.stopPropagation()}
           style={{
             position: "fixed",
-            left: contextMenu.x,
-            top: contextMenu.y,
+            left: Math.max(8, Math.min(contextMenu.x, window.innerWidth - 204)),
+            top: Math.max(8, Math.min(contextMenu.y, window.innerHeight - 220)),
             backgroundColor: "var(--taut-bg)",
             borderColor: "var(--taut-border)",
             color: "var(--taut-text)",
