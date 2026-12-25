@@ -16,15 +16,21 @@ import { isLargeDocument, useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { extractHeadingsFromMarkdown, type OutlineHeading } from "@/utils/outline";
-import type { TextMatch } from "@/utils/text-search";
+import {
+  findTextMatches,
+  replaceMatchedFragment,
+  type FindOptions,
+  type TextMatch,
+} from "@/utils/text-search";
 import type { EditorCommandId, EditorCommandPayload } from "./editor-commands";
 import {
   EditorContextMenu,
   type ContextMenuBlockTarget,
   type EditorContextMenuState,
 } from "./EditorContextMenu";
-import { FindReplaceBar } from "./FindReplaceBar";
+import { FindReplaceBar, type ActiveSearchPayload } from "./FindReplaceBar";
 import { InsertDialog, type InsertDialogKind } from "./InsertDialog";
+import type { SearchMatchSummary } from "./milkdown/searchHighlightPlugin";
 import type { SourceEditorHandle } from "./SourceEditor";
 import { WysiwygEditor, type WysiwygEditorHandle } from "./WysiwygEditor";
 
@@ -52,7 +58,6 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
     const typewriterMode = useEditorStore((s) => s.typewriterMode);
     const notice = useEditorStore((s) => s.notice);
     const updateContent = useEditorStore((s) => s.updateContent);
-    const replaceContentWithReload = useEditorStore((s) => s.replaceContentWithReload);
     const setAssetToken = useEditorStore((s) => s.setAssetToken);
     const setMode = useEditorStore((s) => s.setMode);
     const showNotice = useEditorStore((s) => s.showNotice);
@@ -77,6 +82,10 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
     const [imageNotice, setImageNotice] = useState<string | null>(null);
     const [findOpen, setFindOpen] = useState(false);
     const [showReplace, setShowReplace] = useState(false);
+    const [wysiwygSearchSummary, setWysiwygSearchSummary] = useState<SearchMatchSummary | null>(
+      null,
+    );
+    const activeSearchRef = useRef<ActiveSearchPayload | null>(null);
     const [contextMenu, setContextMenu] = useState<EditorContextMenuState | null>(null);
     const [insertDialog, setInsertDialog] = useState<{
       kind: InsertDialogKind;
@@ -303,26 +312,107 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
       setActiveHeadingIndex(currentIndex);
     };
 
-    const handleNavigateMatch = useCallback(
-      (match: TextMatch) => {
-        if (mode === "source") {
-          sourceRef.current?.selectRange(match.start, match.end);
+    const syncSearchHighlights = useCallback(
+      (payload: ActiveSearchPayload | null, forceScroll = false) => {
+        activeSearchRef.current = payload;
+        const activeMode = useEditorStore.getState().mode;
+
+        if (!payload || !payload.query) {
+          wysiwygRef.current?.setSearchHighlight(null);
+          sourceRef.current?.setSearchHighlights(null);
+          setWysiwygSearchSummary(null);
+          return;
+        }
+
+        const shouldScroll = forceScroll || payload.scrollToActive;
+        if (activeMode === "source") {
+          const matches =
+            payload.matches.length > 0
+              ? payload.matches
+              : findTextMatches(useEditorStore.getState().content, payload.query, {
+                  caseSensitive: payload.caseSensitive,
+                  wholeWord: payload.wholeWord,
+                  useRegex: payload.useRegex,
+                }).matches;
+          sourceRef.current?.setSearchHighlights(
+            { matches, activeIndex: payload.activeIndex },
+            { scrollToActive: shouldScroll },
+          );
         } else {
-          scrollWysiwygToLineRatio(match.line, Math.max(1, lineCount));
+          const summary = wysiwygRef.current?.setSearchHighlight(
+            {
+              query: payload.query,
+              caseSensitive: payload.caseSensitive,
+              wholeWord: payload.wholeWord,
+              useRegex: payload.useRegex,
+              activeIndex: payload.activeIndex,
+            },
+            { scrollToActive: shouldScroll },
+          );
+          if (summary) {
+            setWysiwygSearchSummary(summary);
+          }
         }
       },
-      [lineCount, mode, scrollWysiwygToLineRatio],
+      [],
     );
 
-    const handleApplyReplace = useCallback(
-      (nextContent: string) => {
-        if (mode === "wysiwyg") {
-          replaceContentWithReload(nextContent);
-        } else {
-          updateContent(nextContent);
+    const handleEditorReady = useCallback(() => {
+      if (activeSearchRef.current) {
+        syncSearchHighlights(activeSearchRef.current, true);
+      }
+    }, [syncSearchHighlights]);
+
+    const handleReplaceCurrent = useCallback(
+      (replacement: string, options: FindOptions & { query: string; match?: TextMatch }) => {
+        if (useEditorStore.getState().mode === "wysiwyg") {
+          const summary = wysiwygRef.current?.replaceActiveMatch(replacement);
+          if (summary) {
+            setWysiwygSearchSummary(summary);
+          }
+          return;
         }
+
+        const match = options.match;
+        if (!match) return;
+        const insert = replaceMatchedFragment(match.text, replacement, options.query, {
+          caseSensitive: options.caseSensitive,
+          wholeWord: options.wholeWord,
+          useRegex: options.useRegex,
+        });
+        sourceRef.current?.applyTextChanges([{ from: match.start, to: match.end, insert }]);
       },
-      [mode, replaceContentWithReload, updateContent],
+      [],
+    );
+
+    const handleReplaceAll = useCallback(
+      (replacement: string, options: FindOptions & { query: string }) => {
+        if (useEditorStore.getState().mode === "wysiwyg") {
+          const summary = wysiwygRef.current?.replaceAllMatches(replacement);
+          if (summary) {
+            setWysiwygSearchSummary(summary);
+          }
+          return;
+        }
+
+        const { matches } = findTextMatches(useEditorStore.getState().content, options.query, {
+          caseSensitive: options.caseSensitive,
+          wholeWord: options.wholeWord,
+          useRegex: options.useRegex,
+        });
+        if (matches.length === 0) return;
+        const changes = matches.map((m) => ({
+          from: m.start,
+          to: m.end,
+          insert: replaceMatchedFragment(m.text, replacement, options.query, {
+            caseSensitive: options.caseSensitive,
+            wholeWord: options.wholeWord,
+            useRegex: options.useRegex,
+          }),
+        }));
+        sourceRef.current?.applyTextChanges(changes);
+      },
+      [],
     );
 
     const isLarge = isLargeDocument(content, lineCount);
@@ -337,11 +427,14 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
         <FindReplaceBar
           open={findOpen}
           showReplace={showReplace}
+          mode={mode}
           content={content}
+          wysiwygSummary={wysiwygSearchSummary}
           onClose={() => setFindOpen(false)}
           onToggleReplace={() => setShowReplace((v) => !v)}
-          onNavigateMatch={handleNavigateMatch}
-          onApplyContent={handleApplyReplace}
+          onSearchChange={syncSearchHighlights}
+          onReplaceCurrent={handleReplaceCurrent}
+          onReplaceAll={handleReplaceAll}
         />
 
         {/* Export / action status notice banner */}
@@ -513,6 +606,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
               scrollContainerRef={wysiwygScrollRef}
               onSaveImage={handleSavePastedImage}
               onChange={updateContent}
+              onReady={handleEditorReady}
             />
           </main>
         ) : (
@@ -539,6 +633,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
                 typewriterMode={typewriterMode}
                 onChange={updateContent}
                 onTopVisibleLineChange={handleSourceTopLineChange}
+                onReady={handleEditorReady}
               />
             </Suspense>
           </main>

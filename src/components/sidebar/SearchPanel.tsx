@@ -208,7 +208,7 @@ export function SearchPanel({ onSelectMatch }: SearchPanelProps) {
                     <mark
                       className="rounded px-0.5 font-semibold"
                       style={{
-                        backgroundColor: "rgba(37, 99, 235, 0.18)",
+                        backgroundColor: "var(--taut-search-match-bg)",
                         color: "var(--taut-text)",
                       }}
                     >

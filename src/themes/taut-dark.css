@@ -17,5 +17,9 @@
   --taut-syn-type: #79b8ff;
   --taut-syn-string: #9ecbff;
   --taut-syn-comment: #768390;
+  --taut-search-match-bg: rgba(250, 204, 21, 0.28);
+  --taut-search-match-active-bg: #f8fafc;
+  --taut-search-match-active-fg: #111827;
+  --taut-search-match-active-ring: rgba(248, 250, 252, 0.85);
   color-scheme: dark;
 }

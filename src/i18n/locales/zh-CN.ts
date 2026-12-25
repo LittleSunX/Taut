@@ -177,6 +177,7 @@ export const zhCN: TranslationMessages = {
   "find.replacePlaceholder": "替换为…",
   "find.toggleReplace": "展开/收起替换",
   "find.caseSensitive": "区分大小写",
+  "find.wholeWord": "全词匹配",
   "find.useRegex": "使用正则表达式",
   "find.invalidRegex": "正则语法错误",
   "find.noResults": "无匹配结果",

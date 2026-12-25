@@ -1,39 +1,62 @@
-import { CaseSensitive, ChevronDown, ChevronUp, Regex, Replace, ReplaceAll, X } from "lucide-react";
+import {
+  CaseSensitive,
+  ChevronDown,
+  ChevronUp,
+  Regex,
+  Replace,
+  ReplaceAll,
+  WholeWord,
+  X,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/i18n/useI18n";
-import {
-  findTextMatches,
-  replaceAllMatches,
-  replaceMatchAt,
-  type TextMatch,
-} from "@/utils/text-search";
+import { findTextMatches, type FindOptions, type TextMatch } from "@/utils/text-search";
+import type { SearchMatchSummary } from "./milkdown/searchHighlightPlugin";
+
+export interface ActiveSearchPayload extends FindOptions {
+  query: string;
+  activeIndex: number;
+  matches: TextMatch[];
+  scrollToActive: boolean;
+}
 
 export interface FindReplaceBarProps {
   open: boolean;
   showReplace: boolean;
+  mode: "wysiwyg" | "source";
   content: string;
+  wysiwygSummary: SearchMatchSummary | null;
   onClose: () => void;
   onToggleReplace: () => void;
-  onNavigateMatch: (match: TextMatch) => void;
-  onApplyContent: (nextContent: string) => void;
+  onSearchChange: (payload: ActiveSearchPayload | null) => void;
+  onReplaceCurrent: (
+    replacement: string,
+    options: FindOptions & { query: string; match?: TextMatch },
+  ) => void;
+  onReplaceAll: (replacement: string, options: FindOptions & { query: string }) => void;
 }
 
 export function FindReplaceBar({
   open,
   showReplace,
+  mode,
   content,
+  wysiwygSummary,
   onClose,
   onToggleReplace,
-  onNavigateMatch,
-  onApplyContent,
+  onSearchChange,
+  onReplaceCurrent,
+  onReplaceAll,
 }: FindReplaceBarProps) {
   const { t } = useI18n();
   const findInputRef = useRef<HTMLInputElement | null>(null);
+  const lastNavKeyRef = useRef("");
 
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [replacement, setReplacement] = useState("");
   const [caseSensitive, setCaseSensitive] = useState(false);
+  const [wholeWord, setWholeWord] = useState(false);
   const [useRegex, setUseRegex] = useState(false);
   const [activeIdx, setActiveIdx] = useState(0);
 
@@ -51,14 +74,19 @@ export function FindReplaceBar({
     return () => window.clearTimeout(timer);
   }, [content.length, open, query]);
 
-  const result = useMemo(() => {
-    if (!open || !debouncedQuery) {
-      return { matches: [], truncated: false, error: null };
+  const sourceResult = useMemo(() => {
+    if (!open || mode !== "source" || !debouncedQuery) {
+      return { matches: [] as TextMatch[], truncated: false, error: null as string | null };
     }
-    return findTextMatches(content, debouncedQuery, { caseSensitive, useRegex });
-  }, [open, content, debouncedQuery, caseSensitive, useRegex]);
+    return findTextMatches(content, debouncedQuery, { caseSensitive, wholeWord, useRegex });
+  }, [open, mode, content, debouncedQuery, caseSensitive, wholeWord, useRegex]);
 
-  const safeIndex = result.matches.length > 0 ? Math.min(activeIdx, result.matches.length - 1) : 0;
+  const totalCount =
+    mode === "wysiwyg" ? (wysiwygSummary?.count ?? 0) : sourceResult.matches.length;
+  const truncated =
+    mode === "wysiwyg" ? (wysiwygSummary?.truncated ?? false) : sourceResult.truncated;
+  const searchError = mode === "wysiwyg" ? (wysiwygSummary?.error ?? null) : sourceResult.error;
+  const safeIndex = totalCount > 0 ? Math.min(activeIdx, totalCount - 1) : 0;
 
   useEffect(() => {
     if (open) {
@@ -70,43 +98,69 @@ export function FindReplaceBar({
   }, [open, showReplace]);
 
   useEffect(() => {
-    if (!open || result.matches.length === 0) return;
-    const target = result.matches[safeIndex];
-    if (target) {
-      onNavigateMatch(target);
+    if (!open || !debouncedQuery) {
+      lastNavKeyRef.current = "";
+      onSearchChange(null);
+      return;
     }
-  }, [open, safeIndex, result.matches, onNavigateMatch]);
+
+    const navKey = `${mode}|${debouncedQuery}|${caseSensitive}|${wholeWord}|${useRegex}|${safeIndex}`;
+    const scrollToActive = navKey !== lastNavKeyRef.current;
+    lastNavKeyRef.current = navKey;
+
+    onSearchChange({
+      query: debouncedQuery,
+      caseSensitive,
+      wholeWord,
+      useRegex,
+      activeIndex: safeIndex,
+      matches: sourceResult.matches,
+      scrollToActive,
+    });
+  }, [
+    open,
+    mode,
+    debouncedQuery,
+    caseSensitive,
+    wholeWord,
+    useRegex,
+    safeIndex,
+    sourceResult.matches,
+    content,
+    onSearchChange,
+  ]);
 
   if (!open) {
     return null;
   }
 
   const stepMatch = (delta: number) => {
-    if (result.matches.length === 0) return;
-    const next = (safeIndex + delta + result.matches.length) % result.matches.length;
+    if (totalCount === 0) return;
+    const next = (safeIndex + delta + totalCount) % totalCount;
     setActiveIdx(next);
   };
 
   const handleReplaceCurrent = () => {
-    const target = result.matches[safeIndex];
-    if (!target || !debouncedQuery) return;
-    const nextContent = replaceMatchAt(content, target, replacement, debouncedQuery, {
+    if (!debouncedQuery || totalCount === 0) return;
+    const match = mode === "source" ? sourceResult.matches[safeIndex] : undefined;
+    onReplaceCurrent(replacement, {
+      query: debouncedQuery,
       caseSensitive,
+      wholeWord,
       useRegex,
+      match,
     });
-    onApplyContent(nextContent);
   };
 
   const handleReplaceAll = () => {
-    if (!debouncedQuery) return;
-    const res = replaceAllMatches(content, debouncedQuery, replacement, {
+    if (!debouncedQuery || totalCount === 0) return;
+    onReplaceAll(replacement, {
+      query: debouncedQuery,
       caseSensitive,
+      wholeWord,
       useRegex,
     });
-    if (res.count > 0) {
-      onApplyContent(res.nextContent);
-      setActiveIdx(0);
-    }
+    setActiveIdx(0);
   };
 
   return (
@@ -135,77 +189,105 @@ export function FindReplaceBar({
             <Replace className="h-3.5 w-3.5" />
           </button>
 
-          <input
-            ref={findInputRef}
-            type="text"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setActiveIdx(0);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.preventDefault();
-                onClose();
-              } else if (e.key === "Enter") {
-                e.preventDefault();
-                stepMatch(e.shiftKey ? -1 : 1);
-              }
-            }}
-            placeholder={t("find.placeholder")}
+          <div
             style={{
               backgroundColor: "var(--taut-bg)",
-              borderColor: result.error ? "#dc2626" : "var(--taut-border)",
+              borderColor: searchError ? "#dc2626" : "var(--taut-border)",
               color: "var(--taut-text)",
             }}
-            className="h-7 flex-1 rounded border px-2.5 text-xs outline-none focus:ring-2 focus:ring-blue-500/30"
-          />
-
-          <button
-            type="button"
-            title={t("find.caseSensitive")}
-            aria-pressed={caseSensitive}
-            onClick={() => setCaseSensitive((v) => !v)}
-            style={{
-              backgroundColor: caseSensitive ? "var(--taut-bg-hover)" : "transparent",
-              color: caseSensitive ? "var(--taut-accent)" : "var(--taut-text-muted)",
-            }}
-            className="flex h-7 w-7 items-center justify-center rounded border border-transparent"
+            className="flex h-7 flex-1 items-center gap-0.5 rounded border pr-1 focus-within:ring-2 focus-within:ring-blue-500/30"
           >
-            <CaseSensitive className="h-3.5 w-3.5" />
-          </button>
+            <input
+              ref={findInputRef}
+              type="text"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setActiveIdx(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  onClose();
+                } else if (e.key === "Enter") {
+                  e.preventDefault();
+                  stepMatch(e.shiftKey ? -1 : 1);
+                }
+              }}
+              placeholder={t("find.placeholder")}
+              style={{ color: "var(--taut-text)" }}
+              className="h-full min-w-0 flex-1 bg-transparent px-2.5 text-xs outline-none"
+            />
 
-          <button
-            type="button"
-            title={t("find.useRegex")}
-            aria-pressed={useRegex}
-            onClick={() => setUseRegex((v) => !v)}
-            style={{
-              backgroundColor: useRegex ? "var(--taut-bg-hover)" : "transparent",
-              color: useRegex ? "var(--taut-accent)" : "var(--taut-text-muted)",
-            }}
-            className="flex h-7 w-7 items-center justify-center rounded border border-transparent"
-          >
-            <Regex className="h-3.5 w-3.5" />
-          </button>
+            <button
+              type="button"
+              title={t("find.caseSensitive")}
+              aria-pressed={caseSensitive}
+              onClick={() => {
+                setCaseSensitive((v) => !v);
+                setActiveIdx(0);
+              }}
+              style={{
+                backgroundColor: caseSensitive ? "var(--taut-bg-hover)" : "transparent",
+                color: caseSensitive ? "var(--taut-accent)" : "var(--taut-text-muted)",
+              }}
+              className="flex h-5 w-6 items-center justify-center rounded transition-colors taut-hover"
+            >
+              <CaseSensitive className="h-3.5 w-3.5" />
+            </button>
+
+            <button
+              type="button"
+              title={t("find.wholeWord")}
+              aria-pressed={wholeWord}
+              onClick={() => {
+                setWholeWord((v) => !v);
+                setActiveIdx(0);
+              }}
+              style={{
+                backgroundColor: wholeWord ? "var(--taut-bg-hover)" : "transparent",
+                color: wholeWord ? "var(--taut-accent)" : "var(--taut-text-muted)",
+              }}
+              className="flex h-5 w-6 items-center justify-center rounded transition-colors taut-hover"
+            >
+              <WholeWord className="h-3.5 w-3.5" />
+            </button>
+
+            <button
+              type="button"
+              title={t("find.useRegex")}
+              aria-pressed={useRegex}
+              onClick={() => {
+                setUseRegex((v) => !v);
+                setActiveIdx(0);
+              }}
+              style={{
+                backgroundColor: useRegex ? "var(--taut-bg-hover)" : "transparent",
+                color: useRegex ? "var(--taut-accent)" : "var(--taut-text-muted)",
+              }}
+              className="flex h-5 w-6 items-center justify-center rounded transition-colors taut-hover"
+            >
+              <Regex className="h-3.5 w-3.5" />
+            </button>
+          </div>
 
           <span
             className="min-w-16 text-center text-[11px]"
-            style={{ color: result.error ? "#dc2626" : "var(--taut-text-muted)" }}
+            style={{ color: searchError ? "#dc2626" : "var(--taut-text-muted)" }}
           >
-            {result.error
+            {searchError
               ? t("find.invalidRegex")
               : !debouncedQuery
                 ? ""
-                : result.matches.length === 0
+                : totalCount === 0
                   ? t("find.noResults")
-                  : `${safeIndex + 1} / ${result.matches.length}${result.truncated ? "+" : ""}`}
+                  : `${safeIndex + 1} / ${totalCount}${truncated ? "+" : ""}`}
           </span>
 
           <button
             type="button"
             title={t("find.previous")}
-            disabled={result.matches.length === 0}
+            disabled={totalCount === 0}
             onClick={() => stepMatch(-1)}
             className="taut-hover flex h-7 w-7 items-center justify-center rounded disabled:opacity-35"
           >
@@ -214,7 +296,7 @@ export function FindReplaceBar({
           <button
             type="button"
             title={t("find.next")}
-            disabled={result.matches.length === 0}
+            disabled={totalCount === 0}
             onClick={() => stepMatch(1)}
             className="taut-hover flex h-7 w-7 items-center justify-center rounded disabled:opacity-35"
           >
@@ -257,7 +339,7 @@ export function FindReplaceBar({
             />
             <button
               type="button"
-              disabled={result.matches.length === 0}
+              disabled={totalCount === 0}
               onClick={handleReplaceCurrent}
               style={{ borderColor: "var(--taut-border)" }}
               className="taut-hover flex h-7 items-center gap-1 rounded border px-2.5 text-xs disabled:opacity-40"
@@ -267,7 +349,7 @@ export function FindReplaceBar({
             </button>
             <button
               type="button"
-              disabled={result.matches.length === 0}
+              disabled={totalCount === 0}
               onClick={handleReplaceAll}
               style={{ borderColor: "var(--taut-border)" }}
               className="taut-hover flex h-7 items-center gap-1 rounded border px-2.5 text-xs disabled:opacity-40"

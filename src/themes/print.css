@@ -72,4 +72,14 @@
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+
+  .taut-search-match,
+  .taut-search-match-active,
+  .taut-search-block-match,
+  .taut-search-block-match-active {
+    background: transparent !important;
+    color: inherit !important;
+    outline: none !important;
+    box-shadow: none !important;
+  }
 }

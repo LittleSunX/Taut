@@ -17,6 +17,10 @@
   --taut-syn-type: #1e40af;
   --taut-syn-string: #166534;
   --taut-syn-comment: #78716c;
+  --taut-search-match-bg: rgba(217, 169, 43, 0.36);
+  --taut-search-match-active-bg: #2c2824;
+  --taut-search-match-active-fg: #f6f3ec;
+  --taut-search-match-active-ring: rgba(44, 40, 36, 0.85);
   --taut-font-sans:
     "Charter", "Georgia", "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif;
   --taut-editor-max-width: 740px;

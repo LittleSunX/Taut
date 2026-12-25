@@ -19,6 +19,7 @@ import { createImagePastePlugin } from "./imagePastePlugin";
 import { imeSafePlugin } from "./imeSafeRules";
 import { mathPlugins } from "./mathPlugin";
 import { rawHtmlViewPlugin } from "./rawHtmlView";
+import { searchHighlightPlugin } from "./searchHighlightPlugin";
 
 const codeBlockMetaPlugin = codeBlockSchema.extendSchema((prev) => (ctx) => {
   const base = prev(ctx);
@@ -119,6 +120,7 @@ export async function createMilkdownEditor(options: CreateMilkdownEditorOptions)
     .use(frontmatterPlugins)
     .use(mathPlugins)
     .use(focusBlockPlugin)
+    .use(searchHighlightPlugin)
     .use(imeSafePlugin)
     .use(rawHtmlViewPlugin)
     .use(codeBlockViewPlugin)

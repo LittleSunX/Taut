@@ -1,4 +1,4 @@
-import type { Editor } from "@milkdown/kit/core";
+import { editorViewCtx, type Editor } from "@milkdown/kit/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { resolveAssetUrl, type Platform } from "@/services/asset-url";
@@ -6,6 +6,13 @@ import { isTauriRuntime } from "@/services/tauri-api";
 import type { EditorCommandId, EditorCommandPayload, EditorCommandResult } from "./editor-commands";
 import { createMilkdownEditor } from "./milkdown/createMilkdownEditor";
 import { executeWysiwygCommand, getWysiwygSelectedText } from "./milkdown/executeWysiwygCommand";
+import {
+  replaceActiveWysiwygMatch,
+  replaceAllWysiwygMatches,
+  setWysiwygSearchHighlight,
+  type SearchHighlightQuery,
+  type SearchMatchSummary,
+} from "./milkdown/searchHighlightPlugin";
 import { TableToolbar, type TableAlignment, type TableToolbarPosition } from "./TableToolbar";
 
 export interface WysiwygEditorHandle {
@@ -16,6 +23,12 @@ export interface WysiwygEditorHandle {
     payload?: EditorCommandPayload,
   ) => Promise<EditorCommandResult>;
   getSelectedText: () => string;
+  setSearchHighlight: (
+    spec: SearchHighlightQuery | null,
+    options?: { scrollToActive?: boolean },
+  ) => SearchMatchSummary | null;
+  replaceActiveMatch: (replacement: string) => SearchMatchSummary | null;
+  replaceAllMatches: (replacement: string) => SearchMatchSummary | null;
 }
 
 export interface WysiwygEditorProps {
@@ -27,6 +40,7 @@ export interface WysiwygEditorProps {
   scrollContainerRef?: React.RefObject<HTMLElement | null>;
   onSaveImage?: (bytes: number[], ext: string, alt: string) => Promise<string | null>;
   onChange?: (markdown: string) => void;
+  onReady?: () => void;
 }
 
 export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>(
@@ -40,6 +54,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       scrollContainerRef,
       onSaveImage,
       onChange,
+      onReady,
     },
     ref,
   ) {
@@ -49,6 +64,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
     const platformRef = useRef(platform);
     const onSaveImageRef = useRef(onSaveImage);
     const onChangeRef = useRef(onChange);
+    const onReadyRef = useRef(onReady);
     const initialContentRef = useRef(initialContent);
     const [tableToolbarPos, setTableToolbarPos] = useState<TableToolbarPosition | null>(null);
 
@@ -118,7 +134,8 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       platformRef.current = platform;
       onSaveImageRef.current = onSaveImage;
       onChangeRef.current = onChange;
-    }, [assetToken, platform, onSaveImage, onChange]);
+      onReadyRef.current = onReady;
+    }, [assetToken, platform, onSaveImage, onChange, onReady]);
 
     useImperativeHandle(ref, () => ({
       scrollToHeadingIndex(index: number) {
@@ -150,6 +167,24 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         const editor = editorInstanceRef.current;
         if (!editor) return "";
         return getWysiwygSelectedText(editor);
+      },
+      setSearchHighlight(spec, options) {
+        const editor = editorInstanceRef.current;
+        if (!editor) return null;
+        const view = editor.ctx.get(editorViewCtx);
+        return setWysiwygSearchHighlight(view, spec, options);
+      },
+      replaceActiveMatch(replacement) {
+        const editor = editorInstanceRef.current;
+        if (!editor) return null;
+        const view = editor.ctx.get(editorViewCtx);
+        return replaceActiveWysiwygMatch(view, replacement);
+      },
+      replaceAllMatches(replacement) {
+        const editor = editorInstanceRef.current;
+        if (!editor) return null;
+        const view = editor.ctx.get(editorViewCtx);
+        return replaceAllWysiwygMatches(view, replacement).summary;
       },
     }));
 
@@ -284,6 +319,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         queueMicrotask(() => {
           if (!cancelled) {
             hydrated = true;
+            onReadyRef.current?.();
           }
         });
       });

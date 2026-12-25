@@ -177,6 +177,7 @@ export const en = {
   "find.replacePlaceholder": "Replace with…",
   "find.toggleReplace": "Toggle Replace",
   "find.caseSensitive": "Match Case",
+  "find.wholeWord": "Match Whole Word",
   "find.useRegex": "Use Regular Expression",
   "find.invalidRegex": "Invalid regex",
   "find.noResults": "No results",

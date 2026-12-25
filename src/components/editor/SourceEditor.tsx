@@ -1,8 +1,10 @@
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { EditorState } from "@codemirror/state";
+import { EditorState, RangeSetBuilder, StateEffect, StateField } from "@codemirror/state";
 import {
+  Decoration,
+  type DecorationSet,
   drawSelection,
   EditorView,
   highlightActiveLine,
@@ -14,9 +16,61 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import type { EditorCommandId, EditorCommandPayload, EditorCommandResult } from "./editor-commands";
 import { executeSourceCommand, getSourceSelectedText } from "./source-commands";
 
+export interface SourceSearchHighlightSpec {
+  matches: Array<{ start: number; end: number }>;
+  activeIndex: number;
+}
+
+const MAX_CM_HIGHLIGHTS = 2_000;
+
+const setSourceSearchHighlightsEffect = StateEffect.define<SourceSearchHighlightSpec | null>();
+
+const searchMatchMark = Decoration.mark({ class: "cm-taut-search-match" });
+const searchActiveMatchMark = Decoration.mark({
+  class: "cm-taut-search-match cm-taut-search-match-active",
+});
+
+const sourceSearchHighlightField = StateField.define<DecorationSet>({
+  create() {
+    return Decoration.none;
+  },
+  update(decorations, tr) {
+    let next = tr.docChanged ? decorations.map(tr.changes) : decorations;
+    for (const effect of tr.effects) {
+      if (effect.is(setSourceSearchHighlightsEffect)) {
+        const spec = effect.value;
+        if (!spec || spec.matches.length === 0) {
+          next = Decoration.none;
+          continue;
+        }
+        const docLen = tr.state.doc.length;
+        const builder = new RangeSetBuilder<Decoration>();
+        const limit = Math.min(spec.matches.length, MAX_CM_HIGHLIGHTS);
+        const safeActive = Math.max(0, Math.min(spec.activeIndex, spec.matches.length - 1));
+        for (let i = 0; i < limit; i += 1) {
+          const m = spec.matches[i];
+          const from = Math.max(0, Math.min(m.start, docLen));
+          const to = Math.max(from, Math.min(m.end, docLen));
+          if (to > from) {
+            builder.add(from, to, i === safeActive ? searchActiveMatchMark : searchMatchMark);
+          }
+        }
+        next = builder.finish();
+      }
+    }
+    return next;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
 export interface SourceEditorHandle {
   scrollToLine: (lineNumber: number) => void;
   selectRange: (start: number, end: number) => void;
+  setSearchHighlights: (
+    spec: SourceSearchHighlightSpec | null,
+    options?: { scrollToActive?: boolean },
+  ) => void;
+  applyTextChanges: (changes: Array<{ from: number; to: number; insert: string }>) => void;
   getScrollRatio: () => number;
   setScrollRatio: (ratio: number) => void;
   executeCommand: (
@@ -32,6 +86,7 @@ export interface SourceEditorProps {
   typewriterMode?: boolean;
   onChange: (markdown: string) => void;
   onTopVisibleLineChange?: (line: number) => void;
+  onReady?: () => void;
 }
 
 const tautMarkdownHighlight = HighlightStyle.define([
@@ -86,13 +141,21 @@ const tautCmTheme = EditorView.theme({
 });
 
 const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function SourceEditor(
-  { value, initialScrollRatio = 0, typewriterMode = false, onChange, onTopVisibleLineChange },
+  {
+    value,
+    initialScrollRatio = 0,
+    typewriterMode = false,
+    onChange,
+    onTopVisibleLineChange,
+    onReady,
+  },
   ref,
 ) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
   const onTopVisibleLineRef = useRef(onTopVisibleLineChange);
+  const onReadyRef = useRef(onReady);
   const typewriterRef = useRef(typewriterMode);
   const initialValueRef = useRef(value);
   const lastEmittedValueRef = useRef(value);
@@ -101,8 +164,9 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
   useEffect(() => {
     onChangeRef.current = onChange;
     onTopVisibleLineRef.current = onTopVisibleLineChange;
+    onReadyRef.current = onReady;
     typewriterRef.current = typewriterMode;
-  }, [onChange, onTopVisibleLineChange, typewriterMode]);
+  }, [onChange, onReady, onTopVisibleLineChange, typewriterMode]);
 
   useImperativeHandle(ref, () => ({
     scrollToLine(lineNumber: number) {
@@ -126,6 +190,26 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
         selection: { anchor: from, head: to },
         effects: EditorView.scrollIntoView(from, { y: "center" }),
       });
+    },
+    setSearchHighlights(spec, options) {
+      const view = viewRef.current;
+      if (!view) return;
+      const effects: StateEffect<unknown>[] = [setSourceSearchHighlightsEffect.of(spec)];
+      if (spec && spec.matches.length > 0 && options?.scrollToActive) {
+        const safeActive = Math.max(0, Math.min(spec.activeIndex, spec.matches.length - 1));
+        const active = spec.matches[safeActive];
+        if (active) {
+          const docLen = view.state.doc.length;
+          const from = Math.max(0, Math.min(active.start, docLen));
+          effects.push(EditorView.scrollIntoView(from, { y: "center" }));
+        }
+      }
+      view.dispatch({ effects });
+    },
+    applyTextChanges(changes) {
+      const view = viewRef.current;
+      if (!view || changes.length === 0) return;
+      view.dispatch({ changes });
     },
     getScrollRatio() {
       const scroller = viewRef.current?.scrollDOM;
@@ -165,6 +249,7 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
         history(),
         drawSelection(),
         highlightActiveLine(),
+        sourceSearchHighlightField,
         EditorView.lineWrapping,
         markdown(),
         syntaxHighlighting(tautMarkdownHighlight),
@@ -200,6 +285,7 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
       parent: host,
     });
     viewRef.current = view;
+    onReadyRef.current?.();
 
     const scroller = view.scrollDOM;
     const handleScroll = () => {

@@ -92,6 +92,20 @@ function snapshotCleanRenderedHtml(): string {
     )
     .forEach((el) => el.remove());
 
+  // Unwrap transient in-document search highlight decorations
+  clone.querySelectorAll<HTMLElement>(".taut-search-match").forEach((el) => {
+    if (el.tagName === "SPAN" && !el.dataset.type) {
+      el.replaceWith(...Array.from(el.childNodes));
+    } else {
+      el.classList.remove("taut-search-match", "taut-search-match-active");
+    }
+  });
+  clone
+    .querySelectorAll<HTMLElement>(".taut-search-block-match, .taut-search-block-match-active")
+    .forEach((el) => {
+      el.classList.remove("taut-search-block-match", "taut-search-block-match-active");
+    });
+
   // Replace embedded CodeMirror DOM inside regular code blocks with clean <pre><code>
   clone.querySelectorAll<HTMLElement>(".taut-code-block").forEach((block) => {
     if (block.dataset.language === "mermaid") {

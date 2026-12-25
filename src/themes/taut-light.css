@@ -18,6 +18,10 @@
   --taut-syn-type: #0550ae;
   --taut-syn-string: #0a3069;
   --taut-syn-comment: #6e7781;
+  --taut-search-match-bg: rgba(250, 204, 21, 0.42);
+  --taut-search-match-active-bg: #1f2328;
+  --taut-search-match-active-fg: #ffffff;
+  --taut-search-match-active-ring: rgba(31, 35, 40, 0.85);
   --taut-font-sans:
     -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
     "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
@@ -456,4 +460,31 @@
 .taut-focus-mode .ProseMirror > *.taut-active-block,
 .taut-focus-mode .ProseMirror > *:hover {
   opacity: 1;
+}
+
+.taut-search-match,
+.cm-taut-search-match {
+  background-color: var(--taut-search-match-bg);
+  border-radius: 2px;
+}
+
+.taut-search-match-active,
+.cm-taut-search-match-active {
+  background-color: var(--taut-search-match-active-bg);
+  color: var(--taut-search-match-active-fg) !important;
+  box-shadow: 0 0 0 1px var(--taut-search-match-active-ring);
+  border-radius: 2px;
+}
+
+.taut-search-match-active *,
+.cm-taut-search-match-active * {
+  color: inherit !important;
+}
+
+.taut-search-block-match {
+  box-shadow: 0 0 0 1.5px var(--taut-search-match-bg);
+}
+
+.taut-search-block-match-active {
+  box-shadow: 0 0 0 2px var(--taut-search-match-active-ring);
 }

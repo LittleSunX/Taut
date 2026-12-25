@@ -1,6 +1,7 @@
 export interface FindOptions {
   caseSensitive: boolean;
   useRegex: boolean;
+  wholeWord?: boolean;
 }
 
 export interface TextMatch {
@@ -24,10 +25,49 @@ function escapeRegExp(literal: string): string {
   return literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function buildSearchRegex(query: string, options: FindOptions): RegExp {
-  const source = options.useRegex ? query : escapeRegExp(query);
+function buildPatternSource(query: string, options: FindOptions): string {
+  const baseSource = options.useRegex ? query : escapeRegExp(query);
+  if (!options.wholeWord) {
+    return baseSource;
+  }
+  const startsWord = /^\w/.test(query);
+  const endsWord = /\w$/.test(query);
+  if (options.useRegex || (startsWord && endsWord)) {
+    return `\\b(?:${baseSource})\\b`;
+  }
+  if (startsWord) {
+    return `\\b(?:${baseSource})`;
+  }
+  if (endsWord) {
+    return `(?:${baseSource})\\b`;
+  }
+  return baseSource;
+}
+
+export function buildSearchRegex(query: string, options: FindOptions): RegExp {
+  const source = buildPatternSource(query, options);
   const flags = options.caseSensitive ? "g" : "gi";
   return new RegExp(source, flags);
+}
+
+export function replaceMatchedFragment(
+  matchedText: string,
+  replacement: string,
+  query: string,
+  options: FindOptions,
+): string {
+  if (!options.useRegex) {
+    return replacement;
+  }
+  try {
+    const singleRegex = new RegExp(
+      buildPatternSource(query, options),
+      options.caseSensitive ? "" : "i",
+    );
+    return matchedText.replace(singleRegex, replacement);
+  } catch {
+    return replacement;
+  }
 }
 
 /**
@@ -106,16 +146,7 @@ export function replaceMatchAt(
 ): string {
   const before = content.slice(0, match.start);
   const after = content.slice(match.end);
-  if (!options.useRegex) {
-    return before + replacement + after;
-  }
-  try {
-    const singleRegex = new RegExp(query, options.caseSensitive ? "" : "i");
-    const replaced = match.text.replace(singleRegex, replacement);
-    return before + replaced + after;
-  } catch {
-    return before + replacement + after;
-  }
+  return before + replaceMatchedFragment(match.text, replacement, query, options) + after;
 }
 
 export function replaceAllMatches(
