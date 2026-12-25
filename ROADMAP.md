@@ -6,17 +6,18 @@
 
 Taut aims to deliver a fast, open-source, local-first Typora-class Markdown writing experience without Electron bloat.
 
-## v0.1.0-alpha (Current Milestone)
+## v0.1.0 (Current Milestone — Alpha Released, Beta Ready)
 
-All core foundation and daily writing features are implemented and ready for initial alpha release:
+All planned core foundation, Typora-class editing interactions, large-document performance optimizations, and security hardening are complete:
 
-- [x] **Cross-platform Desktop Shell**: Tauri 2.0 + Rust backend, OS-native multi-window editing, frameless custom titlebar (Windows/Linux) and native overlay titlebar + menu (macOS), single-instance OS `.md` file association.
-- [x] **Typora-Style WYSIWYG & Source Editing**: Modular Milkdown (`@milkdown/kit`) with IME-safe input rules, YAML Frontmatter, GFM tables/task lists, DOMPurify-sanitized raw HTML, and instant toggle (`Ctrl+/`) to lazy-loaded CodeMirror 6 source mode with scroll sync.
-- [x] **Local-First Atomic File Engine**: Same-directory atomic saves with Windows file-lock retry, UTF-8 BOM & `LF`/`CRLF` preservation, debounced auto-save, unsaved-changes close guard, and external modification conflict detection.
-- [x] **Workspace & Navigation**: Collapsible resizable sidebar with virtualized File Tree (inline CRUD, drag-and-drop move, OS Recycle Bin delete), live Document Outline with scroll-spy, Focus Mode, and Typewriter Mode.
-- [x] **Rich Technical Writing & Themes**: Clipboard image paste saved to local relative assets + async `taut-img` protocol, lazy-loaded KaTeX math, Mermaid 13 (`securityLevel: "strict"`), CodeMirror 6 code blocks with language picker & copy button, 3 built-in themes (`Taut Light`, `Taut Dark`, `Newsprint`), and custom external CSS themes.
+- [x] **Cross-platform Desktop Shell**: Tauri 2.0 + Rust backend, OS-native multi-window editing, frameless custom titlebar + classic **File / Edit / Paragraph / Format / View** menu bar (Windows/Linux) and localized native overlay menu (macOS), single-instance OS `.md` file association with smart target-window routing.
+- [x] **Typora-Style WYSIWYG & Source Editing**: Modular Milkdown (`@milkdown/kit`) with IME-safe input rules, YAML Frontmatter, GFM tables/task lists, floating visual **Table Toolbar** (rows/columns/full-column alignment), editor right-click context menu, inline insert dialogs, DOMPurify-sanitized raw HTML, and instant toggle (`Ctrl+/`) to lazy-loaded CodeMirror 6 source mode with scroll sync.
+- [x] **Local-First Atomic File Engine & Multi-Window Watchers**: Same-directory atomic saves with Windows file-lock retry & read-only guard, UTF-8 BOM & `LF`/`CRLF` preservation, per-window isolated file watchers with automatic cleanup on close, debounced auto-save that pauses during unresolved external conflict banners, and unsaved-changes close confirmation.
+- [x] **Workspace & Navigation**: Collapsible resizable sidebar with virtualized File Tree (inline CRUD, drag-and-drop move, OS Recycle Bin delete), virtualized live Document Outline with scroll-spy, Focus Mode, and Typewriter Mode.
+- [x] **Rich Technical Writing & Themes**: Clipboard/drag-and-drop image paste saved to local relative assets + async `taut-img` protocol, lazy-loaded KaTeX math, Mermaid 13 (`securityLevel: "strict"`, auto light/dark re-render), CodeMirror 6 code blocks with language picker & copy button, 3 built-in themes (`Taut Light`, `Taut Dark`, `Newsprint`), and custom external CSS themes.
+- [x] **Large-Document Performance & Security Hardening**: Automatic Source Mode opening for `≥ 10,000`-line / `≥ 512 KB` files, zero-allocation word/line counters, decoupled read-only `asset_roots`, Pandoc executable allowlist, `32 MB` document / `20 MB` image safety caps, and standalone HTML `<style>` escape hardening.
 - [x] **Search & Multi-Format Export**: In-file Find & Replace (case sensitivity & regex), Rust multi-threaded workspace full-text search (`ignore` + `regex`), standalone HTML export (Base64 image inlining), dedicated `@media print` PDF export, and Pandoc CLI `.docx` / `.epub` export.
-- [x] **Internationalization & Preferences**: First-class Simplified Chinese (`zh-CN`) and English (`en`) UI with typography sliders, auto-save settings, image save strategies, Pandoc detection, and shortcut reference.
+- [x] **Internationalization & Preferences**: First-class Simplified Chinese (`zh-CN`) and English (`en`) UI with typography sliders, auto-save settings, image save strategies, Pandoc detection, and grouped shortcut reference.
 - [x] **CI & Release Automation**: 3-OS GitHub Actions CI + tag-triggered cross-platform release workflow (`.msi`, `.exe`, Universal `.dmg`, `.AppImage`, `.deb`).
 
 ## v0.2 — Polish & Native Enhancements
@@ -25,7 +26,7 @@ All core foundation and daily writing features are implemented and ready for ini
 - [ ] **Signed Auto-Updater**: Integrate `tauri-plugin-updater` with GitHub Releases `latest.json`.
 - [ ] **Expanded Localization**: Community translations for Japanese (`ja`), Korean (`ko`), German (`de`), French (`fr`), and Spanish (`es`).
 - [ ] **Customizable Shortcuts & Presets**: Editable keybindings in Preferences with Typora / VS Code presets.
-- [ ] **Table & Image UX Improvements**: Visual table toolbar (insert/delete rows & columns, alignment) and drag-and-drop image resizing hints.
+- [ ] **Image Drag-to-Resize & Caption Helpers**: Visual drag handles for sizing local images and quick figure caption helpers.
 
 ## v0.3+ — Extensibility (Opt-In)
 
@@ -39,7 +40,7 @@ All core foundation and daily writing features are implemented and ready for ini
 
 ## Good First Issues (Welcome Contributors!)
 
-Looking for a well-scoped way to contribute to `v0.1.0-alpha` and `v0.2`? These areas are great starting points:
+Looking for a well-scoped way to contribute to `v0.1.0` and `v0.2`? These areas are great starting points:
 
 1. **Community Themes (`good first issue`)**: Author a clean CSS theme following [guides/THEMES.md](guides/THEMES.md) (e.g. GitHub Dark, Solarized, Dracula, Nord, or Zen Ink).
 2. **Additional Languages (`good first issue`)**: Add a new strongly typed locale file under `src/i18n/locales/` (TypeScript enforces 100% key parity automatically).
