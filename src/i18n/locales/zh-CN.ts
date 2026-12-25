@@ -71,7 +71,7 @@ export const zhCN: TranslationMessages = {
   "menu.checkUpdates": "检查更新…",
   "menu.about": "关于 Taut",
   "about.title": "关于 Taut",
-  "about.tagline": "一款轻量、本地优先、无割裂的所见即所得 Markdown 桌面编辑器。",
+  "about.tagline": "轻量、本地优先的所见即所得 Markdown 编辑器",
   "about.githubRepo": "GitHub 仓库",
   "about.releases": "版本发布",
   "about.license": "采用 MIT / Apache-2.0 双开源协议",

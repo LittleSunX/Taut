@@ -69,7 +69,7 @@ export const en = {
   "menu.checkUpdates": "Check for Updates…",
   "menu.about": "About Taut",
   "about.title": "About Taut",
-  "about.tagline": "A lightweight, local-first, seamless WYSIWYG Markdown desktop editor.",
+  "about.tagline": "A lightweight, local-first WYSIWYG Markdown editor.",
   "about.githubRepo": "GitHub",
   "about.releases": "Releases",
   "about.license": "Dual-licensed under MIT & Apache-2.0",

@@ -282,6 +282,7 @@ export function App() {
   }, [
     applyExternalSettings,
     initSettings,
+    openAbout,
     openSettings,
     openWorkspaceSearch,
     setPlatform,

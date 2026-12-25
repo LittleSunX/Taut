@@ -9,7 +9,7 @@
 <h1 align="center">Taut</h1>
 
 <p align="center">
-  <strong>轻量、本地优先、无割裂的所见即所得（WYSIWYG）Markdown 桌面编辑器</strong><br />
+  <strong>轻量、本地优先的所见即所得（WYSIWYG）Markdown 桌面编辑器</strong><br />
   基于 <strong>Tauri 2.0（Rust）</strong> · <strong>React 19</strong> · <strong>Milkdown（<code>@milkdown/kit</code>）</strong> · <strong>CodeMirror 6</strong> 构建
 </p>
 
