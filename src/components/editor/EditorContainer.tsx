@@ -1,4 +1,3 @@
-import { AlertTriangle, CheckCircle2, Code2, Image, Info, RefreshCw } from "lucide-react";
 import {
   forwardRef,
   lazy,
@@ -9,8 +8,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { TabBar } from "@/components/tabs/TabBar";
 import { useI18n } from "@/i18n/useI18n";
-import { openDocumentFromPath } from "@/services/document-actions";
 import { copyCurrentDocumentAsRichText } from "@/services/export-actions";
 import { savePastedImage } from "@/services/tauri-api";
 import { isLargeDocument, useEditorStore } from "@/stores/editorStore";
@@ -24,6 +23,7 @@ import {
   type TextMatch,
 } from "@/utils/text-search";
 import type { EditorCommandId, EditorCommandPayload } from "./editor-commands";
+import { EditorBanners } from "./EditorBanners";
 import {
   EditorContextMenu,
   type ContextMenuBlockTarget,
@@ -33,7 +33,6 @@ import { FindReplaceBar, type ActiveSearchPayload } from "./FindReplaceBar";
 import { InsertDialog, type InsertDialogKind } from "./InsertDialog";
 import type { SearchMatchSummary } from "./milkdown/searchHighlightPlugin";
 import type { SourceEditorHandle } from "./SourceEditor";
-import { TabBar } from "@/components/tabs/TabBar";
 import { WysiwygEditor, type WysiwygEditorHandle } from "./WysiwygEditor";
 
 const LazySourceEditor = lazy(() => import("./SourceEditor"));
@@ -484,154 +483,20 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
           onReplaceAll={handleReplaceAll}
         />
 
-        {/* Export / action status notice banner */}
-        {notice && (
-          <div
-            style={{ color: "var(--taut-text)" }}
-            className={`taut-no-print flex shrink-0 items-center justify-between gap-3 border-b px-4 py-1.5 text-xs ${
-              notice.kind === "error"
-                ? "border-red-500/35 bg-red-500/10"
-                : notice.kind === "success"
-                  ? "border-emerald-500/35 bg-emerald-500/10"
-                  : "border-blue-500/35 bg-blue-500/10"
-            }`}
-          >
-            <div className="flex items-center gap-2 truncate">
-              {notice.kind === "error" ? (
-                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-500" />
-              ) : notice.kind === "success" ? (
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-              ) : (
-                <Info className="h-3.5 w-3.5 shrink-0 text-blue-500" />
-              )}
-              <span className="truncate" title={notice.text}>
-                {notice.text}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => showNotice(null)}
-              className="shrink-0 rounded px-1.5 py-0.5 taut-hover"
-            >
-              {t("settings.close")}
-            </button>
-          </div>
-        )}
-
-        {/* External modification conflict banner */}
-        {externalConflict && filePath && (
-          <div
-            style={{ color: "var(--taut-text)" }}
-            className="taut-no-print flex shrink-0 items-center justify-between gap-3 border-b border-amber-500/35 bg-amber-500/10 px-4 py-2 text-xs"
-          >
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-500" />
-              <span>{t("conflict.externalModified")}</span>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setExternalConflict(null);
-                  void openDocumentFromPath(filePath, { forceReload: true });
-                }}
-                className="flex items-center gap-1 rounded bg-amber-600 px-2.5 py-1 font-medium text-white transition-colors hover:bg-amber-700"
-              >
-                <RefreshCw className="h-3 w-3" />
-                <span>{t("conflict.reload")}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setExternalConflict(null)}
-                style={{ borderColor: "var(--taut-border)" }}
-                className="taut-hover rounded border px-2.5 py-1 font-medium transition-colors"
-              >
-                {t("conflict.keepCurrent")}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Friendly image paste feedback notice */}
-        {imageNotice && (
-          <div
-            style={{ color: "var(--taut-text)" }}
-            className="taut-no-print flex shrink-0 items-center justify-between gap-3 border-b border-amber-500/35 bg-amber-500/10 px-4 py-1.5 text-xs"
-          >
-            <div className="flex items-center gap-2">
-              <Image className="h-3.5 w-3.5 shrink-0 text-amber-500" />
-              <span>{imageNotice}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setImageNotice(null)}
-              className="taut-hover rounded px-1.5 py-0.5"
-            >
-              {t("settings.close")}
-            </button>
-          </div>
-        )}
-
-        {/* Friendly auto-source notice when a huge document opened safely in Source Mode */}
-        {showAutoSourceBanner && (
-          <div
-            style={{ color: "var(--taut-text)" }}
-            className="taut-no-print flex shrink-0 items-center justify-between gap-3 border-b border-blue-500/35 bg-blue-500/10 px-4 py-2 text-xs"
-          >
-            <div className="flex items-center gap-2">
-              <Code2 className="h-3.5 w-3.5 shrink-0 text-blue-500" />
-              <span>{t("editor.largeFileAutoSource", { lines: lineCount })}</span>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setMode("wysiwyg")}
-                style={{ borderColor: "var(--taut-border)" }}
-                className="taut-hover rounded border px-2.5 py-1 font-medium"
-              >
-                {t("editor.switchToWysiwyg")}
-              </button>
-              <button
-                type="button"
-                onClick={() => setDismissedLargeDocVersion(documentVersion)}
-                style={{ borderColor: "var(--taut-border)" }}
-                className="taut-hover rounded border px-2 py-1"
-              >
-                {t("settings.close")}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Friendly large-document recommendation banner (> 10,000 lines or > 512KB) */}
-        {showLargeDocPrompt && (
-          <div
-            style={{ color: "var(--taut-text)" }}
-            className="taut-no-print flex shrink-0 items-center justify-between gap-3 border-b border-blue-500/35 bg-blue-500/10 px-4 py-2 text-xs"
-          >
-            <div className="flex items-center gap-2">
-              <Code2 className="h-3.5 w-3.5 shrink-0 text-blue-500" />
-              <span>{t("editor.largeFileHint", { lines: lineCount })}</span>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setMode("source")}
-                className="rounded bg-blue-600 px-2.5 py-1 font-medium text-white transition-colors hover:bg-blue-700"
-              >
-                {t("editor.switchToSource")}
-              </button>
-              <button
-                type="button"
-                onClick={() => setDismissedLargeDocVersion(documentVersion)}
-                style={{ borderColor: "var(--taut-border)" }}
-                className="taut-hover rounded border px-2 py-1"
-              >
-                {t("settings.close")}
-              </button>
-            </div>
-          </div>
-        )}
+        <EditorBanners
+          notice={notice}
+          onDismissNotice={() => showNotice(null)}
+          externalConflict={externalConflict}
+          filePath={filePath}
+          onDismissConflict={() => setExternalConflict(null)}
+          imageNotice={imageNotice}
+          onDismissImageNotice={() => setImageNotice(null)}
+          showAutoSourceBanner={showAutoSourceBanner}
+          showLargeDocPrompt={showLargeDocPrompt}
+          lineCount={lineCount}
+          onSwitchMode={setMode}
+          onDismissLargeDocBanner={() => setDismissedLargeDocVersion(documentVersion)}
+        />
 
         {/* Main editor surface */}
         {mode === "wysiwyg" ? (
