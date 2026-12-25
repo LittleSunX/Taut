@@ -9,6 +9,7 @@ use std::time::{Duration, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::state::AppState;
+use crate::sync_ext::lock_or_recover;
 
 const DEBOUNCE_DURATION: Duration = Duration::from_millis(300);
 
@@ -110,7 +111,7 @@ impl WatcherManager {
         parent: PathBuf,
     ) -> Result<(), String> {
         {
-            let guard = self.watchers.lock().expect("poisoned lock");
+            let guard = lock_or_recover(&self.watchers);
             if let Some(active) = guard.get(&window_label) {
                 if active.is_workspace && parent.starts_with(&active.root) {
                     return Ok(());
@@ -124,13 +125,13 @@ impl WatcherManager {
     }
 
     pub fn unwatch_window(&self, window_label: &str) {
-        let mut guard = self.watchers.lock().expect("poisoned lock");
+        let mut guard = lock_or_recover(&self.watchers);
         guard.remove(window_label);
     }
 
     #[cfg(test)]
     fn active_watcher_count(&self) -> usize {
-        self.watchers.lock().expect("poisoned lock").len()
+        lock_or_recover(&self.watchers).len()
     }
 
     fn start_watching(
@@ -205,7 +206,7 @@ impl WatcherManager {
             .watch(&root, mode)
             .map_err(|e| format!("Failed to watch directory: {e}"))?;
 
-        let mut guard = self.watchers.lock().expect("poisoned lock");
+        let mut guard = lock_or_recover(&self.watchers);
         guard.insert(
             window_label,
             ActiveWatcher {

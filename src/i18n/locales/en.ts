@@ -329,6 +329,18 @@ export const en = {
   "image.deleteAndTrash": "Remove & Move File to Trash",
   "image.altPlaceholder": "Alternative text (Alt)",
   "image.srcPlaceholder": "./assets/image.png or https://…",
+  "errorBoundary.editorTitle": "The editor encountered an unexpected error",
+  "errorBoundary.editorHint":
+    "Your document content is still safely kept in memory. You can switch to Source Mode to continue editing, copy the raw Markdown, or reload the editor.",
+  "errorBoundary.switchToSource": "Switch to Source Mode",
+  "errorBoundary.copyMarkdown": "Copy Raw Markdown",
+  "errorBoundary.copied": "Copied to Clipboard",
+  "errorBoundary.reloadEditor": "Reload Editor",
+  "errorBoundary.appTitle": "Taut encountered an unexpected error",
+  "errorBoundary.appHint":
+    "You can copy your current document text below before reloading the window.",
+  "errorBoundary.reloadApp": "Reload Window",
+  "errorBoundary.details": "Error details",
 } as const;
 
 export type TranslationKey = keyof typeof en;

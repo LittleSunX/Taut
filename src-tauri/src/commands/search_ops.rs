@@ -9,6 +9,7 @@ use std::time::Instant;
 use tauri::State;
 
 use crate::state::AppState;
+use crate::sync_ext::lock_or_recover;
 
 const MAX_SEARCH_RESULTS: usize = 500;
 const MAX_LINE_PREVIEW_CHARS: usize = 220;
@@ -213,7 +214,7 @@ pub fn search_workspace_inner(
             }
 
             if !local_matches.is_empty() {
-                let mut guard = matches_buf.lock().expect("poisoned lock");
+                let mut guard = lock_or_recover(&matches_buf);
                 for item in local_matches {
                     if guard.len() >= max_results {
                         truncated_flag.store(true, Ordering::Relaxed);
@@ -227,10 +228,10 @@ pub fn search_workspace_inner(
         })
     });
 
-    let mut results = Arc::try_unwrap(matches_buf)
-        .expect("unique arc")
-        .into_inner()
-        .expect("poisoned lock");
+    let mut results = match Arc::try_unwrap(matches_buf) {
+        Ok(mutex) => mutex.into_inner().unwrap_or_else(|err| err.into_inner()),
+        Err(shared) => lock_or_recover(&shared).clone(),
+    };
 
     results.sort_by(|a, b| {
         a.relative_path

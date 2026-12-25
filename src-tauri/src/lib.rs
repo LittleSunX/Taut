@@ -2,6 +2,7 @@ mod commands;
 mod menu;
 mod protocol;
 mod state;
+mod sync_ext;
 mod watcher;
 mod window;
 

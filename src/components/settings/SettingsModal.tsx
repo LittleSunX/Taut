@@ -17,7 +17,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { LocaleSetting, TranslationKey } from "@/i18n";
 import { useI18n } from "@/i18n/useI18n";
 import {
@@ -245,12 +245,12 @@ export function SettingsModal() {
       .catch(() => setUserThemes([]));
   };
 
-  const runPandocCheck = (pathOverride?: string) => {
+  const runPandocCheck = useCallback((targetPath: string) => {
     setCheckingPandoc(true);
-    void detectPandoc(pathOverride ?? pandocDraft)
+    void detectPandoc(targetPath)
       .then(setPandocInfo)
       .finally(() => setCheckingPandoc(false));
-  };
+  }, []);
 
   useEffect(() => {
     if (!settingsOpen) return;
@@ -270,8 +270,7 @@ export function SettingsModal() {
     if (settingsOpen && activeTab === "export" && !pandocInfo) {
       runPandocCheck(pandocPath);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, settingsOpen]);
+  }, [activeTab, pandocInfo, pandocPath, runPandocCheck, settingsOpen]);
 
   if (!settingsOpen) {
     return null;

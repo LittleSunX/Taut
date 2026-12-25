@@ -4,6 +4,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, RwLock};
 use std::time::{Duration, Instant};
 
+use crate::sync_ext::{lock_or_recover, read_or_recover, write_or_recover};
+
 const SELF_WRITE_TTL: Duration = Duration::from_millis(500);
 
 #[derive(Debug, PartialEq, Eq)]
@@ -40,7 +42,7 @@ impl AppState {
         if !canonical.is_dir() {
             return Err("Path is not a directory".to_string());
         }
-        let mut roots = self.authorized_roots.write().expect("poisoned lock");
+        let mut roots = write_or_recover(&self.authorized_roots);
         if !roots.iter().any(|existing| existing == &canonical) {
             roots.push(canonical.clone());
         }
@@ -54,7 +56,7 @@ impl AppState {
         if !canonical.is_file() {
             return Err("Path is not a file".to_string());
         }
-        let mut files = self.authorized_files.write().expect("poisoned lock");
+        let mut files = write_or_recover(&self.authorized_files);
         files.insert(canonical.clone());
         Ok(canonical)
     }
@@ -74,7 +76,7 @@ impl AppState {
             return Err("Parent path is not a directory".to_string());
         }
         let normalized_target = canonical_parent.join(file_name);
-        let mut files = self.authorized_files.write().expect("poisoned lock");
+        let mut files = write_or_recover(&self.authorized_files);
         files.insert(normalized_target.clone());
         Ok(normalized_target)
     }
@@ -84,13 +86,13 @@ impl AppState {
             return false;
         };
 
-        let files = self.authorized_files.read().expect("poisoned lock");
+        let files = read_or_recover(&self.authorized_files);
         if files.contains(&canonical) {
             return true;
         }
         drop(files);
 
-        let roots = self.authorized_roots.read().expect("poisoned lock");
+        let roots = read_or_recover(&self.authorized_roots);
         roots.iter().any(|root| canonical.starts_with(root))
     }
 
@@ -110,19 +112,19 @@ impl AppState {
         };
         let normalized_target = canonical_parent.join(file_name);
 
-        let files = self.authorized_files.read().expect("poisoned lock");
+        let files = read_or_recover(&self.authorized_files);
         if files.contains(&normalized_target) {
             return true;
         }
         drop(files);
 
-        let roots = self.authorized_roots.read().expect("poisoned lock");
+        let roots = read_or_recover(&self.authorized_roots);
         roots.iter().any(|root| normalized_target.starts_with(root))
     }
 
     pub fn record_self_write(&self, path: &Path) {
         let key = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-        let mut guard = self.self_write_guard.lock().expect("poisoned lock");
+        let mut guard = lock_or_recover(&self.self_write_guard);
         let now = Instant::now();
         guard.retain(|_, recorded_at| now.saturating_duration_since(*recorded_at) < SELF_WRITE_TTL);
         guard.insert(key, now);
@@ -130,7 +132,7 @@ impl AppState {
 
     pub fn is_recent_self_write(&self, path: &Path) -> bool {
         let key = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-        let mut guard = self.self_write_guard.lock().expect("poisoned lock");
+        let mut guard = lock_or_recover(&self.self_write_guard);
         let now = Instant::now();
         guard.retain(|_, recorded_at| now.saturating_duration_since(*recorded_at) < SELF_WRITE_TTL);
         guard.contains_key(&key)
@@ -146,7 +148,7 @@ impl AppState {
         if !canonical.is_dir() {
             return Err("Asset root path is not a directory".to_string());
         }
-        let mut map = self.asset_roots.write().expect("poisoned lock");
+        let mut map = write_or_recover(&self.asset_roots);
         if let Some((token, _)) = map.iter().find(|(_, existing)| *existing == &canonical) {
             return Ok(token.clone());
         }
@@ -166,7 +168,7 @@ impl AppState {
         }
 
         let root = {
-            let map = self.asset_roots.read().expect("poisoned lock");
+            let map = read_or_recover(&self.asset_roots);
             map.get(token).cloned()
         }
         .ok_or(AssetResolveError::Forbidden("unregistered asset token"))?;
@@ -206,14 +208,14 @@ impl AppState {
     }
 
     pub fn push_pending_open_file(&self, path: String) {
-        let mut queue = self.pending_open_files.lock().expect("poisoned lock");
+        let mut queue = lock_or_recover(&self.pending_open_files);
         if !queue.contains(&path) {
             queue.push(path);
         }
     }
 
     pub fn take_pending_open_files(&self) -> Vec<String> {
-        let mut queue = self.pending_open_files.lock().expect("poisoned lock");
+        let mut queue = lock_or_recover(&self.pending_open_files);
         std::mem::take(&mut *queue)
     }
 }

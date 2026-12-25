@@ -327,4 +327,15 @@ export const zhCN: TranslationMessages = {
   "image.deleteAndTrash": "移除并将本地文件移入回收站",
   "image.altPlaceholder": "替代文本（Alt）",
   "image.srcPlaceholder": "./assets/image.png 或 https://…",
+  "errorBoundary.editorTitle": "编辑器遇到意外异常",
+  "errorBoundary.editorHint":
+    "当前文档内容仍安全保留在内存中，你可以切换到源码模式继续编辑、一键复制 Markdown 原文，或重新加载编辑器。",
+  "errorBoundary.switchToSource": "切换到源码模式",
+  "errorBoundary.copyMarkdown": "复制 Markdown 原文",
+  "errorBoundary.copied": "已复制到剪贴板",
+  "errorBoundary.reloadEditor": "重新加载编辑器",
+  "errorBoundary.appTitle": "Taut 遇到意外异常",
+  "errorBoundary.appHint": "你可以先复制当前文档内容，再重新加载窗口恢复使用。",
+  "errorBoundary.reloadApp": "重新加载窗口",
+  "errorBoundary.details": "错误详情",
 };

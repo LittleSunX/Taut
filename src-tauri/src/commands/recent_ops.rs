@@ -7,6 +7,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::commands::fs_ops::atomic_write_bytes;
 use crate::state::AppState;
+use crate::sync_ext::lock_or_recover;
 
 const RECENT_FILE_NAME: &str = "recent.json";
 const MAX_RECENT_FILES: usize = 12;
@@ -116,7 +117,7 @@ fn prune_missing(data: &mut RecentStoreData) -> bool {
 }
 
 fn record_file_at(store_path: &Path, path_str: &str) -> Result<RecentStoreData, String> {
-    let _guard = store_lock().lock().expect("poisoned lock");
+    let _guard = lock_or_recover(store_lock());
     let mut data = read_store_unlocked(store_path);
     let path = Path::new(path_str);
     let entry = RecentEntry {
@@ -135,7 +136,7 @@ fn record_file_at(store_path: &Path, path_str: &str) -> Result<RecentStoreData, 
 }
 
 fn record_workspace_at(store_path: &Path, path_str: &str) -> Result<RecentStoreData, String> {
-    let _guard = store_lock().lock().expect("poisoned lock");
+    let _guard = lock_or_recover(store_lock());
     let mut data = read_store_unlocked(store_path);
     let path = Path::new(path_str);
     let entry = RecentEntry {
@@ -154,7 +155,7 @@ fn record_workspace_at(store_path: &Path, path_str: &str) -> Result<RecentStoreD
 }
 
 fn get_recent_at(store_path: &Path) -> RecentStoreData {
-    let _guard = store_lock().lock().expect("poisoned lock");
+    let _guard = lock_or_recover(store_lock());
     let mut data = read_store_unlocked(store_path);
     if prune_missing(&mut data) {
         let _ = write_store_unlocked(store_path, &data);
@@ -163,7 +164,7 @@ fn get_recent_at(store_path: &Path) -> RecentStoreData {
 }
 
 fn clear_recent_at(store_path: &Path) -> Result<RecentStoreData, String> {
-    let _guard = store_lock().lock().expect("poisoned lock");
+    let _guard = lock_or_recover(store_lock());
     let empty = RecentStoreData::default();
     write_store_unlocked(store_path, &empty)?;
     Ok(empty)
@@ -191,7 +192,7 @@ fn authorize_recent_file_at(
     }
 
     let trusted = {
-        let _guard = store_lock().lock().expect("poisoned lock");
+        let _guard = lock_or_recover(store_lock());
         let data = read_store_unlocked(store_path);
         data.files
             .iter()
@@ -236,7 +237,7 @@ fn authorize_recent_workspace_at(
     }
 
     let trusted = {
-        let _guard = store_lock().lock().expect("poisoned lock");
+        let _guard = lock_or_recover(store_lock());
         let data = read_store_unlocked(store_path);
         data.workspaces
             .iter()

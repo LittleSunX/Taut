@@ -1,6 +1,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useRef } from "react";
 import { AboutModal } from "@/components/about/AboutModal";
+import { EditorErrorBoundary } from "@/components/common/ErrorBoundary";
 import { isEditorCommandId } from "@/components/editor/editor-commands";
 import { EditorContainer, type EditorContainerHandle } from "@/components/editor/EditorContainer";
 import { QuickOpenModal } from "@/components/quick-open/QuickOpenModal";
@@ -716,7 +717,9 @@ export function App() {
             onSelectSearchMatch={(matchPath, line) => void handleSelectSearchMatch(matchPath, line)}
           />
         )}
-        <EditorContainer ref={editorRef} />
+        <EditorErrorBoundary>
+          <EditorContainer ref={editorRef} />
+        </EditorErrorBoundary>
       </div>
 
       <Statusbar />
