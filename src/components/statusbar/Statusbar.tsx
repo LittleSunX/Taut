@@ -11,9 +11,7 @@ export function Statusbar() {
   const hasBom = useEditorStore((s) => s.hasBom);
   const saveStatus = useEditorStore((s) => s.saveStatus);
   const saveError = useEditorStore((s) => s.saveError);
-  const mode = useEditorStore((s) => s.mode);
   const setLineEnding = useEditorStore((s) => s.setLineEnding);
-  const toggleMode = useEditorStore((s) => s.toggleMode);
   const openSettings = useSettingsStore((s) => s.openSettings);
   const skippedUpdateVersion = useSettingsStore((s) => s.skippedUpdateVersion);
 
@@ -92,14 +90,6 @@ export function Statusbar() {
           className="rounded px-1.5 py-0.5 uppercase transition-colors taut-hover"
         >
           {lineEnding}
-        </button>
-
-        <button
-          type="button"
-          onClick={toggleMode}
-          className="rounded px-1.5 py-0.5 transition-colors taut-hover"
-        >
-          {mode === "wysiwyg" ? t("status.modeWysiwyg") : t("status.modeSource")}
         </button>
       </div>
     </footer>

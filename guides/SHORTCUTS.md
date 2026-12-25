@@ -14,6 +14,7 @@ This guide lists the keyboard shortcuts available in Taut across Windows, Linux,
 | New Window            | `Ctrl + Shift + N` | `⌘ + Shift + N` |
 | Open File             | `Ctrl + O`         | `⌘ + O`         |
 | Open Workspace Folder | `Ctrl + Shift + O` | `⌘ + Shift + O` |
+| Quick Open            | `Ctrl + E`         | `⌘ + E`         |
 | Save                  | `Ctrl + S`         | `⌘ + S`         |
 | Save As               | `Ctrl + Shift + S` | `⌘ + Shift + S` |
 | Print / Export PDF    | `Ctrl + P`         | `⌘ + P`         |

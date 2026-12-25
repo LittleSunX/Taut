@@ -6,6 +6,7 @@ use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
+use crate::commands::recent_ops;
 use crate::state::AppState;
 use crate::watcher::WatcherManager;
 
@@ -383,6 +384,7 @@ pub async fn open_workspace(
     .map_err(|e| format!("Workspace scan task failed: {e}"))??;
 
     watcher.watch_workspace(&app, window.label().to_string(), canonical)?;
+    recent_ops::record_recent_workspace(&app, &tree.path);
     Ok(tree)
 }
 

@@ -9,6 +9,7 @@ use tauri_plugin_dialog::{
 };
 use tempfile::NamedTempFile;
 
+use crate::commands::recent_ops;
 use crate::state::AppState;
 
 const UTF8_BOM: &[u8; 3] = b"\xEF\xBB\xBF";
@@ -355,7 +356,9 @@ pub async fn confirm_unsaved_changes(
 pub async fn read_markdown(app: AppHandle, path: String) -> Result<DocumentPayload, String> {
     tokio::task::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        read_markdown_inner(&state, Path::new(&path))
+        let payload = read_markdown_inner(&state, Path::new(&path))?;
+        recent_ops::record_recent_file(&app, &payload.path);
+        Ok(payload)
     })
     .await
     .map_err(|e| format!("Read task failed: {e}"))?
@@ -371,7 +374,9 @@ pub async fn save_markdown(
 ) -> Result<SaveResult, String> {
     tokio::task::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        save_markdown_inner(&state, Path::new(&path), &content, line_ending, has_bom)
+        let result = save_markdown_inner(&state, Path::new(&path), &content, line_ending, has_bom)?;
+        recent_ops::record_recent_file(&app, &result.path);
+        Ok(result)
     })
     .await
     .map_err(|e| format!("Save task failed: {e}"))?

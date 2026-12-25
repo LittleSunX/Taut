@@ -1,5 +1,7 @@
 import type { TranslationKey } from "@/i18n";
 import {
+  authorizeRecentFile,
+  authorizeRecentWorkspace,
   confirmUnsavedChanges,
   isTauriRuntime,
   openNewWindow,
@@ -12,8 +14,10 @@ import {
   watchStandaloneFile,
 } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
+import { useRecentStore } from "@/stores/recentStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { normalizePathForCompare } from "@/utils/file-tree";
 
 type TranslateFn = (key: TranslationKey, params?: Record<string, string | number>) => string;
 
@@ -160,6 +164,24 @@ export async function openDocumentWithGuard(t: TranslateFn): Promise<boolean> {
   return openDocumentFromPath(targetPath);
 }
 
+export async function openWorkspaceFromPath(
+  folder: string,
+  options?: { openSidebar?: boolean },
+): Promise<boolean> {
+  try {
+    const tree = await openWorkspace(folder);
+    const ws = useWorkspaceStore.getState();
+    ws.setWorkspace(tree);
+    if (options?.openSidebar) {
+      ws.setActiveTab("files");
+      await useSettingsStore.getState().setSidebarOpen(true);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function openWorkspaceWithDialog(t: TranslateFn): Promise<boolean> {
   if (!isTauriRuntime()) {
     return false;
@@ -168,12 +190,87 @@ export async function openWorkspaceWithDialog(t: TranslateFn): Promise<boolean> 
   if (!folder) {
     return false;
   }
-  const tree = await openWorkspace(folder);
-  const ws = useWorkspaceStore.getState();
-  ws.setWorkspace(tree);
-  ws.setActiveTab("files");
-  await useSettingsStore.getState().setSidebarOpen(true);
-  return true;
+  return openWorkspaceFromPath(folder, { openSidebar: true });
+}
+
+export async function openRecentFileWithGuard(path: string, t: TranslateFn): Promise<boolean> {
+  if (!isTauriRuntime()) {
+    return false;
+  }
+  const state = useEditorStore.getState();
+  if (state.filePath && normalizePathForCompare(state.filePath) === normalizePathForCompare(path)) {
+    if (!state.isDirty) {
+      return true;
+    }
+  }
+  const canProceed = await confirmDiscardIfDirty(t);
+  if (!canProceed) {
+    return false;
+  }
+  try {
+    const authorized = await authorizeRecentFile(path);
+    return await openDocumentFromPath(authorized);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    useEditorStore.getState().setSaveStatus("error", message);
+    void useRecentStore.getState().refreshRecent();
+    return false;
+  }
+}
+
+export async function openRecentFileInNewWindow(path: string): Promise<boolean> {
+  if (!isTauriRuntime()) {
+    return false;
+  }
+  try {
+    const authorized = await authorizeRecentFile(path);
+    await openNewWindow(authorized);
+    return true;
+  } catch {
+    void useRecentStore.getState().refreshRecent();
+    return false;
+  }
+}
+
+export async function openRecentWorkspace(path: string): Promise<boolean> {
+  if (!isTauriRuntime()) {
+    return false;
+  }
+  try {
+    const authorized = await authorizeRecentWorkspace(path);
+    return await openWorkspaceFromPath(authorized, { openSidebar: true });
+  } catch {
+    void useRecentStore.getState().refreshRecent();
+    return false;
+  }
+}
+
+export async function restorePreviousSessionIfEnabled(): Promise<void> {
+  if (!isTauriRuntime()) {
+    return;
+  }
+  const recent = await useRecentStore.getState().refreshRecent();
+  if (!useSettingsStore.getState().restoreLastSession) {
+    return;
+  }
+
+  if (recent.lastWorkspace) {
+    try {
+      const authorizedWs = await authorizeRecentWorkspace(recent.lastWorkspace);
+      await openWorkspaceFromPath(authorizedWs, { openSidebar: false });
+    } catch {
+      // Ignore if last workspace was moved or disconnected.
+    }
+  }
+
+  if (recent.lastFile) {
+    try {
+      const authorizedFile = await authorizeRecentFile(recent.lastFile);
+      await openDocumentFromPath(authorizedFile);
+    } catch {
+      // Ignore if last file was moved or deleted.
+    }
+  }
 }
 
 /**

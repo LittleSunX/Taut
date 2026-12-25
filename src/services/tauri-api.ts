@@ -66,6 +66,19 @@ export interface FileNode {
   children?: FileNode[];
 }
 
+export interface RecentEntry {
+  path: string;
+  name: string;
+  lastOpenedMs: number;
+}
+
+export interface RecentStoreData {
+  files: RecentEntry[];
+  workspaces: RecentEntry[];
+  lastFile: string | null;
+  lastWorkspace: string | null;
+}
+
 export interface TreeChangedPayload {
   root: string;
   paths: string[];
@@ -356,4 +369,42 @@ export async function onActiveFileModified(
   return listen<ActiveFileModifiedPayload>("fs:active-file-modified", (event) =>
     handler(event.payload),
   );
+}
+
+const EMPTY_RECENT: RecentStoreData = {
+  files: [],
+  workspaces: [],
+  lastFile: null,
+  lastWorkspace: null,
+};
+
+export async function getRecentItems(): Promise<RecentStoreData> {
+  if (!isTauriRuntime()) {
+    return { ...EMPTY_RECENT, files: [], workspaces: [] };
+  }
+  return invoke<RecentStoreData>("get_recent_items");
+}
+
+export async function clearRecentItems(): Promise<RecentStoreData> {
+  if (!isTauriRuntime()) {
+    return { ...EMPTY_RECENT, files: [], workspaces: [] };
+  }
+  return invoke<RecentStoreData>("clear_recent_items");
+}
+
+export async function authorizeRecentFile(path: string): Promise<string> {
+  return invoke<string>("authorize_recent_file", { path });
+}
+
+export async function authorizeRecentWorkspace(path: string): Promise<string> {
+  return invoke<string>("authorize_recent_workspace", { path });
+}
+
+export async function onRecentUpdated(
+  handler: (payload: RecentStoreData) => void,
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) {
+    return () => {};
+  }
+  return listen<RecentStoreData>("recent:updated", (event) => handler(event.payload));
 }

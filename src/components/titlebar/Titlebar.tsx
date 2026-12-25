@@ -1,13 +1,17 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   AlignCenterVertical,
+  ChevronRight,
+  Clock,
   Code2,
   Copy,
   FilePlus2,
   Focus,
+  FolderOpen,
   Minus,
   PanelLeft,
   Square,
+  Trash2,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -16,6 +20,8 @@ import { useI18n } from "@/i18n/useI18n";
 import {
   createNewDocumentWithGuard,
   openDocumentWithGuard,
+  openRecentFileWithGuard,
+  openRecentWorkspace,
   openWorkspaceWithDialog,
   saveCurrentDocument,
   saveDocumentAs,
@@ -33,6 +39,7 @@ import {
   openExternalLink,
 } from "@/services/updater-actions";
 import { useEditorStore } from "@/stores/editorStore";
+import { useRecentStore } from "@/stores/recentStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 
 type MenuGroupKey = "file" | "edit" | "paragraph" | "format" | "view" | "help";
@@ -49,7 +56,12 @@ interface MenuSeparator {
   type: "separator";
 }
 
-type MenuItem = MenuEntry | MenuSeparator;
+interface MenuRecentSubmenu {
+  type: "recent-submenu";
+  label: string;
+}
+
+type MenuItem = MenuEntry | MenuSeparator | MenuRecentSubmenu;
 
 export interface TitlebarProps {
   onOpenFind: () => void;
@@ -79,12 +91,25 @@ export function Titlebar({
   const toggleSidebarOpen = useSettingsStore((s) => s.toggleSidebarOpen);
   const openSettings = useSettingsStore((s) => s.openSettings);
   const openAbout = useSettingsStore((s) => s.openAbout);
+  const openQuickOpen = useSettingsStore((s) => s.openQuickOpen);
+
+  const recentFiles = useRecentStore((s) => s.files);
+  const recentWorkspaces = useRecentStore((s) => s.workspaces);
+  const refreshRecent = useRecentStore((s) => s.refreshRecent);
+  const clearRecent = useRecentStore((s) => s.clearRecent);
 
   const { t, locale } = useI18n();
 
   const [isMaximized, setIsMaximized] = useState(false);
   const [openMenu, setOpenMenu] = useState<MenuGroupKey | null>(null);
+  const [recentSubmenuOpen, setRecentSubmenuOpen] = useState(false);
+  const [recentSubmenuPos, setRecentSubmenuPos] = useState<{ top: number; left: number }>({
+    top: 36,
+    left: 248,
+  });
   const menubarRef = useRef<HTMLDivElement | null>(null);
+  const recentTriggerRef = useRef<HTMLDivElement | null>(null);
+  const recentCloseTimerRef = useRef<number | null>(null);
 
   const isMac = platform === "macos";
   const inTauri = isTauriRuntime();
@@ -135,6 +160,55 @@ export function Titlebar({
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [openMenu]);
+
+  useEffect(() => {
+    if (openMenu === "file") {
+      void refreshRecent();
+    } else {
+      setRecentSubmenuOpen(false);
+    }
+  }, [openMenu, refreshRecent]);
+
+  useEffect(() => {
+    return () => {
+      if (recentCloseTimerRef.current !== null) {
+        window.clearTimeout(recentCloseTimerRef.current);
+      }
+    };
+  }, []);
+
+  const openRecentSubmenu = () => {
+    if (recentCloseTimerRef.current !== null) {
+      window.clearTimeout(recentCloseTimerRef.current);
+      recentCloseTimerRef.current = null;
+    }
+    const rect = recentTriggerRef.current?.getBoundingClientRect();
+    if (rect) {
+      const panelWidth = 288;
+      const left =
+        rect.right + panelWidth + 8 <= window.innerWidth
+          ? rect.right - 2
+          : Math.max(8, rect.left - panelWidth + 2);
+      const top = Math.min(rect.top - 4, Math.max(8, window.innerHeight - 360));
+      setRecentSubmenuPos({ top, left });
+    }
+    setRecentSubmenuOpen(true);
+  };
+
+  const scheduleCloseRecentSubmenu = () => {
+    if (recentCloseTimerRef.current !== null) {
+      window.clearTimeout(recentCloseTimerRef.current);
+    }
+    recentCloseTimerRef.current = window.setTimeout(() => {
+      recentCloseTimerRef.current = null;
+      setRecentSubmenuOpen(false);
+    }, 140);
+  };
+
+  const closeAllMenus = () => {
+    setRecentSubmenuOpen(false);
+    setOpenMenu(null);
+  };
 
   const handleMinimize = () => {
     if (inTauri) void getCurrentWindow().minimize();
@@ -208,6 +282,16 @@ export function Titlebar({
           label: t("menu.openFolder"),
           shortcut: `${modKey}+Shift+O`,
           action: () => runAction(() => void openWorkspaceWithDialog(t)),
+        },
+        {
+          type: "item",
+          label: t("menu.quickOpen"),
+          shortcut: `${modKey}+E`,
+          action: () => runAction(() => openQuickOpen()),
+        },
+        {
+          type: "recent-submenu",
+          label: t("menu.openRecent"),
         },
         { type: "separator" },
         {
@@ -626,12 +710,152 @@ export function Titlebar({
                             className="my-1 border-t"
                             style={{ borderColor: "var(--taut-border)" }}
                           />
+                        ) : item.type === "recent-submenu" ? (
+                          <div
+                            key={`${group.key}-recent-submenu`}
+                            ref={recentTriggerRef}
+                            onMouseEnter={openRecentSubmenu}
+                            onMouseLeave={scheduleCloseRecentSubmenu}
+                          >
+                            <button
+                              type="button"
+                              role="menuitem"
+                              aria-haspopup="menu"
+                              aria-expanded={recentSubmenuOpen}
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={openRecentSubmenu}
+                              style={{
+                                backgroundColor: recentSubmenuOpen
+                                  ? "var(--taut-bg-hover)"
+                                  : "transparent",
+                              }}
+                              className="flex w-full items-center justify-between gap-4 px-3 py-1.5 text-left text-xs transition-colors taut-hover"
+                            >
+                              <span className="flex items-center gap-2 truncate">
+                                <span className="inline-block w-3 text-center text-[11px] opacity-80" />
+                                <span className="truncate">{item.label}</span>
+                              </span>
+                              <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                            </button>
+
+                            {recentSubmenuOpen && (
+                              <div
+                                role="menu"
+                                onMouseEnter={openRecentSubmenu}
+                                onMouseLeave={scheduleCloseRecentSubmenu}
+                                style={{
+                                  top: recentSubmenuPos.top,
+                                  left: recentSubmenuPos.left,
+                                  backgroundColor: "var(--taut-bg)",
+                                  borderColor: "var(--taut-border)",
+                                  color: "var(--taut-text)",
+                                }}
+                                className="fixed z-50 max-h-[70vh] w-72 overflow-y-auto rounded-md border py-1 shadow-xl"
+                              >
+                                {recentFiles.length === 0 && recentWorkspaces.length === 0 ? (
+                                  <div
+                                    className="px-3 py-2 text-xs"
+                                    style={{ color: "var(--taut-text-muted)" }}
+                                  >
+                                    {t("menu.noRecentItems")}
+                                  </div>
+                                ) : (
+                                  <>
+                                    {recentFiles.length > 0 && (
+                                      <>
+                                        <div
+                                          className="px-3 pb-1 pt-1 text-[10px] font-medium uppercase tracking-wider"
+                                          style={{ color: "var(--taut-text-muted)" }}
+                                        >
+                                          {t("menu.recentFiles")}
+                                        </div>
+                                        {recentFiles.map((entry) => (
+                                          <button
+                                            key={`recent-file-${entry.path}`}
+                                            type="button"
+                                            role="menuitem"
+                                            title={entry.path}
+                                            onMouseDown={(e) => e.preventDefault()}
+                                            onClick={() => {
+                                              closeAllMenus();
+                                              void openRecentFileWithGuard(entry.path, t);
+                                            }}
+                                            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors taut-hover"
+                                          >
+                                            <Clock className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                                            <span className="truncate">{entry.name}</span>
+                                          </button>
+                                        ))}
+                                      </>
+                                    )}
+
+                                    {recentFiles.length > 0 && recentWorkspaces.length > 0 && (
+                                      <div
+                                        className="my-1 border-t"
+                                        style={{ borderColor: "var(--taut-border)" }}
+                                      />
+                                    )}
+
+                                    {recentWorkspaces.length > 0 && (
+                                      <>
+                                        <div
+                                          className="px-3 pb-1 pt-1 text-[10px] font-medium uppercase tracking-wider"
+                                          style={{ color: "var(--taut-text-muted)" }}
+                                        >
+                                          {t("menu.recentWorkspaces")}
+                                        </div>
+                                        {recentWorkspaces.map((entry) => (
+                                          <button
+                                            key={`recent-ws-${entry.path}`}
+                                            type="button"
+                                            role="menuitem"
+                                            title={entry.path}
+                                            onMouseDown={(e) => e.preventDefault()}
+                                            onClick={() => {
+                                              closeAllMenus();
+                                              void openRecentWorkspace(entry.path);
+                                            }}
+                                            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors taut-hover"
+                                          >
+                                            <FolderOpen className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                                            <span className="truncate">{entry.name}</span>
+                                          </button>
+                                        ))}
+                                      </>
+                                    )}
+
+                                    <div
+                                      className="my-1 border-t"
+                                      style={{ borderColor: "var(--taut-border)" }}
+                                    />
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      onMouseDown={(e) => e.preventDefault()}
+                                      onClick={() => {
+                                        closeAllMenus();
+                                        void clearRecent();
+                                      }}
+                                      className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors taut-hover"
+                                      style={{ color: "var(--taut-text-muted)" }}
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                                      <span className="truncate">{t("menu.clearRecent")}</span>
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            )}
+                          </div>
                         ) : (
                           <button
                             key={`${group.key}-${item.label}`}
                             type="button"
                             role="menuitem"
                             onMouseDown={(e) => e.preventDefault()}
+                            onMouseEnter={() => {
+                              if (recentSubmenuOpen) setRecentSubmenuOpen(false);
+                            }}
                             onClick={item.action}
                             className="flex w-full items-center justify-between gap-4 px-3 py-1.5 text-left text-xs transition-colors taut-hover"
                           >

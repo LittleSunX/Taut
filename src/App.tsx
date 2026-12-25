@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { AboutModal } from "@/components/about/AboutModal";
 import { isEditorCommandId } from "@/components/editor/editor-commands";
 import { EditorContainer, type EditorContainerHandle } from "@/components/editor/EditorContainer";
+import { QuickOpenModal } from "@/components/quick-open/QuickOpenModal";
 import { SettingsModal } from "@/components/settings/SettingsModal";
 import { Sidebar } from "@/components/sidebar/Sidebar";
 import { Statusbar } from "@/components/statusbar/Statusbar";
@@ -14,7 +15,10 @@ import {
   handleOsOpenedFile,
   openDocumentFromPath,
   openDocumentWithGuard,
+  openRecentFileWithGuard,
+  openRecentWorkspace,
   openWorkspaceWithDialog,
+  restorePreviousSessionIfEnabled,
   saveCurrentDocument,
   saveDocumentAs,
   saveDocumentToPath,
@@ -31,6 +35,7 @@ import {
   onActiveFileModified,
   onMenuAction,
   onOpenFileFromOs,
+  onRecentUpdated,
   onTreeChanged,
   openNewWindow,
   refreshWorkspaceTree,
@@ -43,6 +48,7 @@ import {
   openExternalLink,
 } from "@/services/updater-actions";
 import { useEditorStore } from "@/stores/editorStore";
+import { useRecentStore } from "@/stores/recentStore";
 import { subscribeSettingsChanges, useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import { normalizePathForCompare } from "@/utils/file-tree";
@@ -70,6 +76,8 @@ export function App() {
   const toggleSettings = useSettingsStore((s) => s.toggleSettings);
   const openSettings = useSettingsStore((s) => s.openSettings);
   const openAbout = useSettingsStore((s) => s.openAbout);
+  const openQuickOpen = useSettingsStore((s) => s.openQuickOpen);
+  const toggleQuickOpen = useSettingsStore((s) => s.toggleQuickOpen);
   const externalConflict = useWorkspaceStore((s) => s.externalConflict);
 
   const { t, locale } = useI18n();
@@ -117,23 +125,35 @@ export function App() {
 
       const queryFile = new URLSearchParams(window.location.search).get("file");
       if (queryFile) {
+        void useRecentStore.getState().refreshRecent();
         await openDocumentFromPath(queryFile);
         return;
       }
 
       const pendingFiles = await getPendingOpenFiles().catch(() => []);
-      if (!active || pendingFiles.length === 0) return;
+      if (!active) return;
 
-      const [first, ...rest] = pendingFiles;
-      await openDocumentFromPath(first);
-      for (const extraPath of rest) {
-        void openNewWindow(extraPath);
+      if (pendingFiles.length > 0) {
+        void useRecentStore.getState().refreshRecent();
+        const [first, ...rest] = pendingFiles;
+        await openDocumentFromPath(first);
+        for (const extraPath of rest) {
+          void openNewWindow(extraPath);
+        }
+        return;
+      }
+
+      if (isTauriRuntime() && getCurrentWindow().label === "main") {
+        await restorePreviousSessionIfEnabled();
+      } else {
+        void useRecentStore.getState().refreshRecent();
       }
     })();
 
     let unlistenMenu: (() => void) | undefined;
     let unlistenOsOpen: (() => void) | undefined;
     let unlistenSettings: (() => void) | undefined;
+    let unlistenRecent: (() => void) | undefined;
     let unlistenTree: (() => void) | undefined;
     let unlistenFileModified: (() => void) | undefined;
     let treeRefreshTimer: number | null = null;
@@ -149,6 +169,12 @@ export function App() {
           break;
         case "file.open_folder":
           void openWorkspaceWithDialog(tr);
+          break;
+        case "file.quick_open":
+          openQuickOpen();
+          break;
+        case "file.clear_recent":
+          void useRecentStore.getState().clearRecent();
           break;
         case "file.save":
           void saveCurrentDocument(tr);
@@ -215,6 +241,30 @@ export function App() {
           toggleTypewriterMode();
           break;
         default:
+          if (actionId.startsWith("file.recent_file:")) {
+            const idx = Number.parseInt(actionId.slice("file.recent_file:".length), 10);
+            void (async () => {
+              const store = useRecentStore.getState();
+              const data = store.loaded ? store : await store.refreshRecent();
+              const entry = Number.isInteger(idx) ? data.files[idx] : undefined;
+              if (entry) {
+                await openRecentFileWithGuard(entry.path, tr);
+              }
+            })();
+            break;
+          }
+          if (actionId.startsWith("file.recent_workspace:")) {
+            const idx = Number.parseInt(actionId.slice("file.recent_workspace:".length), 10);
+            void (async () => {
+              const store = useRecentStore.getState();
+              const data = store.loaded ? store : await store.refreshRecent();
+              const entry = Number.isInteger(idx) ? data.workspaces[idx] : undefined;
+              if (entry) {
+                await openRecentWorkspace(entry.path);
+              }
+            })();
+            break;
+          }
           if (isEditorCommandId(actionId)) {
             void editorRef.current?.executeCommand(actionId);
           }
@@ -234,6 +284,12 @@ export function App() {
       applyExternalSettings(patch);
     }).then((fn) => {
       unlistenSettings = fn;
+    });
+
+    void onRecentUpdated((data) => {
+      useRecentStore.getState().setRecentData(data);
+    }).then((fn) => {
+      unlistenRecent = fn;
     });
 
     void onTreeChanged((payload) => {
@@ -280,6 +336,7 @@ export function App() {
       unlistenMenu?.();
       unlistenOsOpen?.();
       unlistenSettings?.();
+      unlistenRecent?.();
       unlistenTree?.();
       unlistenFileModified?.();
     };
@@ -287,6 +344,7 @@ export function App() {
     applyExternalSettings,
     initSettings,
     openAbout,
+    openQuickOpen,
     openSettings,
     openWorkspaceSearch,
     setPlatform,
@@ -380,6 +438,11 @@ export function App() {
       if (!event.shiftKey && key === "o") {
         event.preventDefault();
         void openDocumentWithGuard(tr);
+        return;
+      }
+      if (!event.shiftKey && !event.altKey && key === "e") {
+        event.preventDefault();
+        toggleQuickOpen();
         return;
       }
       if (event.shiftKey && key === "s") {
@@ -506,7 +569,7 @@ export function App() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [openWorkspaceSearch, toggleMode, toggleSettings, toggleSidebarOpen]);
+  }, [openWorkspaceSearch, toggleMode, toggleQuickOpen, toggleSettings, toggleSidebarOpen]);
 
   // Delayed silent update check on launch (main window only, never interrupts cold start or typing).
   useEffect(() => {
@@ -612,6 +675,7 @@ export function App() {
       <Statusbar />
       <SettingsModal />
       <AboutModal />
+      <QuickOpenModal />
     </div>
   );
 }

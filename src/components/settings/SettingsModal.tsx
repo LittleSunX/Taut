@@ -4,6 +4,7 @@ import {
   Download,
   ExternalLink,
   FolderOpen,
+  History,
   Image,
   Keyboard,
   Languages,
@@ -65,6 +66,7 @@ const SHORTCUT_GROUPS: readonly {
       { labelKey: "menu.newWindow", keys: "{mod}+Shift+N" },
       { labelKey: "menu.open", keys: "{mod}+O" },
       { labelKey: "menu.openFolder", keys: "{mod}+Shift+O" },
+      { labelKey: "menu.quickOpen", keys: "{mod}+E" },
       { labelKey: "menu.save", keys: "{mod}+S" },
       { labelKey: "menu.saveAs", keys: "{mod}+Shift+S" },
       { labelKey: "menu.exportPdf", keys: "{mod}+P" },
@@ -134,6 +136,7 @@ export function SettingsModal() {
   const editorMaxWidth = useSettingsStore((s) => s.editorMaxWidth);
   const pandocPath = useSettingsStore((s) => s.pandocPath);
   const autoCheckUpdates = useSettingsStore((s) => s.autoCheckUpdates);
+  const restoreLastSession = useSettingsStore((s) => s.restoreLastSession);
   const skippedUpdateVersion = useSettingsStore((s) => s.skippedUpdateVersion);
   const setAutoSaveEnabled = useSettingsStore((s) => s.setAutoSaveEnabled);
   const setAutoSaveDelayMs = useSettingsStore((s) => s.setAutoSaveDelayMs);
@@ -143,6 +146,7 @@ export function SettingsModal() {
   const setEditorMaxWidth = useSettingsStore((s) => s.setEditorMaxWidth);
   const setPandocPath = useSettingsStore((s) => s.setPandocPath);
   const setAutoCheckUpdates = useSettingsStore((s) => s.setAutoCheckUpdates);
+  const setRestoreLastSession = useSettingsStore((s) => s.setRestoreLastSession);
   const platform = useEditorStore((s) => s.platform);
   const { t, localeSetting, setLocaleSetting } = useI18n();
 
@@ -382,6 +386,43 @@ export function SettingsModal() {
                       </select>
                     </div>
                   )}
+                </div>
+
+                <div className="border-t" style={{ borderColor: "var(--taut-border)" }} />
+
+                <div className="flex items-start justify-between gap-4">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="taut-restore-session-toggle"
+                      className="flex items-center gap-1.5 text-sm font-medium"
+                    >
+                      <History className="h-4 w-4 opacity-70" />
+                      <span>{t("settings.restoreSessionLabel")}</span>
+                    </label>
+                    <p
+                      className="text-xs leading-relaxed"
+                      style={{ color: "var(--taut-text-muted)" }}
+                    >
+                      {t("settings.restoreSessionDesc")}
+                    </p>
+                  </div>
+
+                  <button
+                    id="taut-restore-session-toggle"
+                    type="button"
+                    role="switch"
+                    aria-checked={restoreLastSession}
+                    onClick={() => void setRestoreLastSession(!restoreLastSession)}
+                    className={`relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                      restoreLastSession ? "bg-blue-600" : "bg-slate-400/60"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                        restoreLastSession ? "translate-x-4.5" : "translate-x-1"
+                      }`}
+                    />
+                  </button>
                 </div>
 
                 <div className="border-t" style={{ borderColor: "var(--taut-border)" }} />

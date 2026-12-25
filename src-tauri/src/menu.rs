@@ -1,11 +1,21 @@
 #[cfg(target_os = "macos")]
-use tauri::menu::{Menu, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
+use std::sync::{Mutex, OnceLock};
+#[cfg(target_os = "macos")]
+use tauri::menu::{Menu, PredefinedMenuItem};
+#[cfg(any(target_os = "macos", test))]
+use tauri::menu::{MenuItemBuilder, Submenu, SubmenuBuilder};
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
 use crate::state::AppState;
 use crate::window::create_document_window;
 
 pub const MENU_NEW_WINDOW: &str = "file.new_window";
+
+#[cfg(target_os = "macos")]
+static CURRENT_LOCALE: OnceLock<Mutex<String>> = OnceLock::new();
+
+#[cfg(any(target_os = "macos", test))]
+const MENU_CLEAR_RECENT: &str = "file.clear_recent";
 
 #[cfg(target_os = "macos")]
 const MENU_ABOUT: &str = "app.about";
@@ -25,6 +35,8 @@ const MENU_NEW_FILE: &str = "file.new";
 const MENU_OPEN_FILE: &str = "file.open";
 #[cfg(target_os = "macos")]
 const MENU_OPEN_FOLDER: &str = "file.open_folder";
+#[cfg(target_os = "macos")]
+const MENU_QUICK_OPEN: &str = "file.quick_open";
 #[cfg(target_os = "macos")]
 const MENU_SAVE_FILE: &str = "file.save";
 #[cfg(target_os = "macos")]
@@ -110,9 +122,72 @@ const MENU_TOGGLE_FOCUS: &str = "view.toggle_focus";
 #[cfg(target_os = "macos")]
 const MENU_TOGGLE_TYPEWRITER: &str = "view.toggle_typewriter";
 
+#[cfg(any(target_os = "macos", test))]
+fn build_recent_submenu(app: &AppHandle<Wry>, is_zh: bool) -> tauri::Result<Submenu<Wry>> {
+    let recent = crate::commands::recent_ops::get_recent_snapshot(app);
+    let mut builder = SubmenuBuilder::new(app, if is_zh { "最近打开" } else { "Open Recent" });
+
+    if recent.files.is_empty() && recent.workspaces.is_empty() {
+        builder = builder.item(
+            &MenuItemBuilder::with_id(
+                "file.recent_empty",
+                if is_zh {
+                    "暂无最近记录"
+                } else {
+                    "No Recent Items"
+                },
+            )
+            .enabled(false)
+            .build(app)?,
+        );
+        return builder.build();
+    }
+
+    for (idx, entry) in recent.files.iter().enumerate() {
+        builder = builder.item(
+            &MenuItemBuilder::with_id(format!("file.recent_file:{idx}"), &entry.name).build(app)?,
+        );
+    }
+
+    if !recent.files.is_empty() && !recent.workspaces.is_empty() {
+        builder = builder.separator();
+    }
+
+    for (idx, entry) in recent.workspaces.iter().enumerate() {
+        builder = builder.item(
+            &MenuItemBuilder::with_id(
+                format!("file.recent_workspace:{idx}"),
+                format!("📁 {}", entry.name),
+            )
+            .build(app)?,
+        );
+    }
+
+    builder = builder.separator().item(
+        &MenuItemBuilder::with_id(
+            MENU_CLEAR_RECENT,
+            if is_zh {
+                "清空最近记录"
+            } else {
+                "Clear Recent History"
+            },
+        )
+        .build(app)?,
+    );
+
+    builder.build()
+}
+
 #[cfg(target_os = "macos")]
 pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Menu<Wry>> {
+    if let Ok(mut guard) = CURRENT_LOCALE
+        .get_or_init(|| Mutex::new("en".to_string()))
+        .lock()
+    {
+        *guard = locale.to_string();
+    }
     let is_zh = locale.to_ascii_lowercase().starts_with("zh");
+    let recent_submenu = build_recent_submenu(app, is_zh)?;
 
     let file_menu = SubmenuBuilder::new(app, if is_zh { "文件" } else { "File" })
         .item(
@@ -146,6 +221,19 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
             .accelerator("CmdOrCtrl+Shift+O")
             .build(app)?,
         )
+        .item(
+            &MenuItemBuilder::with_id(
+                MENU_QUICK_OPEN,
+                if is_zh {
+                    "快速打开…"
+                } else {
+                    "Quick Open…"
+                },
+            )
+            .accelerator("CmdOrCtrl+E")
+            .build(app)?,
+        )
+        .item(&recent_submenu)
         .separator()
         .item(
             &MenuItemBuilder::with_id(MENU_SAVE_FILE, if is_zh { "保存" } else { "Save" })
@@ -601,6 +689,20 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
     Ok(menu)
 }
 
+pub fn refresh_native_menu(_app: &AppHandle<Wry>) {
+    #[cfg(target_os = "macos")]
+    {
+        let locale = CURRENT_LOCALE
+            .get_or_init(|| Mutex::new("en".to_string()))
+            .lock()
+            .map(|guard| guard.clone())
+            .unwrap_or_else(|_| "en".to_string());
+        if let Ok(native_menu) = build_native_menu(_app, &locale) {
+            let _ = _app.set_menu(native_menu);
+        }
+    }
+}
+
 #[tauri::command]
 pub fn set_app_locale(_app: AppHandle<Wry>, _locale: String) -> Result<(), String> {
     #[cfg(target_os = "macos")]
@@ -632,5 +734,16 @@ pub fn handle_menu_event(app: &AppHandle<Wry>, menu_id: &str) {
         .or_else(|| app.get_webview_window("main"))
     {
         let _ = focused.emit("menu:action", menu_id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recent_submenu_builder_signature_compiles() {
+        let _builder: fn(&AppHandle<Wry>, bool) -> tauri::Result<Submenu<Wry>> =
+            build_recent_submenu;
     }
 }

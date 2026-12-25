@@ -14,6 +14,7 @@
 | 新建窗口         | `Ctrl + Shift + N` | `⌘ + Shift + N` |
 | 打开文件         | `Ctrl + O`         | `⌘ + O`         |
 | 打开工作区文件夹 | `Ctrl + Shift + O` | `⌘ + Shift + O` |
+| 快速打开         | `Ctrl + E`         | `⌘ + E`         |
 | 保存             | `Ctrl + S`         | `⌘ + S`         |
 | 另存为           | `Ctrl + Shift + S` | `⌘ + Shift + S` |
 | 打印 / 导出 PDF  | `Ctrl + P`         | `⌘ + P`         |

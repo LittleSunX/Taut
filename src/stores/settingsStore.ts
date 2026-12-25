@@ -17,6 +17,7 @@ const LOCAL_MAX_WIDTH_KEY = "taut.editorMaxWidth";
 const LOCAL_PANDOC_PATH_KEY = "taut.pandocPath";
 const LOCAL_AUTO_CHECK_UPDATES_KEY = "taut.autoCheckUpdates";
 const LOCAL_SKIPPED_UPDATE_VERSION_KEY = "taut.skippedUpdateVersion";
+const LOCAL_RESTORE_SESSION_KEY = "taut.restoreLastSession";
 
 const STORE_FILE = "settings.json";
 const STORE_LOCALE_KEY = "localeSetting";
@@ -31,6 +32,7 @@ const STORE_MAX_WIDTH_KEY = "editorMaxWidth";
 const STORE_PANDOC_PATH_KEY = "pandocPath";
 const STORE_AUTO_CHECK_UPDATES_KEY = "autoCheckUpdates";
 const STORE_SKIPPED_UPDATE_VERSION_KEY = "skippedUpdateVersion";
+const STORE_RESTORE_SESSION_KEY = "restoreLastSession";
 const SETTINGS_SYNC_EVENT = "settings:synced";
 
 export type SettingsTab = "general" | "appearance" | "images" | "export" | "shortcuts";
@@ -56,6 +58,7 @@ interface SyncedSettingsPayload {
   pandocPath: string;
   autoCheckUpdates: boolean;
   skippedUpdateVersion: string | null;
+  restoreLastSession: boolean;
 }
 
 let tauriStore: LazyStore | null = null;
@@ -167,6 +170,7 @@ function writeLocalSettings(payload: SyncedSettingsPayload): void {
     storage.setItem(LOCAL_PANDOC_PATH_KEY, payload.pandocPath);
     storage.setItem(LOCAL_AUTO_CHECK_UPDATES_KEY, String(payload.autoCheckUpdates));
     storage.setItem(LOCAL_SKIPPED_UPDATE_VERSION_KEY, payload.skippedUpdateVersion ?? "");
+    storage.setItem(LOCAL_RESTORE_SESSION_KEY, String(payload.restoreLastSession));
   } catch {
     // Ignore storage write errors.
   }
@@ -202,6 +206,7 @@ async function persistAndBroadcast(payload: SyncedSettingsPayload, locale: Local
       await store.set(STORE_PANDOC_PATH_KEY, payload.pandocPath);
       await store.set(STORE_AUTO_CHECK_UPDATES_KEY, payload.autoCheckUpdates);
       await store.set(STORE_SKIPPED_UPDATE_VERSION_KEY, payload.skippedUpdateVersion ?? "");
+      await store.set(STORE_RESTORE_SESSION_KEY, payload.restoreLastSession);
       await store.save();
     } catch {
       // Keep localStorage copy even if store persistence fails.
@@ -235,6 +240,7 @@ const initialPandocPath = readLocalString(LOCAL_PANDOC_PATH_KEY, "");
 const initialAutoCheckUpdates = readLocalBoolean(LOCAL_AUTO_CHECK_UPDATES_KEY, true);
 const initialSkippedUpdateVersion =
   readLocalString(LOCAL_SKIPPED_UPDATE_VERSION_KEY, "").trim() || null;
+const initialRestoreLastSession = readLocalBoolean(LOCAL_RESTORE_SESSION_KEY, true);
 
 applyDocumentLang(initialLocale);
 applyTypographyVars(initialFontSize, initialMaxWidth);
@@ -254,10 +260,12 @@ interface SettingsStoreState {
   pandocPath: string;
   autoCheckUpdates: boolean;
   skippedUpdateVersion: string | null;
+  restoreLastSession: boolean;
   initialized: boolean;
   settingsOpen: boolean;
   settingsTab: SettingsTab;
   aboutOpen: boolean;
+  quickOpenOpen: boolean;
   initSettings: () => Promise<void>;
   setLocaleSetting: (setting: LocaleSetting) => Promise<void>;
   setAutoSaveEnabled: (enabled: boolean) => Promise<void>;
@@ -273,6 +281,7 @@ interface SettingsStoreState {
   setPandocPath: (path: string) => Promise<void>;
   setAutoCheckUpdates: (enabled: boolean) => Promise<void>;
   setSkippedUpdateVersion: (version: string | null) => Promise<void>;
+  setRestoreLastSession: (enabled: boolean) => Promise<void>;
   applyExternalSettings: (payload: Partial<SyncedSettingsPayload>) => void;
   openSettings: (tab?: SettingsTab) => void;
   setSettingsTab: (tab: SettingsTab) => void;
@@ -280,6 +289,9 @@ interface SettingsStoreState {
   toggleSettings: () => void;
   openAbout: () => void;
   closeAbout: () => void;
+  openQuickOpen: () => void;
+  closeQuickOpen: () => void;
+  toggleQuickOpen: () => void;
 }
 
 function snapshotSynced(state: SettingsStoreState): SyncedSettingsPayload {
@@ -296,6 +308,7 @@ function snapshotSynced(state: SettingsStoreState): SyncedSettingsPayload {
     pandocPath: state.pandocPath,
     autoCheckUpdates: state.autoCheckUpdates,
     skippedUpdateVersion: state.skippedUpdateVersion,
+    restoreLastSession: state.restoreLastSession,
   };
 }
 
@@ -313,10 +326,12 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
   pandocPath: initialPandocPath,
   autoCheckUpdates: initialAutoCheckUpdates,
   skippedUpdateVersion: initialSkippedUpdateVersion,
+  restoreLastSession: initialRestoreLastSession,
   initialized: false,
   settingsOpen: false,
   settingsTab: "general",
   aboutOpen: false,
+  quickOpenOpen: false,
 
   initSettings: async () => {
     const store = getTauriStore();
@@ -337,6 +352,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     let pandocPath = readLocalString(LOCAL_PANDOC_PATH_KEY, "");
     let autoCheckUpdates = readLocalBoolean(LOCAL_AUTO_CHECK_UPDATES_KEY, true);
     let skippedUpdateVersion = readLocalString(LOCAL_SKIPPED_UPDATE_VERSION_KEY, "").trim() || null;
+    let restoreLastSession = readLocalBoolean(LOCAL_RESTORE_SESSION_KEY, true);
 
     if (store) {
       try {
@@ -393,6 +409,11 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
         if (typeof storedSkippedVersion === "string") {
           skippedUpdateVersion = storedSkippedVersion.trim() || null;
         }
+
+        const storedRestoreSession = await store.get<unknown>(STORE_RESTORE_SESSION_KEY);
+        if (typeof storedRestoreSession === "boolean") {
+          restoreLastSession = storedRestoreSession;
+        }
       } catch {
         // Fallback to localStorage / defaults.
       }
@@ -415,6 +436,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       pandocPath,
       autoCheckUpdates,
       skippedUpdateVersion,
+      restoreLastSession,
     });
     void syncNativeLocale(locale).catch(() => undefined);
     set({
@@ -431,6 +453,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       pandocPath,
       autoCheckUpdates,
       skippedUpdateVersion,
+      restoreLastSession,
       initialized: true,
     });
   },
@@ -510,6 +533,11 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
     await persistAndBroadcast(snapshotSynced(get()), get().locale);
   },
 
+  setRestoreLastSession: async (restoreLastSession) => {
+    set({ restoreLastSession });
+    await persistAndBroadcast(snapshotSynced(get()), get().locale);
+  },
+
   applyExternalSettings: (payload) => {
     const current = get();
     const localeSetting = isValidLocaleSetting(payload.localeSetting)
@@ -556,6 +584,10 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
         : typeof payload.skippedUpdateVersion === "string"
           ? payload.skippedUpdateVersion.trim() || null
           : current.skippedUpdateVersion;
+    const restoreLastSession =
+      typeof payload.restoreLastSession === "boolean"
+        ? payload.restoreLastSession
+        : current.restoreLastSession;
 
     const locale = resolveLocale(localeSetting);
     applyDocumentLang(locale);
@@ -574,6 +606,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       pandocPath,
       autoCheckUpdates,
       skippedUpdateVersion,
+      restoreLastSession,
     });
     set({
       localeSetting,
@@ -589,6 +622,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
       pandocPath,
       autoCheckUpdates,
       skippedUpdateVersion,
+      restoreLastSession,
     });
   },
 
@@ -602,6 +636,9 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => ({
   toggleSettings: () => set((state) => ({ settingsOpen: !state.settingsOpen })),
   openAbout: () => set({ aboutOpen: true }),
   closeAbout: () => set({ aboutOpen: false }),
+  openQuickOpen: () => set({ quickOpenOpen: true }),
+  closeQuickOpen: () => set({ quickOpenOpen: false }),
+  toggleQuickOpen: () => set((state) => ({ quickOpenOpen: !state.quickOpenOpen })),
 }));
 
 export async function subscribeSettingsChanges(

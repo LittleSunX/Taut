@@ -68,3 +68,41 @@ export function collectAncestorFolderPaths(root: FileNode | null, targetPath: st
   dfs(root, []);
   return ancestors;
 }
+
+export interface WorkspaceFileItem {
+  path: string;
+  name: string;
+  relativePath: string;
+}
+
+/**
+ * Recursively collects all non-directory files under a workspace root with clean
+ * forward-slash relative paths for instant Quick Open search.
+ */
+export function collectWorkspaceFiles(root: FileNode | null): WorkspaceFileItem[] {
+  if (!root || !root.children) {
+    return [];
+  }
+
+  const results: WorkspaceFileItem[] = [];
+
+  const visit = (nodes: FileNode[], prefix: string) => {
+    for (const node of nodes) {
+      const rel = prefix ? `${prefix}/${node.name}` : node.name;
+      if (node.isDir) {
+        if (node.children && node.children.length > 0) {
+          visit(node.children, rel);
+        }
+      } else {
+        results.push({
+          path: node.path,
+          name: node.name,
+          relativePath: rel,
+        });
+      }
+    }
+  };
+
+  visit(root.children, "");
+  return results;
+}
