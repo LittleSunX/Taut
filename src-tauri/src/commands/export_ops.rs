@@ -484,6 +484,12 @@ mod tests {
         assert!(resolve_pandoc_binary(Some("pandoc")).is_ok());
         assert!(resolve_pandoc_binary(Some("pandoc.exe")).is_ok());
         assert!(resolve_pandoc_binary(Some("/opt/homebrew/bin/pandoc")).is_ok());
+        assert!(resolve_pandoc_binary(Some("/usr/local/bin/pandoc")).is_ok());
+
+        let nested_exe = PathBuf::from("custom").join("bin").join("pandoc.exe");
+        assert!(resolve_pandoc_binary(nested_exe.to_str()).is_ok());
+
+        #[cfg(target_os = "windows")]
         assert!(resolve_pandoc_binary(Some(r"C:\Program Files\Pandoc\pandoc.exe")).is_ok());
 
         // Arbitrary non-pandoc executables must be rejected
