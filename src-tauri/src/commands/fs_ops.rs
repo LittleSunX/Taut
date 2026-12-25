@@ -10,6 +10,7 @@ use tauri_plugin_dialog::{
 use tempfile::NamedTempFile;
 
 use crate::commands::recent_ops;
+use crate::error::TautError;
 use crate::state::AppState;
 
 const UTF8_BOM: &[u8; 3] = b"\xEF\xBB\xBF";
@@ -51,7 +52,7 @@ pub fn decode_markdown_bytes(bytes: &[u8]) -> Result<(String, LineEnding, bool),
         (bytes, false)
     };
 
-    let raw = std::str::from_utf8(body).map_err(|e| format!("File is not valid UTF-8: {e}"))?;
+    let raw = std::str::from_utf8(body).map_err(|e| TautError::InvalidUtf8(e.to_string()))?;
 
     let crlf_count = raw.matches("\r\n").count();
     let total_lf_count = raw.matches('\n').count();
@@ -118,9 +119,9 @@ pub fn atomic_write_bytes(target: &Path, data: &[u8]) -> Result<(), String> {
 
     let parent = real_target
         .parent()
-        .ok_or_else(|| "Target file has no parent directory".to_string())?;
+        .ok_or_else(|| TautError::InvalidInput("Target file has no parent directory".into()))?;
     if !parent.is_dir() {
-        return Err("Parent directory does not exist".to_string());
+        return Err(TautError::NotFound("Parent directory does not exist".into()).into());
     }
 
     let existing_permissions = fs::metadata(&real_target).ok().map(|m| m.permissions());
@@ -128,14 +129,14 @@ pub fn atomic_write_bytes(target: &Path, data: &[u8]) -> Result<(), String> {
         .as_ref()
         .is_some_and(std::fs::Permissions::readonly)
     {
-        return Err("Cannot save to a read-only file".to_string());
+        return Err(TautError::ReadOnlyTarget("Cannot save to a read-only file".into()).into());
     }
 
     let mut temp_file = NamedTempFile::new_in(parent)
-        .map_err(|e| format!("Failed to create temporary file: {e}"))?;
+        .map_err(|e| TautError::io("Failed to create temporary file", e))?;
     temp_file
         .write_all(data)
-        .map_err(|e| format!("Failed to write temporary file: {e}"))?;
+        .map_err(|e| TautError::io("Failed to write temporary file", e))?;
     let _ = temp_file.as_file().sync_all();
 
     if let Some(perms) = existing_permissions {
@@ -167,21 +168,24 @@ pub fn atomic_write_bytes(target: &Path, data: &[u8]) -> Result<(), String> {
 
 fn read_markdown_inner(state: &AppState, path: &Path) -> Result<DocumentPayload, String> {
     if !state.is_path_authorized(path) {
-        return Err("Access denied: file path is outside authorized scope".to_string());
+        return Err(TautError::UnauthorizedPath(
+            "Access denied: file path is outside authorized scope".into(),
+        )
+        .into());
     }
 
     let canonical = path
         .canonicalize()
-        .map_err(|e| format!("Failed to resolve file path: {e}"))?;
-    let meta = fs::metadata(&canonical).map_err(|e| format!("Failed to stat file: {e}"))?;
+        .map_err(|e| TautError::io("Failed to resolve file path", e))?;
+    let meta = fs::metadata(&canonical).map_err(|e| TautError::io("Failed to stat file", e))?;
     if meta.len() > MAX_DOCUMENT_BYTES {
-        return Err(format!(
-            "File is too large ({:.1} MB). Maximum supported document size is {} MB.",
-            meta.len() as f64 / (1024.0 * 1024.0),
-            MAX_DOCUMENT_BYTES / (1024 * 1024)
-        ));
+        return Err(TautError::FileTooLarge {
+            size_bytes: meta.len(),
+            limit_bytes: MAX_DOCUMENT_BYTES,
+        }
+        .into());
     }
-    let bytes = fs::read(&canonical).map_err(|e| format!("Failed to read file: {e}"))?;
+    let bytes = fs::read(&canonical).map_err(|e| TautError::io("Failed to read file", e))?;
     let (content, line_ending, has_bom) = decode_markdown_bytes(&bytes)?;
 
     let parent = canonical
@@ -208,7 +212,10 @@ fn save_markdown_inner(
     has_bom: bool,
 ) -> Result<SaveResult, String> {
     if !state.is_save_target_authorized(path) {
-        return Err("Access denied: save path is outside authorized scope".to_string());
+        return Err(TautError::UnauthorizedPath(
+            "Access denied: save path is outside authorized scope".into(),
+        )
+        .into());
     }
 
     let encoded = encode_markdown_bytes(content, line_ending, has_bom);

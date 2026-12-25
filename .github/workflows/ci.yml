@@ -45,6 +45,9 @@ jobs:
       - name: Build frontend
         run: pnpm build
 
+      - name: Check cold-start bundle budget
+        run: pnpm check:bundle
+
   e2e:
     name: Playwright E2E Regressions
     runs-on: ubuntu-latest
@@ -69,6 +72,9 @@ jobs:
 
       - name: Build frontend
         run: pnpm build
+
+      - name: Check cold-start bundle budget
+        run: pnpm check:bundle
 
       - name: Run Playwright E2E suite
         run: pnpm test:e2e
