@@ -6,7 +6,7 @@
 
 Taut aims to deliver a fast, open-source, local-first, seamless WYSIWYG Markdown writing experience without Electron bloat.
 
-## v0.1.0 (Current Milestone — Alpha Released, Beta Ready)
+## v0.1.0 (Released)
 
 All planned core foundation, live-preview editing interactions, large-document performance optimizations, and security hardening are complete:
 
