@@ -96,15 +96,55 @@
 
 ## 下载安装
 
-每当推送版本标签（`v*`）时，GitHub Actions 会自动构建并发布三端安装包至 [GitHub Releases](https://github.com/LittleSunX/Taut/releases)：
+![支持平台](https://img.shields.io/badge/platform-macOS%20Universal%20%7C%20Windows%20x64%20%7C%20Linux%20x64-9e9e9e?style=for-the-badge)
 
-| 平台        | 安装包格式                             |
-| :---------- | :------------------------------------- |
-| **Windows** | `.msi` · `-setup.exe`（NSIS 安装包）   |
-| **macOS**   | `.dmg`（Apple Silicon & Intel 通用包） |
-| **Linux**   | `.AppImage` · `.deb`                   |
+<table>
+  <tr>
+    <td align="center" width="180">
+      <a href="https://github.com/LittleSunX/Taut/releases/latest">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="assets/icons/macos-dark.svg" />
+          <source media="(prefers-color-scheme: light)" srcset="assets/icons/macos-light.svg" />
+          <img src="assets/icons/macos-light.svg" alt="macOS" width="48" height="48" />
+        </picture>
+      </a>
+    </td>
+    <td align="center" width="180">
+      <a href="https://github.com/LittleSunX/Taut/releases/latest">
+        <img src="assets/icons/windows.svg" alt="Windows" width="48" height="48" />
+      </a>
+    </td>
+    <td align="center" width="180">
+      <a href="https://github.com/LittleSunX/Taut/releases/latest">
+        <img src="assets/icons/linux.svg" alt="Linux" width="48" height="48" />
+      </a>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <a href="https://github.com/LittleSunX/Taut/releases/latest">
+        <img src="https://img.shields.io/badge/macOS-%E4%B8%8B%E8%BD%BD-007ec6?style=flat&labelColor=555555" alt="下载 macOS 版" />
+      </a><br />
+      <sub><code>.dmg</code> · Apple Silicon &amp; Intel 通用</sub>
+    </td>
+    <td align="center">
+      <a href="https://github.com/LittleSunX/Taut/releases/latest">
+        <img src="https://img.shields.io/badge/Windows-%E4%B8%8B%E8%BD%BD-007ec6?style=flat&labelColor=555555" alt="下载 Windows 版" />
+      </a><br />
+      <sub><code>-setup.exe</code> · <code>.msi</code></sub>
+    </td>
+    <td align="center">
+      <a href="https://github.com/LittleSunX/Taut/releases/latest">
+        <img src="https://img.shields.io/badge/Linux-%E4%B8%8B%E8%BD%BD-007ec6?style=flat&labelColor=555555" alt="下载 Linux 版" />
+      </a><br />
+      <sub><code>.AppImage</code> · <code>.deb</code></sub>
+    </td>
+  </tr>
+</table>
 
-> **说明**：早期开源版本的安装包暂未附加商业代码签名，首次安装时 Windows SmartScreen 或 macOS Gatekeeper 可能会弹出常规安全确认提示。
+查看全部历史版本与更新日志请前往 [GitHub Releases](https://github.com/LittleSunX/Taut/releases)。
+
+> **说明**：早期开源版本的安装包暂未附加商业代码签名，首次安装时 Windows SmartScreen 或 macOS Gatekeeper 可能会弹出常规安全确认提示。从 `v0.1.0` 起已内置安全签名自动更新（**帮助 → 检查更新…**）。
 
 ## 本地开发
 

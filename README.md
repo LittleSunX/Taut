@@ -96,15 +96,55 @@
 
 ## Download
 
-Pre-built cross-platform installers are published on [GitHub Releases](https://github.com/LittleSunX/Taut/releases) when version tags (`v*`) are pushed:
+![Platform](https://img.shields.io/badge/platform-macOS%20Universal%20%7C%20Windows%20x64%20%7C%20Linux%20x64-9e9e9e?style=for-the-badge)
 
-| Platform    | Installer Formats                        |
-| :---------- | :--------------------------------------- |
-| **Windows** | `.msi` · `-setup.exe` (NSIS)             |
-| **macOS**   | `.dmg` (Apple Silicon & Intel Universal) |
-| **Linux**   | `.AppImage` · `.deb`                     |
+<table>
+  <tr>
+    <td align="center" width="180">
+      <a href="https://github.com/LittleSunX/Taut/releases/latest">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="assets/icons/macos-dark.svg" />
+          <source media="(prefers-color-scheme: light)" srcset="assets/icons/macos-light.svg" />
+          <img src="assets/icons/macos-light.svg" alt="macOS" width="48" height="48" />
+        </picture>
+      </a>
+    </td>
+    <td align="center" width="180">
+      <a href="https://github.com/LittleSunX/Taut/releases/latest">
+        <img src="assets/icons/windows.svg" alt="Windows" width="48" height="48" />
+      </a>
+    </td>
+    <td align="center" width="180">
+      <a href="https://github.com/LittleSunX/Taut/releases/latest">
+        <img src="assets/icons/linux.svg" alt="Linux" width="48" height="48" />
+      </a>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <a href="https://github.com/LittleSunX/Taut/releases/latest">
+        <img src="https://img.shields.io/badge/macOS-Download-007ec6?style=flat&labelColor=555555" alt="Download for macOS" />
+      </a><br />
+      <sub><code>.dmg</code> · Universal</sub>
+    </td>
+    <td align="center">
+      <a href="https://github.com/LittleSunX/Taut/releases/latest">
+        <img src="https://img.shields.io/badge/Windows-Download-007ec6?style=flat&labelColor=555555" alt="Download for Windows" />
+      </a><br />
+      <sub><code>-setup.exe</code> · <code>.msi</code></sub>
+    </td>
+    <td align="center">
+      <a href="https://github.com/LittleSunX/Taut/releases/latest">
+        <img src="https://img.shields.io/badge/Linux-Download-007ec6?style=flat&labelColor=555555" alt="Download for Linux" />
+      </a><br />
+      <sub><code>.AppImage</code> · <code>.deb</code></sub>
+    </td>
+  </tr>
+</table>
 
-> **Note**: Early open-source releases are currently unsigned, so Windows SmartScreen or macOS Gatekeeper may show a first-launch prompt.
+Browse all versions and release notes on [GitHub Releases](https://github.com/LittleSunX/Taut/releases).
+
+> **Note**: Early open-source releases are currently unsigned, so Windows SmartScreen or macOS Gatekeeper may show a first-launch prompt. Signed in-app auto-updates (`Help → Check for Updates…`) are supported starting from `v0.1.0`.
 
 ## Development
 
