@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { isValidLocaleSetting, resolveLocale, type Locale } from "@/i18n";
 import type { Platform } from "@/services/asset-url";
 import type { DocumentPayload, LineEnding, SaveResult } from "@/services/tauri-api";
 
@@ -28,20 +29,55 @@ export function isLargeDocument(content: string, lineCount: number): boolean {
   );
 }
 
-const INITIAL_WELCOME_MARKDOWN = `---
+const WELCOME_MARKDOWN_EN = `---
 title: Welcome to Taut
 ---
 
 # Welcome to Taut
 
-**Taut** — A lightweight, local-first, seamless WYSIWYG Markdown editor built with Tauri 2.0.
+**Taut** — A lightweight, local-first WYSIWYG Markdown editor built with Tauri 2.0.
 
 - Press \`Ctrl+O\` to open a local \`.md\` file or \`Ctrl+Shift+O\` to open a workspace folder
 - Press \`Ctrl+S\` to save atomically (preserving \`LF\`/\`CRLF\` & UTF-8 BOM)
 - Press \`Ctrl+/\` to toggle WYSIWYG and CodeMirror 6 Source mode
 - Press \`Ctrl+F\` / \`Ctrl+Shift+F\` to search in file or across the entire workspace
-- Press \`Ctrl+,\` to customize Theme, Typography, Language, Auto-Save, Image rules & Pandoc
+- Press \`Ctrl+,\` to customize Theme, Typography, Language, Auto-Save, Updates & Export
 `;
+
+const WELCOME_MARKDOWN_ZH = `---
+title: 欢迎使用 Taut
+---
+
+# 欢迎使用 Taut
+
+**Taut** — 轻量、本地优先的所见即所得 Markdown 编辑器，基于 Tauri 2.0 构建。
+
+- 按 \`Ctrl+O\` 打开本地 \`.md\` 文件，或按 \`Ctrl+Shift+O\` 打开工作区文件夹
+- 按 \`Ctrl+S\` 原子保存文档（原样保留 \`LF\`/\`CRLF\` 换行符与 UTF-8 BOM）
+- 按 \`Ctrl+/\` 在所见即所得与 CodeMirror 6 源码模式间自由切换
+- 按 \`Ctrl+F\` / \`Ctrl+Shift+F\` 在当前文档或整个工作区内检索内容
+- 按 \`Ctrl+,\` 自定义主题、排版字号、界面语言、自动保存、更新与导出设置
+`;
+
+export function getWelcomeMarkdown(locale: Locale): string {
+  return locale === "zh-CN" ? WELCOME_MARKDOWN_ZH : WELCOME_MARKDOWN_EN;
+}
+
+function detectInitialWelcomeLocale(): Locale {
+  if (typeof window !== "undefined") {
+    try {
+      const saved = window.localStorage?.getItem("taut.localeSetting");
+      if (isValidLocaleSetting(saved)) {
+        return resolveLocale(saved);
+      }
+    } catch {
+      // Ignore storage access errors.
+    }
+  }
+  return resolveLocale("system");
+}
+
+const INITIAL_WELCOME_MARKDOWN = getWelcomeMarkdown(detectInitialWelcomeLocale());
 
 function skipLeadingFrontmatterOffset(markdown: string): number {
   const len = markdown.length;
@@ -158,6 +194,7 @@ interface EditorStoreState {
   setLineEnding: (ending: LineEnding) => void;
   loadDocument: (payload: DocumentPayload) => void;
   newDocument: () => void;
+  syncWelcomeLocale: (locale: Locale) => void;
   setSaveStatus: (status: SaveStatus, error?: string | null) => void;
   showNotice: (notice: EditorNotice | null) => void;
   markSaved: (result: SaveResult, savedContent: string, savedLineEnding: LineEnding) => void;
@@ -318,6 +355,27 @@ export const useEditorStore = create<EditorStoreState>((set) => ({
         autoSwitchedLargeDoc: false,
         wordCount: 0,
         lineCount: 0,
+      };
+    }),
+
+  syncWelcomeLocale: (locale) =>
+    set((state) => {
+      if (!state.isInitialWelcome || state.isDirty || state.filePath !== null) {
+        return state;
+      }
+      const nextWelcome = getWelcomeMarkdown(locale);
+      if (state.content === nextWelcome && state.baselineContent === nextWelcome) {
+        return state;
+      }
+      clearPendingMetricsTimer();
+      return {
+        documentVersion: state.documentVersion + 1,
+        baselineContent: nextWelcome,
+        content: nextWelcome,
+        isDirty: false,
+        isInitialWelcome: true,
+        wordCount: countWords(nextWelcome),
+        lineCount: countLines(nextWelcome),
       };
     }),
 

@@ -72,7 +72,7 @@ export function App() {
   const openAbout = useSettingsStore((s) => s.openAbout);
   const externalConflict = useWorkspaceStore((s) => s.externalConflict);
 
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const translateRef = useRef(t);
   const closeInProgressRef = useRef(false);
   const startupUpdateCheckedRef = useRef(false);
@@ -81,6 +81,10 @@ export function App() {
   useEffect(() => {
     translateRef.current = t;
   }, [t]);
+
+  useEffect(() => {
+    useEditorStore.getState().syncWelcomeLocale(locale);
+  }, [locale]);
 
   const openWorkspaceSearch = useCallback(() => {
     useWorkspaceStore.getState().setActiveTab("search");

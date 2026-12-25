@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { countWords, useEditorStore } from "@/stores/editorStore";
+import { countWords, getWelcomeMarkdown, useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 
 describe("editorStore dirty tracking & document lifecycle", () => {
@@ -96,5 +96,37 @@ describe("editorStore dirty tracking & document lifecycle", () => {
 
     await useSettingsStore.getState().setAutoSaveEnabled(false);
     expect(useSettingsStore.getState().autoSaveEnabled).toBe(false);
+  });
+
+  it("switches untouched welcome document with locale without marking dirty, and ignores once edited", () => {
+    const enWelcome = getWelcomeMarkdown("en");
+    const zhWelcome = getWelcomeMarkdown("zh-CN");
+
+    useEditorStore.setState({
+      filePath: null,
+      title: null,
+      baselineContent: enWelcome,
+      content: enWelcome,
+      isDirty: false,
+      isInitialWelcome: true,
+    });
+
+    const versionBefore = useEditorStore.getState().documentVersion;
+    useEditorStore.getState().syncWelcomeLocale("zh-CN");
+
+    const afterZh = useEditorStore.getState();
+    expect(afterZh.content).toBe(zhWelcome);
+    expect(afterZh.baselineContent).toBe(zhWelcome);
+    expect(afterZh.isDirty).toBe(false);
+    expect(afterZh.isInitialWelcome).toBe(true);
+    expect(afterZh.documentVersion).toBe(versionBefore + 1);
+
+    // Once user edits even slightly, locale switching must never overwrite their text
+    useEditorStore.getState().updateContent(`${zhWelcome}\n自定义内容`);
+    expect(useEditorStore.getState().isDirty).toBe(true);
+    expect(useEditorStore.getState().isInitialWelcome).toBe(false);
+
+    useEditorStore.getState().syncWelcomeLocale("en");
+    expect(useEditorStore.getState().content).toContain("自定义内容");
   });
 });
