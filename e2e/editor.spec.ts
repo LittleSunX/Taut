@@ -552,4 +552,49 @@ test.describe("Taut core editor E2E regressions", () => {
     await page.keyboard.press("Escape");
     expect(errors).toEqual([]);
   });
+
+  test("11. File -> Export PDF opens PdfExportModal, persists layout presets, and closes cleanly on Escape", async ({
+    page,
+  }) => {
+    const errors = attachConsoleGuards(page);
+    await page.goto("/");
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+
+    await page.getByRole("menuitem", { name: /^(File|文件)$/ }).click();
+    await page.getByRole("menuitem", { name: /Export PDF|导出 PDF/i }).click();
+
+    const pdfDialog = page.getByRole("dialog", { name: /Export PDF|导出 PDF/i });
+    await expect(pdfDialog).toBeVisible();
+
+    const letterBtn = pdfDialog.getByRole("button", { name: /^Letter$/i });
+    const landscapeBtn = pdfDialog.getByRole("button", { name: /Landscape|横向/i });
+    const wideBtn = pdfDialog.getByRole("button", { name: /Wide|宽边距/i });
+    await letterBtn.click();
+    await landscapeBtn.click();
+    await wideBtn.click();
+
+    await expect(letterBtn).toHaveAttribute("aria-pressed", "true");
+    await expect(landscapeBtn).toHaveAttribute("aria-pressed", "true");
+    await expect(wideBtn).toHaveAttribute("aria-pressed", "true");
+
+    await page.keyboard.press("Escape");
+    await expect(pdfDialog).toBeHidden();
+
+    // Reopen and verify chosen presets persisted cleanly
+    await page.getByRole("menuitem", { name: /^(File|文件)$/ }).click();
+    await page.getByRole("menuitem", { name: /Export PDF|导出 PDF/i }).click();
+    await expect(pdfDialog).toBeVisible();
+    await expect(pdfDialog.getByRole("button", { name: /^Letter$/i })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(pdfDialog.getByRole("button", { name: /Landscape|横向/i })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await page.keyboard.press("Escape");
+    await expect(pdfDialog).toBeHidden();
+    expect(errors).toEqual([]);
+  });
 });

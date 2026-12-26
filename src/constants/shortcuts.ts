@@ -94,7 +94,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       { labelKey: "tabs.nextTab", shortcutId: "nextTab" },
       { labelKey: "menu.save", shortcutId: "save" },
       { labelKey: "menu.saveAs", shortcutId: "saveAs" },
-      { labelKey: "menu.exportPdf", shortcutId: "exportPdf" },
+      { labelKey: "menu.print", shortcutId: "exportPdf" },
       { labelKey: "menu.preferences", shortcutId: "preferences" },
     ],
   },

@@ -4,11 +4,15 @@ import { saveCurrentDocument } from "@/services/document-actions";
 import {
   detectPandoc,
   exportHtml,
+  exportNativePdf,
   exportWithPandoc,
   importWithPandoc,
   isTauriRuntime,
   pickExportFileDialog,
   pickImportFileDialog,
+  type PdfExportPreset,
+  type PdfMarginPreset,
+  type PdfPaperSize,
 } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -537,15 +541,111 @@ async function waitForPrintAssetsReady(): Promise<void> {
   );
 }
 
+const PDF_PAGE_STYLE_ID = "taut-pdf-page-style";
+
+const PDF_PAPER_CSS_SIZES: Record<PdfPaperSize, string> = {
+  a4: "A4",
+  letter: "Letter",
+  legal: "Legal",
+};
+
+const PDF_MARGIN_CSS_VALUES: Record<PdfMarginPreset, string> = {
+  default: "18mm 16mm",
+  compact: "12mm 10mm",
+  wide: "25.4mm",
+  none: "0mm",
+};
+
+export function getStoredPdfExportPreset(): PdfExportPreset {
+  const s = useSettingsStore.getState();
+  return {
+    paperSize: s.pdfPaperSize,
+    orientation: s.pdfOrientation,
+    marginPreset: s.pdfMarginPreset,
+    printBackground: s.pdfPrintBackground,
+    showHeaderFooter: s.pdfShowHeaderFooter,
+    forceLightPaper: s.pdfForceLightPaper,
+  };
+}
+
 /**
- * Triggers native system Print / Save-as-PDF dialog after ensuring WYSIWYG
- * rendering, fonts, images, KaTeX, and Mermaid diagrams have settled.
+ * Generates a temporary `@page` rule matching the user's selected PDF layout preset.
  */
-export async function exportPrintToPdf(): Promise<void> {
+export function buildPdfDynamicPageCss(preset: PdfExportPreset): string {
+  const paper = PDF_PAPER_CSS_SIZES[preset.paperSize] ?? "A4";
+  const orientation = preset.orientation === "landscape" ? "landscape" : "portrait";
+  const margin = PDF_MARGIN_CSS_VALUES[preset.marginPreset] ?? "18mm 16mm";
+  const colorAdjust = preset.printBackground ? "exact" : "economy";
+  return `@media print {
+  @page {
+    size: ${paper} ${orientation};
+    margin: ${margin};
+  }
+  .taut-editor .ProseMirror pre,
+  .taut-editor .ProseMirror .taut-code-block,
+  .taut-editor .ProseMirror blockquote.taut-callout,
+  .taut-editor .ProseMirror mark,
+  .taut-editor .ProseMirror nav.taut-toc,
+  .taut-editor .ProseMirror table th {
+    -webkit-print-color-adjust: ${colorAdjust} !important;
+    print-color-adjust: ${colorAdjust} !important;
+  }
+}`;
+}
+
+function applyTemporaryPdfRenderState(
+  preset: PdfExportPreset,
+  options: { hideAppChrome: boolean },
+): () => void {
+  const root = document.documentElement;
+  const prevTheme = root.dataset.theme;
+  const switchedDarkToLight = preset.forceLightPaper && prevTheme === "taut-dark";
+
+  if (options.hideAppChrome) {
+    root.classList.add("taut-exporting-pdf");
+  }
+  if (preset.forceLightPaper) {
+    root.dataset.pdfLightPaper = "true";
+  }
+  if (switchedDarkToLight) {
+    root.dataset.theme = "taut-light";
+    window.dispatchEvent(
+      new CustomEvent("taut:theme-changed", { detail: { themeId: "taut-light" } }),
+    );
+  }
+
+  let styleEl = document.getElementById(PDF_PAGE_STYLE_ID) as HTMLStyleElement | null;
+  if (!styleEl) {
+    styleEl = document.createElement("style");
+    styleEl.id = PDF_PAGE_STYLE_ID;
+    document.head.appendChild(styleEl);
+  }
+  styleEl.textContent = buildPdfDynamicPageCss(preset);
+
+  return () => {
+    root.classList.remove("taut-exporting-pdf");
+    delete root.dataset.pdfLightPaper;
+    if (switchedDarkToLight && prevTheme) {
+      root.dataset.theme = prevTheme;
+      window.dispatchEvent(
+        new CustomEvent("taut:theme-changed", { detail: { themeId: prevTheme } }),
+      );
+    }
+    const existing = document.getElementById(PDF_PAGE_STYLE_ID);
+    existing?.remove();
+  };
+}
+
+/**
+ * Triggers native system Print dialog (`Ctrl+P` / `⌘+P`) after ensuring WYSIWYG
+ * rendering, fonts, images, KaTeX, Mermaid, and saved print layout presets are ready.
+ */
+export async function exportPrintToPdf(presetOverride?: PdfExportPreset): Promise<void> {
   const flush = flushActiveWysiwygEditor(useEditorStore.getState().activeTabId);
   if (!flush.ok) {
     return;
   }
+  const preset = presetOverride ?? getStoredPdfExportPreset();
   const store = useEditorStore.getState();
   const wasSource = store.mode === "source";
   if (wasSource) {
@@ -553,10 +653,70 @@ export async function exportPrintToPdf(): Promise<void> {
     await waitForWysiwygMount();
   }
 
+  const restoreRenderState = applyTemporaryPdfRenderState(preset, { hideAppChrome: false });
   try {
     await waitForPrintAssetsReady();
     window.print();
   } finally {
+    restoreRenderState();
+    if (wasSource) {
+      useEditorStore.getState().setMode("source");
+    }
+  }
+}
+
+/**
+ * Silently renders and saves a native vector PDF directly to disk using the OS WebView engine
+ * (WebView2 `PrintToPdf` on Windows, `WKWebView.createPDF` on macOS, `WebKitPrintOperation` on Linux).
+ */
+export async function exportCurrentDocumentNativePdf(
+  preset: PdfExportPreset,
+  t: TranslateFn,
+): Promise<ExportOutcome> {
+  if (!isTauriRuntime()) {
+    return { ok: false, message: t("export.desktopOnly") };
+  }
+
+  const flush = flushActiveWysiwygEditor(useEditorStore.getState().activeTabId);
+  if (!flush.ok) {
+    return { ok: false, message: t("editor.syncFlushFailed") };
+  }
+
+  const store = useEditorStore.getState();
+  const baseName = stripExtension(store.title ?? t("app.untitled"));
+  const outputPath = await pickExportFileDialog(
+    t("export.pdfTitle"),
+    "PDF Document",
+    ["pdf"],
+    `${baseName}.pdf`,
+  );
+  if (!outputPath) {
+    return { ok: false, message: "" };
+  }
+
+  const wasSource = store.mode === "source";
+  if (wasSource) {
+    store.setMode("wysiwyg");
+    await waitForWysiwygMount();
+  }
+
+  const restoreRenderState = applyTemporaryPdfRenderState(preset, { hideAppChrome: true });
+  try {
+    await waitForPrintAssetsReady();
+    const savedPath = await exportNativePdf({
+      outputPath,
+      paperSize: preset.paperSize,
+      orientation: preset.orientation,
+      marginPreset: preset.marginPreset,
+      printBackground: preset.printBackground,
+      showHeaderFooter: preset.showHeaderFooter,
+      headerTitle: baseName,
+    });
+    return { ok: true, message: t("export.success", { path: savedPath }) };
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : String(err) };
+  } finally {
+    restoreRenderState();
     if (wasSource) {
       useEditorStore.getState().setMode("source");
     }

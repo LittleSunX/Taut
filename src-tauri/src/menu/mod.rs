@@ -35,6 +35,7 @@ mod ids {
     pub const IMPORT_FILE: &str = "file.import";
     pub const EXPORT_HTML: &str = "file.export_html";
     pub const EXPORT_PDF: &str = "file.export_pdf";
+    pub const PRINT: &str = "file.print";
     pub const EXPORT_DOCX: &str = "file.export_docx";
     pub const EXPORT_EPUB: &str = "file.export_epub";
     pub const CLOSE_TAB: &str = "file.close_tab";
@@ -148,15 +149,12 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
         .separator()
         .item(&item(app, ids::IMPORT_FILE, l.import_file, None)?)
         .separator()
+        .item(&item(app, ids::EXPORT_PDF, l.export_pdf, None)?)
         .item(&item(app, ids::EXPORT_HTML, l.export_html, None)?)
-        .item(&item(
-            app,
-            ids::EXPORT_PDF,
-            l.export_pdf,
-            Some("CmdOrCtrl+P"),
-        )?)
         .item(&item(app, ids::EXPORT_DOCX, l.export_docx, None)?)
         .item(&item(app, ids::EXPORT_EPUB, l.export_epub, None)?)
+        .separator()
+        .item(&item(app, ids::PRINT, l.print_doc, Some("CmdOrCtrl+P"))?)
         .separator()
         .item(&item(
             app,

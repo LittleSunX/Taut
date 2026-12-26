@@ -46,6 +46,7 @@ export function Titlebar({
   const openSettings = useSettingsStore((s) => s.openSettings);
   const openAbout = useSettingsStore((s) => s.openAbout);
   const openQuickOpen = useSettingsStore((s) => s.openQuickOpen);
+  const openPdfExport = useSettingsStore((s) => s.openPdfExport);
   const refreshRecent = useRecentStore((s) => s.refreshRecent);
 
   const { t, locale } = useI18n();
@@ -185,6 +186,7 @@ export function Titlebar({
     runCmd,
     onNewWindow: handleNewWindow,
     onImportPandoc: handleImportPandoc,
+    onExportPdf: openPdfExport,
     onExportHtml: handleExportHtml,
     onExportPandoc: handleExportPandoc,
     onOpenFind,

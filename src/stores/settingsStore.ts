@@ -2,7 +2,12 @@ import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { LazyStore } from "@tauri-apps/plugin-store";
 import { create } from "zustand";
 import { resolveLocale, type Locale, type LocaleSetting } from "@/i18n";
-import { isTauriRuntime, syncNativeLocale, type ImageSaveStrategy } from "@/services/tauri-api";
+import {
+  isTauriRuntime,
+  syncNativeLocale,
+  type ImageSaveStrategy,
+  type PdfExportPreset,
+} from "@/services/tauri-api";
 import { applyActiveTheme } from "@/services/theme-manager";
 import {
   ALLOWED_AUTOSAVE_DELAYS,
@@ -77,6 +82,7 @@ interface SettingsStoreState extends SyncedSettingsPayload {
   settingsTab: SettingsTab;
   aboutOpen: boolean;
   quickOpenOpen: boolean;
+  pdfExportOpen: boolean;
   initSettings: () => Promise<void>;
   setLocaleSetting: (setting: LocaleSetting) => Promise<void>;
   setAutoSaveEnabled: (enabled: boolean) => Promise<void>;
@@ -94,6 +100,7 @@ interface SettingsStoreState extends SyncedSettingsPayload {
   setSkippedUpdateVersion: (version: string | null) => Promise<void>;
   setRestoreLastSession: (enabled: boolean) => Promise<void>;
   setOpenFilesInNewTab: (enabled: boolean) => Promise<void>;
+  updatePdfPreset: (patch: Partial<PdfExportPreset>) => Promise<void>;
   applyExternalSettings: (payload: Partial<SyncedSettingsPayload>) => void;
   openSettings: (tab?: SettingsTab) => void;
   setSettingsTab: (tab: SettingsTab) => void;
@@ -104,6 +111,8 @@ interface SettingsStoreState extends SyncedSettingsPayload {
   openQuickOpen: () => void;
   closeQuickOpen: () => void;
   toggleQuickOpen: () => void;
+  openPdfExport: () => void;
+  closePdfExport: () => void;
 }
 
 function snapshotSynced(state: SettingsStoreState): SyncedSettingsPayload {
@@ -129,6 +138,7 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
     settingsTab: "general",
     aboutOpen: false,
     quickOpenOpen: false,
+    pdfExportOpen: false,
 
     initSettings: async () => {
       const local = readLocalSettings();
@@ -191,6 +201,19 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
 
     setRestoreLastSession: (restoreLastSession) => updateSynced({ restoreLastSession }),
     setOpenFilesInNewTab: (openFilesInNewTab) => updateSynced({ openFilesInNewTab }),
+    updatePdfPreset: (patch) => {
+      const syncedPatch: Partial<SyncedSettingsPayload> = {};
+      if (patch.paperSize !== undefined) syncedPatch.pdfPaperSize = patch.paperSize;
+      if (patch.orientation !== undefined) syncedPatch.pdfOrientation = patch.orientation;
+      if (patch.marginPreset !== undefined) syncedPatch.pdfMarginPreset = patch.marginPreset;
+      if (patch.printBackground !== undefined)
+        syncedPatch.pdfPrintBackground = patch.printBackground;
+      if (patch.showHeaderFooter !== undefined)
+        syncedPatch.pdfShowHeaderFooter = patch.showHeaderFooter;
+      if (patch.forceLightPaper !== undefined)
+        syncedPatch.pdfForceLightPaper = patch.forceLightPaper;
+      return updateSynced(syncedPatch);
+    },
 
     applyExternalSettings: (payload) => {
       const merged = mergeSettingsPatch(snapshotSynced(get()), payload);
@@ -215,6 +238,8 @@ export const useSettingsStore = create<SettingsStoreState>((set, get) => {
     openQuickOpen: () => set({ quickOpenOpen: true }),
     closeQuickOpen: () => set({ quickOpenOpen: false }),
     toggleQuickOpen: () => set((state) => ({ quickOpenOpen: !state.quickOpenOpen })),
+    openPdfExport: () => set({ pdfExportOpen: true }),
+    closePdfExport: () => set({ pdfExportOpen: false }),
   };
 });
 

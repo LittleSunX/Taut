@@ -1,6 +1,11 @@
 import type { LazyStore } from "@tauri-apps/plugin-store";
 import { isValidLocaleSetting, type LocaleSetting } from "@/i18n";
-import type { ImageSaveStrategy } from "@/services/tauri-api";
+import type {
+  ImageSaveStrategy,
+  PdfMarginPreset,
+  PdfOrientation,
+  PdfPaperSize,
+} from "@/services/tauri-api";
 
 export const ALLOWED_AUTOSAVE_DELAYS = [1000, 1500, 3000, 5000] as const;
 
@@ -19,6 +24,12 @@ export interface SyncedSettingsPayload {
   skippedUpdateVersion: string | null;
   restoreLastSession: boolean;
   openFilesInNewTab: boolean;
+  pdfPaperSize: PdfPaperSize;
+  pdfOrientation: PdfOrientation;
+  pdfMarginPreset: PdfMarginPreset;
+  pdfPrintBackground: boolean;
+  pdfShowHeaderFooter: boolean;
+  pdfForceLightPaper: boolean;
 }
 
 export type SettingKey = keyof SyncedSettingsPayload;
@@ -38,6 +49,18 @@ export function clampSettingNumber(value: number, min: number, max: number): num
 
 export function isValidImageStrategy(value: unknown): value is ImageSaveStrategy {
   return value === "assets" || value === "same-name-assets";
+}
+
+export function isValidPdfPaperSize(value: unknown): value is PdfPaperSize {
+  return value === "a4" || value === "letter" || value === "legal";
+}
+
+export function isValidPdfOrientation(value: unknown): value is PdfOrientation {
+  return value === "portrait" || value === "landscape";
+}
+
+export function isValidPdfMarginPreset(value: unknown): value is PdfMarginPreset {
+  return value === "default" || value === "compact" || value === "wide" || value === "none";
 }
 
 function parseBoolean(raw: unknown): boolean | undefined {
@@ -182,6 +205,54 @@ export const SETTING_SPECS: { [K in SettingKey]: SettingFieldSpec<K> } = {
   openFilesInNewTab: {
     localKey: "taut.openFilesInNewTab",
     storeKey: "openFilesInNewTab",
+    defaultValue: true,
+    parse: parseBoolean,
+    toLocalString: String,
+    toStoreValue: (v) => v,
+  },
+  pdfPaperSize: {
+    localKey: "taut.pdfPaperSize",
+    storeKey: "pdfPaperSize",
+    defaultValue: "a4",
+    parse: (raw) => (isValidPdfPaperSize(raw) ? raw : undefined),
+    toLocalString: (v) => v,
+    toStoreValue: (v) => v,
+  },
+  pdfOrientation: {
+    localKey: "taut.pdfOrientation",
+    storeKey: "pdfOrientation",
+    defaultValue: "portrait",
+    parse: (raw) => (isValidPdfOrientation(raw) ? raw : undefined),
+    toLocalString: (v) => v,
+    toStoreValue: (v) => v,
+  },
+  pdfMarginPreset: {
+    localKey: "taut.pdfMarginPreset",
+    storeKey: "pdfMarginPreset",
+    defaultValue: "default",
+    parse: (raw) => (isValidPdfMarginPreset(raw) ? raw : undefined),
+    toLocalString: (v) => v,
+    toStoreValue: (v) => v,
+  },
+  pdfPrintBackground: {
+    localKey: "taut.pdfPrintBackground",
+    storeKey: "pdfPrintBackground",
+    defaultValue: true,
+    parse: parseBoolean,
+    toLocalString: String,
+    toStoreValue: (v) => v,
+  },
+  pdfShowHeaderFooter: {
+    localKey: "taut.pdfShowHeaderFooter",
+    storeKey: "pdfShowHeaderFooter",
+    defaultValue: false,
+    parse: parseBoolean,
+    toLocalString: String,
+    toStoreValue: (v) => v,
+  },
+  pdfForceLightPaper: {
+    localKey: "taut.pdfForceLightPaper",
+    storeKey: "pdfForceLightPaper",
     defaultValue: true,
     parse: parseBoolean,
     toLocalString: String,

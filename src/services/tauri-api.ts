@@ -6,6 +6,28 @@ import type { Platform } from "./asset-url";
 export type LineEnding = "lf" | "crlf";
 export type UnsavedChoice = "save" | "discard" | "cancel";
 export type ImageSaveStrategy = "assets" | "same-name-assets";
+export type PdfPaperSize = "a4" | "letter" | "legal";
+export type PdfOrientation = "portrait" | "landscape";
+export type PdfMarginPreset = "default" | "compact" | "wide" | "none";
+
+export interface PdfExportPreset {
+  paperSize: PdfPaperSize;
+  orientation: PdfOrientation;
+  marginPreset: PdfMarginPreset;
+  printBackground: boolean;
+  showHeaderFooter: boolean;
+  forceLightPaper: boolean;
+}
+
+export interface NativePdfExportRequest {
+  outputPath: string;
+  paperSize: PdfPaperSize;
+  orientation: PdfOrientation;
+  marginPreset: PdfMarginPreset;
+  printBackground: boolean;
+  showHeaderFooter: boolean;
+  headerTitle?: string | null;
+}
 
 export interface SaveImageResult {
   relativePath: string;
@@ -395,6 +417,10 @@ export async function exportWithPandoc(options: {
     format: options.format,
     pandocPath: options.pandocPath || null,
   });
+}
+
+export async function exportNativePdf(options: NativePdfExportRequest): Promise<string> {
+  return invoke<string>("export_native_pdf", { options });
 }
 
 export async function pickImportFileDialog(

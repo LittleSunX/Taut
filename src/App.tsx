@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { AboutModal } from "@/components/about/AboutModal";
 import { EditorErrorBoundary } from "@/components/common/ErrorBoundary";
 import { EditorContainer, type EditorContainerHandle } from "@/components/editor/EditorContainer";
+import { PdfExportModal } from "@/components/export/PdfExportModal";
 import { QuickOpenModal } from "@/components/quick-open/QuickOpenModal";
 import { SettingsModal } from "@/components/settings/SettingsModal";
 import { Sidebar } from "@/components/sidebar/Sidebar";
@@ -99,6 +100,7 @@ export function App() {
       <AboutModal />
       <UpdateModal />
       <QuickOpenModal />
+      <PdfExportModal />
     </div>
   );
 }

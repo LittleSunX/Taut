@@ -59,6 +59,7 @@ export interface BuildMenuGroupsParams {
   runCmd: (commandId: EditorCommandId) => void;
   onNewWindow: () => void;
   onImportPandoc: () => void;
+  onExportPdf: () => void;
   onExportHtml: () => void;
   onExportPandoc: (format: "docx" | "epub") => void;
   onOpenFind: () => void;
@@ -86,6 +87,7 @@ export function buildMenuGroups(params: BuildMenuGroupsParams): MenuGroup[] {
     runCmd,
     onNewWindow,
     onImportPandoc,
+    onExportPdf,
     onExportHtml,
     onExportPandoc,
     onOpenFind,
@@ -165,8 +167,7 @@ export function buildMenuGroups(params: BuildMenuGroupsParams): MenuGroup[] {
         {
           type: "item",
           label: t("menu.exportPdf"),
-          shortcut: sc("exportPdf"),
-          action: () => runAction(() => void exportPrintToPdf()),
+          action: () => runAction(onExportPdf),
         },
         {
           type: "item",
@@ -182,6 +183,13 @@ export function buildMenuGroups(params: BuildMenuGroupsParams): MenuGroup[] {
           type: "item",
           label: t("menu.exportEpub"),
           action: () => onExportPandoc("epub"),
+        },
+        { type: "separator" },
+        {
+          type: "item",
+          label: t("menu.print"),
+          shortcut: sc("exportPdf"),
+          action: () => runAction(() => void exportPrintToPdf()),
         },
         { type: "separator" },
         {

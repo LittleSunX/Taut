@@ -1,3 +1,104 @@
+/* Light-paper palette override when exporting PDF / printing from a dark theme */
+html[data-pdf-light-paper="true"] {
+  --taut-bg: #ffffff !important;
+  --taut-bg-subtle: #f6f8fa !important;
+  --taut-bg-hover: #eef2f6 !important;
+  --taut-border: #d8dee4 !important;
+  --taut-text: #111827 !important;
+  --taut-text-muted: #57606a !important;
+  --taut-heading: #111827 !important;
+  --taut-accent: #1d4ed8 !important;
+  --taut-code-bg: #f6f8fa !important;
+  --taut-highlight-bg: #fef08a !important;
+  --taut-frontmatter-bg: #f8f9fb !important;
+  --taut-frontmatter-border: #d8dee4 !important;
+  --taut-blockquote-border: #cbd5e1 !important;
+  color-scheme: light !important;
+}
+
+/*
+ * Screen-media mirror used briefly during native PDF capture (required by macOS WKWebView
+ * createPDF which captures screen media, and ensures zero chrome leak on all platforms).
+ */
+html.taut-exporting-pdf,
+html.taut-exporting-pdf body,
+html.taut-exporting-pdf #root {
+  height: auto !important;
+  overflow: visible !important;
+  background: var(--taut-bg, #ffffff) !important;
+  color: var(--taut-text, #111827) !important;
+}
+
+html.taut-exporting-pdf .taut-no-print,
+html.taut-exporting-pdf header,
+html.taut-exporting-pdf aside,
+html.taut-exporting-pdf footer,
+html.taut-exporting-pdf [role="dialog"],
+html.taut-exporting-pdf .taut-code-block-header,
+html.taut-exporting-pdf .taut-math-block-header,
+html.taut-exporting-pdf .taut-math-block-editor,
+html.taut-exporting-pdf .taut-math-inline-input,
+html.taut-exporting-pdf .taut-toc-delete,
+html.taut-exporting-pdf .taut-callout-marker-hidden,
+html.taut-exporting-pdf .taut-callout-marker-paragraph-hidden,
+html.taut-exporting-pdf .katex-mathml {
+  display: none !important;
+}
+
+html.taut-exporting-pdf main,
+html.taut-exporting-pdf .taut-print-container {
+  height: auto !important;
+  overflow: visible !important;
+  background: var(--taut-bg, #ffffff) !important;
+}
+
+html.taut-exporting-pdf .taut-editor {
+  max-width: 100% !important;
+  padding: 20px 28px !important;
+  margin: 0 !important;
+}
+
+html.taut-exporting-pdf .taut-editor .ProseMirror {
+  min-height: 0 !important;
+  color: var(--taut-text, #111827) !important;
+}
+
+html.taut-exporting-pdf .taut-editor .ProseMirror > * {
+  opacity: 1 !important;
+}
+
+html.taut-exporting-pdf .taut-editor .ProseMirror pre,
+html.taut-exporting-pdf .taut-editor .ProseMirror .taut-code-block,
+html.taut-exporting-pdf .taut-editor .ProseMirror .taut-mermaid-preview,
+html.taut-exporting-pdf .taut-editor .ProseMirror .taut-math-block {
+  content-visibility: visible !important;
+}
+
+html.taut-exporting-pdf .taut-editor .ProseMirror .cm-scroller,
+html.taut-exporting-pdf .taut-editor .ProseMirror .cm-content,
+html.taut-exporting-pdf .taut-editor .ProseMirror .cm-line,
+html.taut-exporting-pdf .taut-editor .ProseMirror pre {
+  white-space: pre-wrap !important;
+  word-break: break-word !important;
+  overflow-wrap: anywhere !important;
+  overflow: visible !important;
+}
+
+html.taut-exporting-pdf .taut-editor .ProseMirror .taut-mermaid-preview svg {
+  max-width: 100% !important;
+  height: auto !important;
+}
+
+html.taut-exporting-pdf .taut-search-match,
+html.taut-exporting-pdf .taut-search-match-active,
+html.taut-exporting-pdf .taut-search-block-match,
+html.taut-exporting-pdf .taut-search-block-match-active {
+  background: transparent !important;
+  color: inherit !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
 @media print {
   @page {
     size: auto;
@@ -9,8 +110,8 @@
   #root {
     height: auto !important;
     overflow: visible !important;
-    background: #ffffff !important;
-    color: #111827 !important;
+    background: var(--taut-bg, #ffffff) !important;
+    color: var(--taut-text, #111827) !important;
   }
 
   .taut-no-print,
@@ -21,9 +122,11 @@
   .taut-code-block-header,
   .taut-math-block-header,
   .taut-math-block-editor,
+  .taut-math-inline-input,
   .taut-toc-delete,
   .taut-callout-marker-hidden,
-  .taut-callout-marker-paragraph-hidden {
+  .taut-callout-marker-paragraph-hidden,
+  .katex-mathml {
     display: none !important;
   }
 
@@ -31,9 +134,10 @@
   .taut-print-container {
     height: auto !important;
     overflow: visible !important;
-    background: #ffffff !important;
+    background: var(--taut-bg, #ffffff) !important;
   }
 
+  html.taut-exporting-pdf .taut-editor,
   .taut-editor {
     max-width: 100% !important;
     padding: 0 !important;
@@ -42,7 +146,7 @@
 
   .taut-editor .ProseMirror {
     min-height: 0 !important;
-    color: #111827 !important;
+    color: var(--taut-text, #111827) !important;
   }
 
   .taut-editor .ProseMirror > * {
@@ -69,6 +173,21 @@
     break-inside: avoid;
     page-break-inside: avoid;
     content-visibility: visible !important;
+  }
+
+  .taut-editor .ProseMirror .cm-scroller,
+  .taut-editor .ProseMirror .cm-content,
+  .taut-editor .ProseMirror .cm-line,
+  .taut-editor .ProseMirror pre {
+    white-space: pre-wrap !important;
+    word-break: break-word !important;
+    overflow-wrap: anywhere !important;
+    overflow: visible !important;
+  }
+
+  .taut-editor .ProseMirror .taut-mermaid-preview svg {
+    max-width: 100% !important;
+    height: auto !important;
   }
 
   .taut-editor .ProseMirror pre,

@@ -32,6 +32,7 @@ describe("Shared shortcuts SSOT & Titlebar menu configuration", () => {
     const runCmd = vi.fn();
     const runAction = vi.fn((fn: () => void) => fn());
     const onOpenFind = vi.fn();
+    const onExportPdf = vi.fn();
 
     const groups = buildMenuGroups({
       t: (key, params) => translate("zh-CN", key, params),
@@ -45,6 +46,7 @@ describe("Shared shortcuts SSOT & Titlebar menu configuration", () => {
       runCmd,
       onNewWindow: vi.fn(),
       onImportPandoc: vi.fn(),
+      onExportPdf,
       onExportHtml: vi.fn(),
       onExportPandoc: vi.fn(),
       onOpenFind,
@@ -67,6 +69,16 @@ describe("Shared shortcuts SSOT & Titlebar menu configuration", () => {
       "view",
       "help",
     ]);
+
+    const fileGroup = groups.find((g) => g.key === "file")!;
+    const exportPdfItem = fileGroup.items.find(
+      (i) => i.type === "item" && i.label === translate("zh-CN", "menu.exportPdf"),
+    );
+    expect(exportPdfItem).toBeDefined();
+    if (exportPdfItem && exportPdfItem.type === "item") {
+      exportPdfItem.action();
+    }
+    expect(onExportPdf).toHaveBeenCalledTimes(1);
 
     const editGroup = groups.find((g) => g.key === "edit")!;
     const findItem = editGroup.items.find(

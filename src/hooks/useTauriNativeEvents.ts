@@ -67,6 +67,7 @@ export function useTauriNativeEvents({
   const openSettings = useSettingsStore((s) => s.openSettings);
   const openAbout = useSettingsStore((s) => s.openAbout);
   const openQuickOpen = useSettingsStore((s) => s.openQuickOpen);
+  const openPdfExport = useSettingsStore((s) => s.openPdfExport);
 
   useEffect(() => {
     let disposed = false;
@@ -126,6 +127,9 @@ export function useTauriNativeEvents({
             });
             break;
           case "file.export_pdf":
+            openPdfExport();
+            break;
+          case "file.print":
             void exportPrintToPdf();
             break;
           case "file.export_docx":
@@ -299,6 +303,7 @@ export function useTauriNativeEvents({
     editorRef,
     onOpenWorkspaceSearch,
     openAbout,
+    openPdfExport,
     openQuickOpen,
     openSettings,
     showNotice,
