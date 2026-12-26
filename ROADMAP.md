@@ -6,6 +6,15 @@
 
 Taut aims to deliver a fast, open-source, local-first, seamless WYSIWYG Markdown writing experience without Electron bloat.
 
+## v0.1.2 (Released)
+
+Data-safety hardening, standalone update UX, embedded code-block search, and end-to-end reliability:
+
+- [x] **Multi-Tab Data-Safety Hardening**: Tab-scoped serialized save queues (`pendingSavesByTab`), tab-bound WYSIWYG/Source change routing and pre-check debounce flushing (`wysiwyg-sync`), per-tab external modification conflict isolation with additive multi-directory Rust file watching, departing-tab auto-save flush, out-of-order file open protection, in-place dirty-tab path rebinding on rename/move, and full-window dirty-tab guard before update restart.
+- [x] **Standalone Software Update Dialog**: Replaced in-settings update cards with a focused native-style `UpdateModal` unified across Help menu, About modal, statusbar indicator, and Preferences.
+- [x] **Code-Block Search & Editor Ergonomics**: Full in-document Find & Replace highlighting inside embedded CodeMirror 6 code blocks, SVG icon click reliability in Image/Link popovers, synchronous focus restoration on Find bar close for immediate `Ctrl+Z`, and instant math-block focus/deletion ergonomics.
+- [x] **Architecture & Automated Quality Gates**: Modularized stores, hooks, menus, and Rust commands with dual React Error Boundaries, structured Rust `TautError` & mutex poison recovery, cold-start bundle budget checks, 127 Vitest unit/data-safety tests, and Playwright Chromium E2E CI.
+
 ## v0.1.1 (Released)
 
 Reliability-first editing, multi-tab workspace ergonomics, curated Markdown extensions, and richer import/export:
