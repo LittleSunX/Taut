@@ -126,6 +126,8 @@ interface EditorStoreState {
   markExternalConflictForPath: (path: string, mtimeMs: number) => void;
   clearExternalConflict: (tabId?: string) => void;
   rebindTabPath: (oldPath: string, newPath: string, newTitle: string) => void;
+  rebindTabsUnderDir: (oldDirPath: string, newDirPath: string) => string[];
+  detachDeletedPath: (deletedPath: string) => void;
   syncWelcomeLocale: (locale: Locale) => void;
   setSaveStatus: (status: SaveStatus, error?: string | null) => void;
   setTabSaveStatus: (tabId: string, status: SaveStatus, error?: string | null) => void;
@@ -512,6 +514,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     }
     set((state) => {
       clearPendingMetricsTimer();
+      const lines = countLines(record.content);
+      const large = isLargeDocument(record.content, lines);
       const restored: DocumentTab = {
         id: nextTabId(),
         filePath: null,
@@ -525,8 +529,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
         hasBom: record.hasBom,
         mtimeMs: null,
         assetToken: null,
-        mode: "wysiwyg",
-        autoSwitchedLargeDoc: false,
+        mode: large ? "source" : "wysiwyg",
+        autoSwitchedLargeDoc: large,
         scrollRatio: 0,
         externalConflict: null,
       };
@@ -677,6 +681,99 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
               filePath: newPath,
               title: newTitle,
               externalConflict: null,
+            }
+          : {}),
+      };
+    }),
+
+  rebindTabsUnderDir: (oldDirPath, newDirPath) => {
+    const oldPrefix = `${normalizePathForCompare(oldDirPath).replace(/\/+$/, "")}/`;
+    const newDirClean = newDirPath.replace(/[\\/]+$/, "");
+    const sep = newDirPath.includes("\\") ? "\\" : "/";
+    const reboundPaths: string[] = [];
+
+    set((state) => {
+      let matched = false;
+      let activeNextPath: string | null = null;
+      const nextTabs = state.tabs.map((tab) => {
+        if (!tab.filePath) return tab;
+        const normalizedTab = normalizePathForCompare(tab.filePath);
+        if (!normalizedTab.startsWith(oldPrefix)) {
+          return tab;
+        }
+        matched = true;
+        // Preserve original case of the relative subpath after oldDirPath
+        const oldSlashLen = oldDirPath.replace(/[\\/]+$/, "").length;
+        const relSuffix = tab.filePath.slice(oldSlashLen).replace(/^[\\/]+/, "");
+        const nextPath = `${newDirClean}${sep}${relSuffix.replace(/[\\/]+/g, sep)}`;
+        reboundPaths.push(nextPath);
+        if (tab.id === state.activeTabId) {
+          activeNextPath = nextPath;
+        }
+        return {
+          ...tab,
+          filePath: nextPath,
+          externalConflict: null,
+        };
+      });
+
+      if (!matched) {
+        return state;
+      }
+      return {
+        tabs: nextTabs,
+        ...(activeNextPath !== null
+          ? {
+              filePath: activeNextPath,
+              externalConflict: null,
+            }
+          : {}),
+      };
+    });
+
+    return reboundPaths;
+  },
+
+  detachDeletedPath: (deletedPath) =>
+    set((state) => {
+      const targetKey = normalizePathForCompare(deletedPath).replace(/\/+$/, "");
+      const targetDirPrefix = `${targetKey}/`;
+      let matched = false;
+      let activeDetached: DocumentTab | null = null;
+
+      const nextTabs = state.tabs.map((tab) => {
+        if (!tab.filePath) return tab;
+        const tabKey = normalizePathForCompare(tab.filePath);
+        if (tabKey !== targetKey && !tabKey.startsWith(targetDirPrefix)) {
+          return tab;
+        }
+        matched = true;
+        const detached: DocumentTab = {
+          ...tab,
+          filePath: null,
+          mtimeMs: null,
+          externalConflict: null,
+          baselineContent: "",
+          isDirty: tab.content.length > 0,
+        };
+        if (tab.id === state.activeTabId) {
+          activeDetached = detached;
+        }
+        return detached;
+      });
+
+      if (!matched) {
+        return state;
+      }
+      return {
+        tabs: nextTabs,
+        ...(activeDetached
+          ? {
+              filePath: null,
+              mtimeMs: null,
+              externalConflict: null,
+              baselineContent: "",
+              isDirty: (activeDetached as DocumentTab).isDirty,
             }
           : {}),
       };

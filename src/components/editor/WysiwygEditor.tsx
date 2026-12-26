@@ -18,6 +18,7 @@ import {
   type SearchHighlightQuery,
   type SearchMatchSummary,
 } from "./milkdown/searchHighlightPlugin";
+import { getMarkdownHeadingElements } from "./milkdown/tocPlugin";
 import { TableToolbar } from "./TableToolbar";
 
 export interface WysiwygEditorHandle {
@@ -107,9 +108,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       scrollToHeadingIndex(index: number) {
         const container = containerRef.current;
         if (!container) return;
-        const headings = container.querySelectorAll<HTMLElement>(
-          ".ProseMirror h1, .ProseMirror h2, .ProseMirror h3, .ProseMirror h4, .ProseMirror h5, .ProseMirror h6",
-        );
+        const headings = getMarkdownHeadingElements(container);
         const target = headings[index];
         if (target) {
           target.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -118,11 +117,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
       getHeadingElements() {
         const container = containerRef.current;
         if (!container) return [];
-        return Array.from(
-          container.querySelectorAll<HTMLElement>(
-            ".ProseMirror h1, .ProseMirror h2, .ProseMirror h3, .ProseMirror h4, .ProseMirror h5, .ProseMirror h6",
-          ),
-        );
+        return getMarkdownHeadingElements(container);
       },
       async executeCommand(commandId: EditorCommandId, payload?: EditorCommandPayload) {
         const editor = editorInstanceRef.current;

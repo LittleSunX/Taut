@@ -38,6 +38,29 @@ function stripExtension(name: string): string {
   return name.replace(/\.[^.]+$/, "") || "Untitled";
 }
 
+function collectLoadedKatexCss(): string {
+  const katexRules: string[] = [];
+  try {
+    for (const sheet of Array.from(document.styleSheets)) {
+      let rules: CSSRuleList;
+      try {
+        rules = sheet.cssRules;
+      } catch {
+        continue;
+      }
+      for (const rule of Array.from(rules)) {
+        const text = rule.cssText;
+        if (text.includes(".katex") || text.includes("KaTeX")) {
+          katexRules.push(text);
+        }
+      }
+    }
+  } catch {
+    // Fallback to baseline math styling below if stylesheets are inaccessible.
+  }
+  return katexRules.join("\n");
+}
+
 function collectActiveThemeCss(): string {
   const computed = window.getComputedStyle(document.documentElement);
   const vars = [
@@ -63,6 +86,7 @@ function collectActiveThemeCss(): string {
     .filter((line) => !line.endsWith(": ;"));
 
   const userStyle = document.getElementById("taut-user-theme-style")?.textContent ?? "";
+  const katexCss = collectLoadedKatexCss();
 
   return `:root {\n${varLines.join("\n")}\n}
 .ProseMirror { font-size: var(--taut-editor-font-size, 16px); }
@@ -102,6 +126,10 @@ function collectActiveThemeCss(): string {
 .ProseMirror .taut-raw-html { white-space: normal; }
 .ProseMirror .taut-raw-html-block { display: block; width: 100%; }
 .ProseMirror a { color: var(--taut-accent); }
+.katex-display { display: block; margin: 1em 0; text-align: center; }
+.katex { font: normal 1.15em KaTeX_Main, "Times New Roman", serif; line-height: 1.2; }
+.katex-mathml { display: none !important; }
+${katexCss}
 ${userStyle}`;
 }
 
@@ -120,10 +148,12 @@ export function extractCleanCodeBlockText(block: Element): string {
 }
 
 function cleanClonedEditorDom(clone: HTMLElement): void {
-  // Remove editor-only interactive chrome, ProseMirror cursor spacers & hidden raw callout markers
+  // Remove editor-only interactive chrome, ProseMirror cursor spacers, hidden raw callout markers,
+  // and KaTeX screen-reader `.katex-mathml` duplicates so exported HTML / pasted rich text renders
+  // math cleanly without double-printing formulas.
   clone
     .querySelectorAll(
-      ".taut-code-block-header, .taut-math-block-header, .taut-math-block-editor, .taut-math-inline-input, .taut-toc-delete, .taut-callout-marker-hidden, .taut-callout-marker-paragraph-hidden, img.ProseMirror-separator, script",
+      ".taut-code-block-header, .taut-math-block-header, .taut-math-block-editor, .taut-math-inline-input, .taut-toc-delete, .taut-callout-marker-hidden, .taut-callout-marker-paragraph-hidden, .katex-mathml, img.ProseMirror-separator, script",
     )
     .forEach((el) => el.remove());
 
@@ -360,6 +390,19 @@ export function buildRichTextHtml(
   };
 }
 
+async function waitForWysiwygMount(timeoutMs = 2000): Promise<void> {
+  const deadline = performance.now() + timeoutMs;
+  while (performance.now() < deadline) {
+    if (document.querySelector(".taut-editor .ProseMirror")) {
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      );
+      return;
+    }
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 30));
+  }
+}
+
 /**
  * Copies the current document (or active WYSIWYG selection) as clean inline-styled rich text
  * (`text/html` + `text/plain`) ready to paste into WeChat, Feishu, Yuque, Word, and email.
@@ -374,7 +417,7 @@ export async function copyCurrentDocumentAsRichText(t: TranslateFn): Promise<Exp
   if (store.mode === "source") {
     store.setMode("wysiwyg");
     switchedTemporarily = true;
-    await new Promise<void>((resolve) => window.setTimeout(resolve, 250));
+    await waitForWysiwygMount();
   }
 
   try {
@@ -468,11 +511,17 @@ export async function exportPrintToPdf(): Promise<void> {
   const wasSource = store.mode === "source";
   if (wasSource) {
     store.setMode("wysiwyg");
-    await new Promise<void>((resolve) => window.setTimeout(resolve, 250));
+    await waitForWysiwygMount();
   }
 
-  await waitForPrintAssetsReady();
-  window.print();
+  try {
+    await waitForPrintAssetsReady();
+    window.print();
+  } finally {
+    if (wasSource) {
+      useEditorStore.getState().setMode("source");
+    }
+  }
 }
 
 export async function exportCurrentDocumentHtml(t: TranslateFn): Promise<ExportOutcome> {
@@ -499,14 +548,14 @@ export async function exportCurrentDocumentHtml(t: TranslateFn): Promise<ExportO
   const wasSource = store.mode === "source";
   if (wasSource) {
     store.setMode("wysiwyg");
-    await new Promise<void>((resolve) => window.setTimeout(resolve, 250));
+    await waitForWysiwygMount();
   }
-  await waitForPrintAssetsReady();
-
-  const htmlBody = snapshotCleanRenderedHtml();
-  const themeCss = collectActiveThemeCss();
 
   try {
+    await waitForPrintAssetsReady();
+    const htmlBody = snapshotCleanRenderedHtml();
+    const themeCss = collectActiveThemeCss();
+
     await exportHtml({
       docPath: store.filePath,
       htmlBody,
@@ -518,6 +567,10 @@ export async function exportCurrentDocumentHtml(t: TranslateFn): Promise<ExportO
     return { ok: true, message: t("export.success", { path: outputPath }) };
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : String(err) };
+  } finally {
+    if (wasSource) {
+      useEditorStore.getState().setMode("source");
+    }
   }
 }
 

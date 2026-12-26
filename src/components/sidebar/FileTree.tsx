@@ -13,7 +13,12 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/i18n/useI18n";
-import { openDocumentFromPath, confirmDiscardIfDirty } from "@/services/document-actions";
+import {
+  confirmDiscardIfDirty,
+  openDocumentFromPath,
+  syncActiveTabWatchAndCheckConflict,
+  syncOpenTabWatchers,
+} from "@/services/document-actions";
 import {
   createWorkspaceDir,
   createWorkspaceFile,
@@ -26,7 +31,6 @@ import {
   refreshWorkspaceTree,
   renameWorkspaceEntry,
   revealInExplorer,
-  watchStandaloneFile,
   type FileNode,
 } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
@@ -203,9 +207,12 @@ export function FileTree() {
         const oldPath = inlineAction.targetNode.path;
         const renamed = await renameWorkspaceEntry(oldPath, trimmed);
         await handleRefresh();
-        if (!renamed.isDir && useEditorStore.getState().findTabByPath(oldPath)) {
+        if (renamed.isDir) {
+          const reboundPaths = useEditorStore.getState().rebindTabsUnderDir(oldPath, renamed.path);
+          reboundPaths.forEach((p) => void syncActiveTabWatchAndCheckConflict(p));
+        } else if (useEditorStore.getState().findTabByPath(oldPath)) {
           useEditorStore.getState().rebindTabPath(oldPath, renamed.path, renamed.name);
-          void watchStandaloneFile(renamed.path).catch(() => undefined);
+          void syncActiveTabWatchAndCheckConflict(renamed.path);
         }
       }
     } catch (err) {
@@ -220,6 +227,8 @@ export function FileTree() {
     setErrorMessage(null);
     try {
       await deleteWorkspaceEntry(node.path);
+      useEditorStore.getState().detachDeletedPath(node.path);
+      syncOpenTabWatchers();
       await handleRefresh();
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : String(err));
@@ -238,9 +247,12 @@ export function FileTree() {
       const moved = await moveWorkspaceEntry(source, targetDir);
       expandPath(targetDir);
       await handleRefresh();
-      if (!moved.isDir && useEditorStore.getState().findTabByPath(source)) {
+      if (moved.isDir) {
+        const reboundPaths = useEditorStore.getState().rebindTabsUnderDir(source, moved.path);
+        reboundPaths.forEach((p) => void syncActiveTabWatchAndCheckConflict(p));
+      } else if (useEditorStore.getState().findTabByPath(source)) {
         useEditorStore.getState().rebindTabPath(source, moved.path, moved.name);
-        void watchStandaloneFile(moved.path).catch(() => undefined);
+        void syncActiveTabWatchAndCheckConflict(moved.path);
       }
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : String(err));

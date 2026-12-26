@@ -53,11 +53,11 @@ flowchart TB
 
 ## Core Design Principles
 
-### 1. Single-Document Multi-Window Model
+### 1. Lightweight Multi-Tab & Native Multi-Window Model
 
-- Each window edits a single Markdown document (no tab bar clutter).
-- Opening additional documents in parallel uses OS-native windows (`open_new_window`), registered with `tauri-plugin-single-instance`. Incoming OS `.md` open events route to the focused window (falling back to `"main"` or any surviving window), and asynchronously spawn a new document window if all windows were closed (e.g., macOS resident state).
-- **Per-Window Isolated File Watchers**: `WatcherManager` stores watchers in a `HashMap<window_label, ActiveWatcher>` so opening a second window or standalone file never tears down another window's workspace watcher, and automatically cleans up the entry on `WindowEvent::Destroyed`.
+- Single-window multi-tabs stay zero-clutter: the tab bar automatically hides when only 1 document is open and appears when 2+ documents are open (`Ctrl+N`, `Ctrl+W`, `Ctrl+Shift+T`, `Ctrl+Tab`, drag-to-reorder), with per-tab serialized save queues, per-tab external conflict tracking, and full-window dirty-tab guards on close or updater restart.
+- Opening additional documents in separate windows uses OS-native windows (`open_new_window`), registered with `tauri-plugin-single-instance`. Incoming OS `.md` open events route to the focused window (falling back to `"main"` or any surviving window), resolving relative CLI paths against the caller's working directory and spawning a new window if all windows were closed.
+- **Per-Window Isolated LRU File Watchers**: `WatcherManager` stores watchers in a `HashMap<window_label, ActiveWatcher>` with deterministic LRU eviction for extra standalone directories (capped safely with automatic `unwatch` on tab close and `mtimeMs` verification on tab switch / window focus), and cleans up automatically on `WindowEvent::Destroyed`.
 - **Windows WebView2 Deadlock Prevention**: All commands that instantiate a `WebviewWindow` (`open_new_window`) are `async fn` (and menu/OS callbacks spawn via `tauri::async_runtime::spawn`) so the Win32 UI thread is never blocked during WebView2 initialization. `tauri-plugin-window-state` is filtered to track only the `"main"` window.
 
 ### 2. Least-Privilege Security Architecture

@@ -70,6 +70,35 @@ pub fn validate_entry_name(name: &str) -> Result<String, String> {
     {
         return Err("Name contains illegal path characters".to_string());
     }
+    // Reject Windows reserved device names (e.g. CON, NUL, PRN, COM1, LPT1) for cross-platform safety.
+    let stem = trimmed.split('.').next().unwrap_or("").to_ascii_uppercase();
+    if matches!(
+        stem.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    ) {
+        return Err("Name uses a reserved system device name".to_string());
+    }
     Ok(trimmed.to_string())
 }
 
@@ -238,7 +267,14 @@ fn rename_entry_inner(state: &AppState, from: &Path, new_name: &str) -> Result<F
     }
 
     let target = parent.join(&clean_name);
-    if target == canonical_from {
+    let current_name = canonical_from
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("");
+    let is_case_only_rename =
+        current_name != clean_name && current_name.eq_ignore_ascii_case(&clean_name);
+
+    if !is_case_only_rename && target == canonical_from {
         let is_dir = canonical_from.is_dir();
         return Ok(FileNode {
             path: canonical_from.to_string_lossy().to_string(),
@@ -247,14 +283,32 @@ fn rename_entry_inner(state: &AppState, from: &Path, new_name: &str) -> Result<F
             children: if is_dir { Some(Vec::new()) } else { None },
         });
     }
-    if target.exists() {
+    if !is_case_only_rename && target.exists() {
         return Err("Target name already exists".to_string());
     }
 
     let is_dir = canonical_from.is_dir();
     state.record_self_write(&canonical_from);
     state.record_self_write(&target);
-    fs::rename(&canonical_from, &target).map_err(|e| format!("Failed to rename entry: {e}"))?;
+    if is_case_only_rename {
+        // Two-step rename guarantees case changes (e.g. `readme.md` -> `README.md`) succeed on
+        // case-insensitive Windows NTFS and macOS APFS filesystems.
+        let mut temp_path = parent.join(format!(".taut-case-rename-{clean_name}"));
+        let mut counter = 0u32;
+        while temp_path.exists() {
+            counter += 1;
+            temp_path = parent.join(format!(".taut-case-rename-{counter}-{clean_name}"));
+        }
+        state.record_self_write(&temp_path);
+        fs::rename(&canonical_from, &temp_path)
+            .map_err(|e| format!("Failed to rename entry: {e}"))?;
+        if let Err(e) = fs::rename(&temp_path, &target) {
+            let _ = fs::rename(&temp_path, &canonical_from);
+            return Err(format!("Failed to rename entry: {e}"));
+        }
+    } else {
+        fs::rename(&canonical_from, &target).map_err(|e| format!("Failed to rename entry: {e}"))?;
+    }
 
     let canonical_to = target
         .canonicalize()
@@ -420,6 +474,9 @@ pub async fn watch_standalone_file(
         .canonicalize()
         .map_err(|e| format!("Failed to resolve file path: {e}"))?;
     let mtime_ms = file_mtime_ms(&canonical);
+    let asset_token = canonical
+        .parent()
+        .and_then(|parent| state.register_asset_root(parent).ok());
     let outcome = if let Some(parent) = canonical.parent() {
         watcher.watch_standalone_parent(&app, window.label().to_string(), parent.to_path_buf())?
     } else {
@@ -432,6 +489,7 @@ pub async fn watch_standalone_file(
     Ok(WatchFileResult {
         path: canonical.to_string_lossy().to_string(),
         mtime_ms,
+        asset_token,
         evicted_dir: outcome.evicted_dir.map(|p| p.to_string_lossy().to_string()),
         watched_extra_count: outcome.watched_extra_count,
         max_extra_parents: outcome.max_extra_parents,
@@ -572,18 +630,30 @@ mod tests {
         let created = create_file_inner(&state, dir.path(), "intro").expect("create file");
         assert_eq!(created.name, "intro.md");
 
-        // Invalid names blocked
+        // Invalid names blocked (including Windows reserved device names)
         assert!(create_file_inner(&state, dir.path(), "../escape.md").is_err());
         assert!(create_file_inner(&state, dir.path(), "a/b.md").is_err());
+        assert!(create_file_inner(&state, dir.path(), "CON.md").is_err());
+        assert!(create_file_inner(&state, dir.path(), "nul").is_err());
 
         // Rename
         let renamed =
             rename_entry_inner(&state, Path::new(&created.path), "overview.md").expect("rename");
         assert_eq!(renamed.name, "overview.md");
 
+        // Case-only rename (e.g. overview.md -> OVERVIEW.md) MUST succeed on Windows/macOS too
+        let case_renamed = rename_entry_inner(&state, Path::new(&renamed.path), "OVERVIEW.md")
+            .expect("case-only rename");
+        assert_eq!(case_renamed.name, "OVERVIEW.md");
+        assert!(Path::new(&case_renamed.path).exists());
+
         // Move file into folder
-        let moved = move_entry_inner(&state, Path::new(&renamed.path), Path::new(&folder.path))
-            .expect("move file");
+        let moved = move_entry_inner(
+            &state,
+            Path::new(&case_renamed.path),
+            Path::new(&folder.path),
+        )
+        .expect("move file");
         assert!(Path::new(&moved.path).exists());
 
         // Cannot move directory into itself

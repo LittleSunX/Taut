@@ -415,11 +415,17 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
 
         const match = options.match;
         if (!match) return;
-        const insert = replaceMatchedFragment(match.text, replacement, options.query, {
-          caseSensitive: options.caseSensitive,
-          wholeWord: options.wholeWord,
-          useRegex: options.useRegex,
-        });
+        const insert = replaceMatchedFragment(
+          match.text,
+          replacement,
+          options.query,
+          {
+            caseSensitive: options.caseSensitive,
+            wholeWord: options.wholeWord,
+            useRegex: options.useRegex,
+          },
+          { captures: match.captures, namedGroups: match.namedGroups },
+        );
         sourceRef.current?.applyTextChanges([{ from: match.start, to: match.end, insert }]);
       },
       [],
@@ -444,11 +450,17 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
         const changes = matches.map((m) => ({
           from: m.start,
           to: m.end,
-          insert: replaceMatchedFragment(m.text, replacement, options.query, {
-            caseSensitive: options.caseSensitive,
-            wholeWord: options.wholeWord,
-            useRegex: options.useRegex,
-          }),
+          insert: replaceMatchedFragment(
+            m.text,
+            replacement,
+            options.query,
+            {
+              caseSensitive: options.caseSensitive,
+              wholeWord: options.wholeWord,
+              useRegex: options.useRegex,
+            },
+            { captures: m.captures, namedGroups: m.namedGroups },
+          ),
         }));
         sourceRef.current?.applyTextChanges(changes);
       },

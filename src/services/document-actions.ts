@@ -53,12 +53,15 @@ export async function syncActiveTabWatchAndCheckConflict(
   }
   try {
     const result = await watchStandaloneFile(path);
-    if (!result || result.mtimeMs <= 0) {
+    if (!result) {
       return;
     }
     const store = useEditorStore.getState();
     const tab = tabId ? store.tabs.find((item) => item.id === tabId) : store.findTabByPath(path);
-    if (tab && tab.mtimeMs !== null && result.mtimeMs !== tab.mtimeMs) {
+    if (tab && result.assetToken && result.assetToken !== tab.assetToken) {
+      store.setAssetToken(result.assetToken, tab.id);
+    }
+    if (tab && result.mtimeMs > 0 && tab.mtimeMs !== null && result.mtimeMs !== tab.mtimeMs) {
       store.markExternalConflictForPath(path, result.mtimeMs);
     }
   } catch {

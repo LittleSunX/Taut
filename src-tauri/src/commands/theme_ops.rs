@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_opener::OpenerExt;
 
+const MAX_THEME_CSS_BYTES: u64 = 2 * 1024 * 1024; // 2 MB custom theme CSS safety limit
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UserThemeMeta {
@@ -78,6 +80,9 @@ fn list_themes_in_dir(dir: &Path) -> Result<Vec<UserThemeMeta>, String> {
             .file_stem()
             .and_then(|s| s.to_str())
             .unwrap_or("custom");
+        if fs::metadata(&path).map(|m| m.len()).unwrap_or(u64::MAX) > MAX_THEME_CSS_BYTES {
+            continue;
+        }
         let css_head = fs::read_to_string(&path).unwrap_or_default();
         let name = extract_theme_display_name(&css_head, stem);
 
@@ -104,6 +109,11 @@ fn read_theme_in_dir(dir: &Path, file_name: &str) -> Result<String, String> {
 
     if !canonical_file.starts_with(&canonical_dir) || !canonical_file.is_file() {
         return Err("Access denied: theme file escapes themes directory".to_string());
+    }
+    let meta =
+        fs::metadata(&canonical_file).map_err(|e| format!("Failed to stat theme CSS: {e}"))?;
+    if meta.len() > MAX_THEME_CSS_BYTES {
+        return Err("Theme CSS file exceeds the 2 MB safety limit".to_string());
     }
 
     fs::read_to_string(&canonical_file).map_err(|e| format!("Failed to read theme CSS: {e}"))

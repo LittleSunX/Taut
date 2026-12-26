@@ -39,8 +39,8 @@ jobs:
       - name: Format check
         run: pnpm format:check
 
-      - name: Unit tests
-        run: pnpm test
+      - name: Unit tests & coverage thresholds
+        run: pnpm test:coverage
 
       - name: Build frontend
         run: pnpm build

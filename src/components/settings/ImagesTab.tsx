@@ -37,7 +37,8 @@ export function ImagesTab() {
     try {
       const report = await scanUnusedImages(imageScanScope);
       setUnusedReport(report);
-      setSelectedUnusedPaths(new Set(report.unused.map((u) => u.path)));
+      // Require explicit user selection before moving images to Trash (prevents accidental bulk deletion).
+      setSelectedUnusedPaths(new Set());
     } catch (err) {
       setImageScanError(err instanceof Error ? err.message : String(err));
       setUnusedReport(null);
@@ -62,7 +63,7 @@ export function ImagesTab() {
       );
       const nextReport = await scanUnusedImages(imageScanScope);
       setUnusedReport(nextReport);
-      setSelectedUnusedPaths(new Set(nextReport.unused.map((u) => u.path)));
+      setSelectedUnusedPaths(new Set());
     } catch (err) {
       setImageScanError(err instanceof Error ? err.message : String(err));
     } finally {

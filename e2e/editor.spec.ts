@@ -481,4 +481,74 @@ test.describe("Taut core editor E2E regressions", () => {
 
     expect(errors).toEqual([]);
   });
+
+  test("10. Audit regressions: modal blocks shortcuts, code block Ctrl+Shift+K keeps line, raw HTML heading does not shift TOC, and lookahead regex replaces", async ({
+    page,
+  }) => {
+    const errors = attachConsoleGuards(page);
+    await page.goto("/");
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+
+    // 1. BUG-009: Modal dialog open blocks global Ctrl+N & Ctrl+/ from mutating background tabs/mode
+    await page.keyboard.press("Control+,");
+    const settingsDialog = page.getByRole("dialog", { name: /Preferences|偏好设置/i });
+    await expect(settingsDialog).toBeVisible();
+    await page.keyboard.press("Control+n");
+    await page.keyboard.press("Control+/");
+    await page.keyboard.press("Escape");
+    await expect(settingsDialog).toBeHidden();
+    await expect(page.getByRole("tab")).toHaveCount(0); // Still single document (TabBar hidden)
+    await expect(page.locator(".ProseMirror")).toBeVisible(); // Still in WYSIWYG mode
+
+    // 2. BUG-006 + BUG-010: Raw HTML <h1> does not shift TOC, and Ctrl+Shift+K in code block does not delete line
+    const doc = [
+      '<h1 align="center">Raw HTML Banner</h1>',
+      "",
+      "[TOC]",
+      "",
+      "## First Heading",
+      "",
+      "```ts",
+      "const line1 = 1;",
+      "const line2 = 2;",
+      "```",
+      "",
+      "## Second Heading",
+      "",
+    ].join("\n");
+    await loadMarkdownViaSourceMode(page, doc);
+
+    const tocLinks = page.locator("nav.taut-toc a.taut-toc-link");
+    await expect(tocLinks).toHaveCount(2);
+    await expect(tocLinks.nth(0)).toHaveText("First Heading");
+    await expect(tocLinks.nth(1)).toHaveText("Second Heading");
+
+    // Focus first line inside embedded CodeMirror code block and press Ctrl+Shift+K -> line1 MUST survive!
+    const cmFirstLine = page.locator(".taut-code-block .cm-line").first();
+    await cmFirstLine.click();
+    await page.keyboard.press("Control+Shift+K");
+    await expect(page.locator(".taut-code-block")).toContainText("const line1 = 1;");
+
+    // 3. BUG-011: Regex lookahead foo(?=bar) Replace All in Source Mode works accurately
+    await page.keyboard.press("Control+/");
+    const cmContent = page.locator(".cm-content");
+    await expect(cmContent).toBeVisible();
+    await cmContent.click();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.insertText("foobar foobaz foobar");
+
+    await page.keyboard.press("Control+h");
+    const findBar = page.getByRole("region", { name: /Find|查找/i });
+    await expect(findBar).toBeVisible();
+    await findBar.getByRole("button", { name: /Regular Expression|正则/i }).click();
+    const inputs = findBar.locator('input[type="text"]');
+    await inputs.nth(0).fill("foo(?=bar)");
+    await expect(findBar).toContainText("1 / 2");
+    await inputs.nth(1).fill("QUX");
+    await findBar.getByRole("button", { name: /Replace All|全部替换/i }).click();
+    await expect(cmContent).toContainText("QUXbar foobaz QUXbar");
+
+    await page.keyboard.press("Escape");
+    expect(errors).toEqual([]);
+  });
 });

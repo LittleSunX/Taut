@@ -114,6 +114,7 @@ export function useAutoSaveAndCloseGuard(translateRef: RefObject<TranslateFn>): 
     }
 
     const win = getCurrentWindow();
+    let disposed = false;
     let unlisten: (() => void) | undefined;
 
     void win
@@ -138,10 +139,15 @@ export function useAutoSaveAndCloseGuard(translateRef: RefObject<TranslateFn>): 
         }
       })
       .then((fn) => {
-        unlisten = fn;
+        if (disposed) {
+          fn();
+        } else {
+          unlisten = fn;
+        }
       });
 
     return () => {
+      disposed = true;
       unlisten?.();
     };
   }, [translateRef]);

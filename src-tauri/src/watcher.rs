@@ -45,6 +45,7 @@ pub struct ActiveFileModifiedPayload {
 pub struct WatchFileResult {
     pub path: String,
     pub mtime_ms: u64,
+    pub asset_token: Option<String>,
     pub evicted_dir: Option<String>,
     pub watched_extra_count: usize,
     pub max_extra_parents: usize,

@@ -19,6 +19,21 @@ export interface TocHeadingEntry {
   slug: string;
 }
 
+/**
+ * Returns rendered Markdown heading elements inside a ProseMirror editor,
+ * excluding headings embedded inside raw HTML blocks (`.taut-raw-html`) and empty headings
+ * so DOM indices stay aligned 1:1 with Outline and `[TOC]` entries.
+ */
+export function getMarkdownHeadingElements(root: ParentNode): HTMLElement[] {
+  const scope =
+    root instanceof Element && root.classList.contains("ProseMirror")
+      ? root
+      : (root.querySelector(".ProseMirror") ?? root);
+  return Array.from(scope.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6")).filter(
+    (el) => !el.closest(".taut-raw-html") && (el.textContent?.trim().length ?? 0) > 0,
+  );
+}
+
 export function slugifyTocHeading(text: string): string {
   return (
     text
@@ -305,7 +320,7 @@ const tocViewPlugin: MilkdownPlugin = (ctx) => async () => {
         link.addEventListener("click", (e) => {
           e.preventDefault();
           e.stopPropagation();
-          const headingEls = view.dom.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6");
+          const headingEls = getMarkdownHeadingElements(view.dom);
           const target = headingEls[heading.index];
           target?.scrollIntoView({ behavior: "smooth", block: "start" });
         });

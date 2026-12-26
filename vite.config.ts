@@ -77,6 +77,12 @@ export default defineConfig({
         "src/components/editor/milkdown/linkUtils.ts",
         "src/components/editor/milkdown/blockNodeUtils.ts",
       ],
+      thresholds: {
+        statements: 80,
+        branches: 75,
+        functions: 75,
+        lines: 80,
+      },
     },
   },
 });

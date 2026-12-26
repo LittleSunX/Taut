@@ -5,6 +5,7 @@ use tauri::{AppHandle, Manager, UriSchemeResponder};
 use crate::state::{AppState, AssetResolveError};
 
 pub const ASSET_SCHEME: &str = "taut-img";
+const MAX_SERVED_ASSET_BYTES: u64 = 20 * 1024 * 1024; // 20 MB per asset read safety cap
 
 pub fn parse_asset_request_uri(uri_path: &str) -> Option<(String, String)> {
     let decoded = percent_decode_str(uri_path).decode_utf8().ok()?;
@@ -61,6 +62,16 @@ pub fn build_asset_response(state: &AppState, uri_path: &str) -> Response<Vec<u8
 
     if !is_allowed_asset_mime(mime) {
         return error_response(StatusCode::FORBIDDEN, "Unsupported asset MIME type");
+    }
+
+    let Ok(meta) = std::fs::metadata(&resolved) else {
+        return error_response(StatusCode::NOT_FOUND, "Failed to stat asset");
+    };
+    if meta.len() > MAX_SERVED_ASSET_BYTES {
+        return error_response(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "Asset exceeds maximum 20 MB size limit",
+        );
     }
 
     let Ok(bytes) = std::fs::read(&resolved) else {

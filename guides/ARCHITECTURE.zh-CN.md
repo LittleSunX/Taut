@@ -53,11 +53,11 @@ flowchart TB
 
 ## 核心设计原则
 
-### 1. 单文档原生多窗口模型
+### 1. 轻量多标签页与原生多窗口融合模型
 
-- 每个窗口专注编辑单个 Markdown 文档，界面保持纯粹无标签页干扰。
-- 并行编辑多篇文档采用系统原生多窗口（`open_new_window`），并集成 `tauri-plugin-single-instance`。外部双击打开 `.md` 文件时智能路由至当前聚焦窗口（依次回退至 `"main"` 或任意存活窗口）；若所有窗口均已关闭（例如 macOS 常驻后台），则自动异步创建新窗口打开目标文档。
-- **按窗口隔离的文件监听器**：`WatcherManager` 使用 `HashMap<window_label, ActiveWatcher>` 为每个窗口维护独立监听器，打开新窗口或单文件时绝不干扰其他窗口的工作区监听，并在窗口 `WindowEvent::Destroyed` 时自动注销清理。
+- 支持单窗口轻量多标签页（仅打开 1 篇文档时自动隐藏标签栏保持零干扰，打开多篇时支持 `Ctrl+N`、`Ctrl+W`、`Ctrl+Shift+T`、`Ctrl+Tab` 与拖拽排序），每个标签页拥有独立的串行保存链与外部修改冲突状态，关窗与自动更新重启前统一保护全部脏标签页。
+- 同时保留系统原生多窗口能力（`open_new_window`）并集成 `tauri-plugin-single-instance`。外部双击或命令行传入 `.md` 文件时（自动基于调用方工作目录解析相对路径）智能路由至当前聚焦窗口；若所有窗口均已关闭（例如 macOS 常驻后台），则自动异步创建新窗口打开目标文档。
+- **按窗口隔离的 LRU 文件监听器**：`WatcherManager` 使用 `HashMap<window_label, ActiveWatcher>` 为每个窗口维护独立监听器，对多目录独立文件采用有序 LRU 淘汰与关闭标签主动 `unwatch` 回收机制，并在切标签/窗口聚焦时校验 `mtimeMs` 兜底，窗口销毁时自动注销清理。
 - **Windows WebView2 死锁规避**：所有动态创建 `WebviewWindow` 的命令（`open_new_window`）均声明为 `async fn`（菜单与系统打开回调通过 `tauri::async_runtime::spawn` 派发），避免同步阻塞 Win32 UI 线程导致 WebView2 初始化卡死；同时 `tauri-plugin-window-state` 仅跟踪 `"main"` 窗口状态。
 
 ### 2. 最小权限安全架构

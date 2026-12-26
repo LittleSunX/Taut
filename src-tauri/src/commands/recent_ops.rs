@@ -84,6 +84,10 @@ fn read_store_unlocked(store_path: &Path) -> RecentStoreData {
 }
 
 fn write_store_unlocked(store_path: &Path, data: &RecentStoreData) -> Result<(), String> {
+    if let Some(parent) = store_path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed to create config directory for recent store: {e}"))?;
+    }
     let json = serde_json::to_vec_pretty(data)
         .map_err(|e| format!("Failed to serialize recent store: {e}"))?;
     atomic_write_bytes(store_path, &json)
@@ -423,5 +427,15 @@ mod tests {
             authorize_recent_workspace_at(&store_path, &state, &trusted_ws.to_string_lossy())
                 .expect("authorize trusted ws");
         assert!(state.is_path_authorized(Path::new(&ok_ws)));
+
+        // Writing recent.json into a not-yet-created nested config directory succeeds cleanly
+        let nested_store = dir
+            .path()
+            .join("fresh-config")
+            .join("sub")
+            .join("recent.json");
+        record_file_at(&nested_store, &trusted_file.to_string_lossy())
+            .expect("auto-create missing config dir");
+        assert!(nested_store.is_file());
     }
 }

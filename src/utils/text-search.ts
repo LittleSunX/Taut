@@ -11,6 +11,8 @@ export interface TextMatch {
   line: number;
   column: number;
   text: string;
+  captures?: Array<string | undefined>;
+  namedGroups?: Record<string, string>;
 }
 
 export interface FindResult {
@@ -50,14 +52,57 @@ export function buildSearchRegex(query: string, options: FindOptions): RegExp {
   return new RegExp(source, flags);
 }
 
+/**
+ * Expands JS regex replacement syntax (`$$`, `$&`, `$1`..`$99`, `$<name>`) directly from
+ * the original full-text `RegExpExecArray` captures so lookahead/lookbehind patterns
+ * (e.g. `foo(?=bar)`, `(?<=a)b`) replace accurately without losing surrounding context.
+ */
+export function expandRegexReplacement(
+  replacement: string,
+  matchedText: string,
+  captures: Array<string | undefined>,
+  namedGroups?: Record<string, string>,
+): string {
+  return replacement.replace(
+    /\$(?:\$|&|<([^>]+)>|(\d{1,2}))/g,
+    (token, groupName: string | undefined, groupNum: string | undefined) => {
+      if (token === "$$") return "$";
+      if (token === "$&") return matchedText;
+      if (groupName !== undefined) {
+        return namedGroups?.[groupName] ?? "";
+      }
+      if (groupNum !== undefined) {
+        const idx = Number.parseInt(groupNum, 10);
+        if (idx >= 1 && idx <= captures.length) {
+          return captures[idx - 1] ?? "";
+        }
+        return token;
+      }
+      return token;
+    },
+  );
+}
+
 export function replaceMatchedFragment(
   matchedText: string,
   replacement: string,
   query: string,
   options: FindOptions,
+  matchContext?: {
+    captures?: Array<string | undefined>;
+    namedGroups?: Record<string, string>;
+  },
 ): string {
   if (!options.useRegex) {
     return replacement;
+  }
+  if (matchContext?.captures !== undefined) {
+    return expandRegexReplacement(
+      replacement,
+      matchedText,
+      matchContext.captures,
+      matchContext.namedGroups,
+    );
   }
   try {
     const singleRegex = new RegExp(
@@ -126,6 +171,12 @@ export function findTextMatches(content: string, query: string, options: FindOpt
       line,
       column: start - lineStart,
       text: matchedText,
+      ...(options.useRegex
+        ? {
+            captures: execMatch.slice(1),
+            namedGroups: execMatch.groups,
+          }
+        : {}),
     });
 
     // Guard against zero-length regex matches (e.g. `^`, `a*`) causing infinite loops.
@@ -146,7 +197,14 @@ export function replaceMatchAt(
 ): string {
   const before = content.slice(0, match.start);
   const after = content.slice(match.end);
-  return before + replaceMatchedFragment(match.text, replacement, query, options) + after;
+  return (
+    before +
+    replaceMatchedFragment(match.text, replacement, query, options, {
+      captures: match.captures,
+      namedGroups: match.namedGroups,
+    }) +
+    after
+  );
 }
 
 export function replaceAllMatches(
@@ -175,11 +233,12 @@ export function replaceAllMatches(
     ? content.replace(regex, (...args) => {
         count++;
         const matched = String(args[0] ?? "");
-        try {
-          return matched.replace(new RegExp(query, options.caseSensitive ? "" : "i"), replacement);
-        } catch {
-          return replacement;
-        }
+        const lastArg = args[args.length - 1];
+        const hasGroups = typeof lastArg === "object" && lastArg !== null;
+        const captureEnd = hasGroups ? args.length - 3 : args.length - 2;
+        const captures = args.slice(1, captureEnd) as Array<string | undefined>;
+        const namedGroups = hasGroups ? (lastArg as Record<string, string>) : undefined;
+        return expandRegexReplacement(replacement, matched, captures, namedGroups);
       })
     : content.replace(regex, () => {
         count++;

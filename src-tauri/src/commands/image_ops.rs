@@ -84,7 +84,7 @@ fn is_markdown_file(path: &Path) -> bool {
         .is_some_and(|ext| {
             matches!(
                 ext.to_ascii_lowercase().as_str(),
-                "md" | "markdown" | "mdown"
+                "md" | "markdown" | "mdown" | "mkd"
             )
         })
 }
@@ -156,39 +156,139 @@ fn normalize_relative_image_ref(raw: &str) -> Option<String> {
     Some(decoded.replace('\\', "/"))
 }
 
-fn extract_markdown_image_refs(content: &str) -> Vec<String> {
-    static ANGLE_IMG_RE: OnceLock<Regex> = OnceLock::new();
-    static PLAIN_IMG_RE: OnceLock<Regex> = OnceLock::new();
-    static HTML_IMG_RE: OnceLock<Regex> = OnceLock::new();
+/// Parses Markdown inline images `![alt](target)` supporting nested brackets in alt text
+/// (e.g. `![badge [v2]](./assets/badge.png)`), angle-bracket targets (`<./a b.png>`),
+/// and balanced parentheses inside filenames (`./assets/shot(1).png`).
+fn extract_inline_md_image_targets(content: &str, out: &mut Vec<String>) {
+    let bytes = content.as_bytes();
+    let len = bytes.len();
+    let mut i = 0usize;
 
-    let angle_re = ANGLE_IMG_RE
-        .get_or_init(|| Regex::new(r"!\[[^\]]*\]\(\s*<([^>\r\n]+)>(?:\s+[^)\r\n]*)?\)").unwrap());
-    let plain_re = PLAIN_IMG_RE
-        .get_or_init(|| Regex::new(r"!\[[^\]]*\]\(\s*([^\s<)\r\n]+)(?:\s+[^)\r\n]*)?\)").unwrap());
-    let html_re = HTML_IMG_RE.get_or_init(|| {
-        Regex::new(r#"(?i)<img\b[^>]*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)')"#).unwrap()
+    while i + 3 < len {
+        if bytes[i] == b'!' && bytes[i + 1] == b'[' {
+            // Find matching closing `]` allowing nested `[...]` inside alt text.
+            let mut j = i + 2;
+            let mut bracket_depth = 1usize;
+            while j < len && bracket_depth > 0 {
+                if bytes[j] == b'\\' && j + 1 < len {
+                    j += 2;
+                    continue;
+                }
+                if bytes[j] == b'[' {
+                    bracket_depth += 1;
+                } else if bytes[j] == b']' {
+                    bracket_depth -= 1;
+                }
+                j += 1;
+            }
+            if bracket_depth == 0 && j < len && bytes[j] == b'(' {
+                let mut k = j + 1;
+                while k < len && matches!(bytes[k], b' ' | b'\t') {
+                    k += 1;
+                }
+                if k < len && bytes[k] == b'<' {
+                    let start = k + 1;
+                    let mut end = start;
+                    while end < len
+                        && bytes[end] != b'>'
+                        && bytes[end] != b'\n'
+                        && bytes[end] != b'\r'
+                    {
+                        end += 1;
+                    }
+                    if end < len && bytes[end] == b'>' {
+                        if let Some(norm) = normalize_relative_image_ref(&content[start..end]) {
+                            out.push(norm);
+                        }
+                    }
+                    i = end;
+                    continue;
+                } else {
+                    let start = k;
+                    let mut end = start;
+                    let mut paren_depth = 0usize;
+                    while end < len {
+                        let b = bytes[end];
+                        if b == b'\\' && end + 1 < len {
+                            end += 2;
+                            continue;
+                        }
+                        if b == b'\n' || b == b'\r' {
+                            break;
+                        }
+                        if b == b'(' {
+                            paren_depth += 1;
+                            end += 1;
+                            continue;
+                        }
+                        if b == b')' {
+                            if paren_depth == 0 {
+                                break;
+                            }
+                            paren_depth -= 1;
+                            end += 1;
+                            continue;
+                        }
+                        if paren_depth == 0 && matches!(b, b' ' | b'\t') {
+                            break;
+                        }
+                        end += 1;
+                    }
+                    if end > start {
+                        if let Some(norm) = normalize_relative_image_ref(&content[start..end]) {
+                            out.push(norm);
+                        }
+                    }
+                    i = end;
+                    continue;
+                }
+            }
+        }
+        i += 1;
+    }
+}
+
+fn extract_markdown_image_refs(content: &str) -> Vec<String> {
+    static REF_DEF_RE: OnceLock<Regex> = OnceLock::new();
+    static HTML_IMG_RE: OnceLock<Regex> = OnceLock::new();
+    static HTML_SRCSET_RE: OnceLock<Regex> = OnceLock::new();
+
+    // Reference-style definitions: `[logo]: ./assets/logo.png "Title"` or `[logo]: <./assets/my logo.png>`
+    let ref_def_re = REF_DEF_RE.get_or_init(|| {
+        Regex::new(r#"(?m)^[ \t]{0,3}\[[^\]]+\]:[ \t]*(?:<([^>\r\n]+)>|([^\s\r\n]+))"#).unwrap()
+    });
+    let html_img_re = HTML_IMG_RE.get_or_init(|| {
+        Regex::new(r#"(?i)<img\b[^>]*\ssrc\s*=\s*(?:"([^"]+)"|'([^']+)')"#).unwrap()
+    });
+    let html_srcset_re = HTML_SRCSET_RE.get_or_init(|| {
+        Regex::new(r#"(?i)<(?:img|source)\b[^>]*\ssrcset\s*=\s*(?:"([^"]+)"|'([^']+)')"#).unwrap()
     });
 
     let mut refs = Vec::new();
-    for cap in angle_re.captures_iter(content) {
-        if let Some(m) = cap.get(1) {
+    extract_inline_md_image_targets(content, &mut refs);
+
+    for cap in ref_def_re.captures_iter(content) {
+        if let Some(m) = cap.get(1).or_else(|| cap.get(2)) {
             if let Some(norm) = normalize_relative_image_ref(m.as_str()) {
                 refs.push(norm);
             }
         }
     }
-    for cap in plain_re.captures_iter(content) {
-        if let Some(m) = cap.get(1) {
+    for cap in html_img_re.captures_iter(content) {
+        if let Some(m) = cap.get(1).or_else(|| cap.get(2)) {
             if let Some(norm) = normalize_relative_image_ref(m.as_str()) {
                 refs.push(norm);
             }
         }
     }
-    for cap in html_re.captures_iter(content) {
-        let matched = cap.get(1).or_else(|| cap.get(2));
-        if let Some(m) = matched {
-            if let Some(norm) = normalize_relative_image_ref(m.as_str()) {
-                refs.push(norm);
+    for cap in html_srcset_re.captures_iter(content) {
+        if let Some(m) = cap.get(1).or_else(|| cap.get(2)) {
+            for candidate in m.as_str().split(',') {
+                if let Some(url_token) = candidate.split_whitespace().next() {
+                    if let Some(norm) = normalize_relative_image_ref(url_token) {
+                        refs.push(norm);
+                    }
+                }
             }
         }
     }
@@ -261,14 +361,37 @@ fn scan_unused_images_inner(
     let mut asset_images: Vec<PathBuf> = Vec::new();
 
     if let Some(ref doc_file) = single_doc {
-        markdown_files.push(doc_file.clone());
-        for asset_dir in allowed_single_doc_asset_dirs(&scope_dir, doc_file) {
+        let asset_dirs = allowed_single_doc_asset_dirs(&scope_dir, doc_file);
+        let scans_shared_assets = asset_dirs.iter().any(|d| {
+            d.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.eq_ignore_ascii_case("assets"))
+                && d.is_dir()
+        });
+
+        // CRITICAL SAFETY: When scanning the shared sibling `./assets/` directory from a single
+        // document, scan ALL sibling Markdown files in `scope_dir` so active images used by other
+        // documents in the same directory are NEVER falsely flagged for deletion!
+        if scans_shared_assets {
+            if let Ok(entries) = fs::read_dir(&scope_dir) {
+                for entry in entries.flatten() {
+                    let p = entry.path();
+                    if p.is_file() && is_markdown_file(&p) {
+                        markdown_files.push(p);
+                    }
+                }
+            }
+        }
+        if !markdown_files.iter().any(|p| p == doc_file) {
+            markdown_files.push(doc_file.clone());
+        }
+        for asset_dir in asset_dirs {
             collect_images_in_dir(&asset_dir, &mut asset_images);
         }
     } else {
         let walker = WalkBuilder::new(&scope_dir)
             .hidden(true)
-            .git_ignore(true)
+            .git_ignore(false)
             .git_global(false)
             .git_exclude(false)
             .filter_entry(|entry| {
@@ -748,5 +871,61 @@ mod tests {
             resolved_for_trash,
             orphan_1.canonicalize().expect("canon orphan1")
         );
+    }
+
+    #[test]
+    fn protects_sibling_doc_shared_assets_and_detects_srcset_refs_parens_and_nested_alt() {
+        let dir = tempdir().expect("create tempdir");
+        let assets = dir.path().join("assets");
+        fs::create_dir_all(&assets).expect("create assets");
+
+        let img_dark = assets.join("macos-dark.svg");
+        let img_parens = assets.join("shot(1).png");
+        let img_nested = assets.join("badge.png");
+        let img_ref = assets.join("logo.png");
+        let img_sibling = assets.join("other-doc-pic.png");
+        let img_true_orphan = assets.join("actually-unused.png");
+
+        for f in [
+            &img_dark,
+            &img_parens,
+            &img_nested,
+            &img_ref,
+            &img_sibling,
+            &img_true_orphan,
+        ] {
+            fs::write(f, b"img").expect("write img");
+        }
+
+        // Document A uses <picture><source srcset>, parens in filename, nested brackets in alt, and ref-style link
+        let doc_a = dir.path().join("doc-a.md");
+        fs::write(
+            &doc_a,
+            [
+                r#"<picture><source media="(prefers-color-scheme: dark)" srcset="./assets/macos-dark.svg 1x"></picture>"#,
+                "![shot](./assets/shot(1).png)",
+                "![badge [v2]](./assets/badge.png)",
+                "![logo][brand]",
+                "",
+                "[brand]: ./assets/logo.png",
+            ]
+            .join("\n"),
+        )
+        .expect("write doc a");
+
+        // Sibling Document B in the SAME directory uses `./assets/other-doc-pic.png`
+        let doc_b = dir.path().join("doc-b.mkd");
+        fs::write(&doc_b, "![sibling](./assets/other-doc-pic.png)\n").expect("write doc b");
+
+        let state = AppState::new();
+        state.authorize_file(&doc_a).expect("authorize doc a");
+
+        // Scanning from SINGLE FILE `doc_a` MUST still scan sibling `doc_b.mkd` for shared `./assets/`
+        // so `other-doc-pic.png` is NOT falsely flagged as unused!
+        let report = scan_unused_images_inner(&state, &doc_a).expect("scan single doc");
+        assert_eq!(report.scanned_markdown_files, 2);
+        assert_eq!(report.total_images, 6);
+        assert_eq!(report.unused.len(), 1);
+        assert_eq!(report.unused[0].file_name, "actually-unused.png");
     }
 }

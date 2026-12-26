@@ -231,6 +231,7 @@ export async function refreshWorkspaceTree(root: string): Promise<FileNode> {
 export interface WatchFileResult {
   path: string;
   mtimeMs: number;
+  assetToken: string | null;
   evictedDir: string | null;
   watchedExtraCount: number;
   maxExtraParents: number;

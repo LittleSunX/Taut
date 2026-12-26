@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { EditorContextMenu } from "@/components/editor/EditorContextMenu";
 import { FindReplaceBar } from "@/components/editor/FindReplaceBar";
@@ -104,7 +104,7 @@ describe("Core interactive UI components", () => {
     expect(onDeleteEvent).toHaveBeenCalledTimes(1);
   });
 
-  it("QuickOpenModal filters workspace & recent candidates with fuzzy matching and closes on Escape", () => {
+  it("QuickOpenModal filters workspace & recent candidates with fuzzy matching and closes on Escape", async () => {
     useWorkspaceStore.setState({
       rootPath: "D:/notes",
       tree: {
@@ -127,7 +127,10 @@ describe("Core interactive UI components", () => {
     });
     useSettingsStore.getState().openQuickOpen();
 
-    render(<QuickOpenModal />);
+    await act(async () => {
+      render(<QuickOpenModal />);
+      await Promise.resolve();
+    });
 
     const input = screen.getByRole("textbox");
     expect(screen.getAllByText("architecture.md").length).toBeGreaterThan(0);

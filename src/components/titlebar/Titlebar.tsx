@@ -68,18 +68,32 @@ export function Titlebar({
   useEffect(() => {
     if (!inTauri || isMac) return;
     const win = getCurrentWindow();
+    let disposed = false;
     let unlisten: (() => void) | undefined;
 
-    void win.isMaximized().then(setIsMaximized);
+    void win.isMaximized().then((maximized) => {
+      if (!disposed) {
+        setIsMaximized(maximized);
+      }
+    });
     void win
       .onResized(() => {
-        void win.isMaximized().then(setIsMaximized);
+        void win.isMaximized().then((maximized) => {
+          if (!disposed) {
+            setIsMaximized(maximized);
+          }
+        });
       })
       .then((fn) => {
-        unlisten = fn;
+        if (disposed) {
+          fn();
+        } else {
+          unlisten = fn;
+        }
       });
 
     return () => {
+      disposed = true;
       unlisten?.();
     };
   }, [inTauri, isMac]);

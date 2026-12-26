@@ -19,21 +19,31 @@ fn is_markdown_file(path: &Path) -> bool {
         .map(|ext| {
             matches!(
                 ext.to_ascii_lowercase().as_str(),
-                "md" | "markdown" | "mdown"
+                "md" | "markdown" | "mdown" | "mkd"
             )
         })
         .unwrap_or(false)
 }
 
-fn collect_markdown_args<'a, I>(args: I) -> Vec<String>
+fn collect_markdown_args<'a, I>(args: I, cwd: Option<&Path>) -> Vec<String>
 where
     I: IntoIterator<Item = &'a String>,
 {
     args.into_iter()
         .skip(1)
         .filter(|arg| !arg.starts_with('-'))
-        .filter(|arg| is_markdown_file(Path::new(arg)))
-        .cloned()
+        .filter_map(|arg| {
+            let p = Path::new(arg);
+            if !is_markdown_file(p) {
+                return None;
+            }
+            if p.is_relative() {
+                if let Some(base) = cwd {
+                    return Some(base.join(p).to_string_lossy().to_string());
+                }
+            }
+            Some(arg.clone())
+        })
         .collect()
 }
 
@@ -88,7 +98,8 @@ fn enqueue_and_emit_files(app: &tauri::AppHandle, paths: Vec<String>) {
 pub fn run() {
     let app_state = AppState::new();
     let initial_args: Vec<String> = std::env::args().collect();
-    for path in collect_markdown_args(&initial_args) {
+    let current_dir = std::env::current_dir().ok();
+    for path in collect_markdown_args(&initial_args, current_dir.as_deref()) {
         let p = Path::new(&path);
         if app_state.authorize_file(p).is_ok() {
             if let Some(parent) = p.parent() {
@@ -104,8 +115,13 @@ pub fn run() {
 
     #[cfg(desktop)]
     let builder = builder
-        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            let files = collect_markdown_args(&args);
+        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            let cwd_path = if cwd.is_empty() {
+                None
+            } else {
+                Some(Path::new(&cwd))
+            };
+            let files = collect_markdown_args(&args, cwd_path);
             if !files.is_empty() {
                 enqueue_and_emit_files(app, files);
                 return;

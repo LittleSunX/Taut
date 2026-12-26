@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use crate::sync_ext::{lock_or_recover, read_or_recover, write_or_recover};
 
-const SELF_WRITE_TTL: Duration = Duration::from_millis(500);
+const SELF_WRITE_TTL: Duration = Duration::from_millis(1500);
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum AssetResolveError {

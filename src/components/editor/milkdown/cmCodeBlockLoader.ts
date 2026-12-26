@@ -207,7 +207,10 @@ export async function createEmbeddedCodeMirror(options: {
         languageCompartment.of(langExt),
         keymap.of([
           indentWithTab,
-          ...defaultKeymap.filter((binding) => binding.key !== "Mod-/"),
+          ...defaultKeymap.filter(
+            (binding) =>
+              binding.key !== "Mod-/" && binding.key !== "Shift-Mod-k" && binding.key !== "Mod-i",
+          ),
           ...historyKeymap,
         ]),
         EditorView.updateListener.of((update) => {

@@ -1,4 +1,5 @@
 use base64::Engine;
+use percent_encoding::percent_decode_str;
 use regex::Regex;
 use serde::Serialize;
 use std::fs;
@@ -28,6 +29,7 @@ pub struct ImportPandocResult {
 }
 
 const MAX_PANDOC_IMPORT_BYTES: usize = 32 * 1024 * 1024;
+const MAX_EXPORT_INLINE_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
 const IMPORT_EXTENSIONS: &[&str] = &[
     "docx", "html", "htm", "epub", "rst", "tex", "org", "rtf", "odt",
 ];
@@ -98,7 +100,17 @@ fn resolve_safe_local_image(base_dir: &Path, raw_src: &str) -> Option<PathBuf> {
         return None;
     }
 
-    let normalized = trimmed.replace('\\', "/");
+    // Strip query string / width fragment (e.g. `./assets/demo.png#w=50%`) and decode `%20` / UTF-8 escapes.
+    let without_suffix = trimmed.split(['?', '#']).next().unwrap_or("").trim();
+    if without_suffix.is_empty() {
+        return None;
+    }
+    let decoded = percent_decode_str(without_suffix)
+        .decode_utf8()
+        .map(|cow| cow.into_owned())
+        .unwrap_or_else(|_| without_suffix.to_string());
+
+    let normalized = decoded.replace('\\', "/");
     let rel = Path::new(&normalized);
     let mut clean = PathBuf::new();
 
@@ -129,26 +141,33 @@ fn img_tag_re() -> &'static Regex {
 
 fn raw_src_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"data-raw-src="([^"]+)""#).expect("valid regex"))
+    RE.get_or_init(|| {
+        Regex::new(r#"(?i)\sdata-raw-src=(?:"([^"]+)"|'([^']+)')"#).expect("valid regex")
+    })
 }
 
-fn src_re() -> &'static Regex {
+/// Matches ONLY a genuine `src` attribute preceded by whitespace (never `data-raw-src`).
+fn src_attr_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"\bsrc="([^"]+)""#).expect("valid regex"))
+    RE.get_or_init(|| Regex::new(r#"(?i)(\s)src=(?:"([^"]+)"|'([^']+)')"#).expect("valid regex"))
 }
 
 pub fn inline_html_local_images(html_body: &str, base_dir: &Path) -> String {
     let img_tag_re = img_tag_re();
     let raw_src_re = raw_src_re();
-    let src_re = src_re();
+    let src_attr_re = src_attr_re();
 
     img_tag_re
         .replace_all(html_body, |caps: &regex::Captures<'_>| {
             let tag = caps.get(0).map(|m| m.as_str()).unwrap_or("");
             let candidate_src = raw_src_re
                 .captures(tag)
-                .or_else(|| src_re.captures(tag))
-                .and_then(|c| c.get(1))
+                .and_then(|c| c.get(1).or_else(|| c.get(2)))
+                .or_else(|| {
+                    src_attr_re
+                        .captures(tag)
+                        .and_then(|c| c.get(2).or_else(|| c.get(3)))
+                })
                 .map(|m| m.as_str());
 
             let Some(raw_src) = candidate_src else {
@@ -166,17 +185,31 @@ pub fn inline_html_local_images(html_body: &str, base_dir: &Path) -> String {
                 return tag.to_string();
             }
 
+            let Ok(meta) = fs::metadata(&resolved) else {
+                return tag.to_string();
+            };
+            if meta.len() > MAX_EXPORT_INLINE_IMAGE_BYTES {
+                return tag.to_string();
+            }
+
             let Ok(bytes) = fs::read(&resolved) else {
                 return tag.to_string();
             };
 
             let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
-            let data_uri = format!("src=\"data:{mime};base64,{encoded}\"");
+            let data_uri = format!("data:{mime};base64,{encoded}");
 
-            if src_re.is_match(tag) {
-                src_re.replace(tag, data_uri.as_str()).into_owned()
+            // Remove editor-only `data-raw-src` attribute and replace the genuine `src` attribute.
+            let stripped_tag = raw_src_re.replace(tag, "");
+            if src_attr_re.is_match(&stripped_tag) {
+                src_attr_re
+                    .replace(&stripped_tag, |c: &regex::Captures<'_>| {
+                        let ws = c.get(1).map(|m| m.as_str()).unwrap_or(" ");
+                        format!(r#"{ws}src="{data_uri}""#)
+                    })
+                    .into_owned()
             } else {
-                tag.replacen("<img", &format!("<img {data_uri}"), 1)
+                stripped_tag.replacen("<img", &format!(r#"<img src="{data_uri}""#), 1)
             }
         })
         .into_owned()
@@ -595,7 +628,8 @@ mod tests {
             .authorize_save_target(&out)
             .expect("authorize html output");
 
-        let body = r#"<p>Hello</p><img src="http://taut-img.localhost/tok-1/assets/dot.png" data-raw-src="./assets/dot.png" /><img src="../secret.png" />"#;
+        let body = r#"<p>Hello</p><img class="taut-image" data-raw-src="./assets/dot.png#w=50%" src="http://taut-img.localhost/tok-1/assets/dot.png" alt="Demo" /><img data-raw-src="./assets/my%20photo.png" src="http://taut-img.localhost/tok-1/assets/my%20photo.png" /><img src="../secret.png" />"#;
+        fs::write(assets.join("my photo.png"), b"\x89PNG\r\n\x1a\n").expect("write spaced png");
         export_html_inner(
             &state,
             Some(&doc),
@@ -609,7 +643,10 @@ mod tests {
 
         let html = fs::read_to_string(&out).expect("read exported html");
         assert!(html.contains("<title>Demo &lt;Title&gt;</title>"));
-        assert!(html.contains("data:image/png;base64,"));
+        // Both local images (with data-raw-src BEFORE src, #w=50%, and %20 spaces) MUST be inlined on `src`
+        assert_eq!(html.matches(r#"src="data:image/png;base64,"#).count(), 2);
+        assert!(!html.contains("http://taut-img.localhost"));
+        assert!(!html.contains("data-raw-src="));
         // Traversal image must NOT be inlined
         assert!(html.contains(r#"src="../secret.png""#));
     }

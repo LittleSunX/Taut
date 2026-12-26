@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { createRef, useRef } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { EditorBanners } from "@/components/editor/EditorBanners";
+import { getMarkdownHeadingElements } from "@/components/editor/milkdown/tocPlugin";
 import { WysiwygEditor, type WysiwygEditorHandle } from "@/components/editor/WysiwygEditor";
 import { UpdateModal } from "@/components/updater/UpdateModal";
 import { useAutoSaveAndCloseGuard } from "@/hooks/useAutoSaveAndCloseGuard";
@@ -18,6 +19,7 @@ import {
   saveDocumentToPath,
   syncActiveTabWatchAndCheckConflict,
 } from "@/services/document-actions";
+import { buildRichTextHtml } from "@/services/export-actions";
 import type { DocumentPayload, SaveResult, WatchFileResult } from "@/services/tauri-api";
 import {
   downloadAndInstallUpdate,
@@ -32,6 +34,7 @@ import {
   getRegisteredWysiwygTabId,
   registerActiveWysiwygFlusher,
 } from "@/stores/wysiwyg-sync";
+import { findTextMatches, replaceAllMatches, replaceMatchAt } from "@/utils/text-search";
 
 const updaterPluginMocks = vi.hoisted(() => ({
   check: vi.fn(),
@@ -987,6 +990,7 @@ describe("Data-safety adversarial regression suite", () => {
       tauriMocks.watchStandaloneFile.mockResolvedValueOnce({
         path: "D:/notes/ext-a.md",
         mtimeMs: 555,
+        assetToken: "tok-ext-a-refreshed",
         evictedDir: "D:/notes/older-dir",
         watchedExtraCount: 64,
         maxExtraParents: 64,
@@ -1041,6 +1045,7 @@ describe("Data-safety adversarial regression suite", () => {
       tauriMocks.watchStandaloneFile.mockResolvedValueOnce({
         path: "D:/notes/ext-a.md",
         mtimeMs: 777,
+        assetToken: null,
         evictedDir: null,
         watchedExtraCount: 2,
         maxExtraParents: 64,
@@ -1081,14 +1086,112 @@ describe("Data-safety adversarial regression suite", () => {
       tauriMocks.watchStandaloneFile.mockResolvedValueOnce({
         path: "D:/notes/ext-b.md",
         mtimeMs: 200,
+        assetToken: "tok-ext-b-moved",
         evictedDir: null,
         watchedExtraCount: 2,
         maxExtraParents: 64,
       });
       await syncActiveTabWatchAndCheckConflict("D:/notes/ext-b.md", tabBId);
-      expect(
-        useEditorStore.getState().tabs.find((t) => t.id === tabBId)?.externalConflict,
-      ).toBeNull();
+      const tabB = useEditorStore.getState().tabs.find((t) => t.id === tabBId);
+      expect(tabB?.externalConflict).toBeNull();
+      // Asset token returned by watchStandaloneFile is synced to the tab (fixes cross-folder move images)
+      expect(tabB?.assetToken).toBe("tok-ext-b-moved");
+    });
+  });
+
+  describe("10. Audit regression checks (KaTeX cleanup, folder rebind/detach, raw-HTML headings, large restore, lookaround regex)", () => {
+    it("strips .katex-mathml duplicates in rich-text / HTML snapshots", () => {
+      const host = document.createElement("div");
+      host.innerHTML =
+        '<p>Formula: <span class="katex"><span class="katex-mathml"><math>E=mc^2</math></span><span class="katex-html">E = mc²</span></span></p>';
+      const snapshot = buildRichTextHtml(host);
+      expect(snapshot.html).not.toContain("katex-mathml");
+      expect(snapshot.plainText).toBe("Formula: E = mc²");
+    });
+
+    it("rebinds all open dirty tabs under a renamed/moved folder and detaches deleted paths", () => {
+      const store = useEditorStore.getState();
+      store.loadDocument(makeDoc("D:/ws/old-dir/sub/a.md", "a.md", "A1", 10), {
+        openInNewTab: true,
+      });
+      const tabAId = useEditorStore.getState().activeTabId;
+      useEditorStore.getState().updateContent("Unsaved A edit");
+
+      store.loadDocument(makeDoc("D:/ws/other/b.md", "b.md", "B1", 20), {
+        openInNewTab: true,
+      });
+      const tabBId = useEditorStore.getState().activeTabId;
+
+      const rebound = useEditorStore
+        .getState()
+        .rebindTabsUnderDir("D:/ws/old-dir", "D:/ws/new-dir");
+      expect(rebound).toEqual(["D:/ws/new-dir/sub/a.md"]);
+      const tabA = useEditorStore.getState().tabs.find((t) => t.id === tabAId);
+      expect(tabA?.filePath).toBe("D:/ws/new-dir/sub/a.md");
+      expect(tabA?.content).toBe("Unsaved A edit");
+      expect(tabA?.isDirty).toBe(true);
+      expect(useEditorStore.getState().tabs.find((t) => t.id === tabBId)?.filePath).toBe(
+        "D:/ws/other/b.md",
+      );
+
+      // Deleting the folder detaches Tab A so auto-save never recreates the trashed file
+      useEditorStore.getState().detachDeletedPath("D:/ws/new-dir");
+      const detachedA = useEditorStore.getState().tabs.find((t) => t.id === tabAId);
+      expect(detachedA?.filePath).toBeNull();
+      expect(detachedA?.content).toBe("Unsaved A edit");
+      expect(detachedA?.isDirty).toBe(true);
+    });
+
+    it("excludes raw HTML headings and empty headings from Markdown heading lookup", () => {
+      const host = document.createElement("div");
+      host.innerHTML = [
+        '<div class="ProseMirror">',
+        '  <div class="taut-raw-html"><h1 align="center">Taut Banner</h1></div>',
+        "  <h2>   </h2>",
+        "  <h2>Features</h2>",
+        "  <h3>Details</h3>",
+        "</div>",
+      ].join("");
+      const headings = getMarkdownHeadingElements(host);
+      expect(headings.map((h) => h.textContent?.trim())).toEqual(["Features", "Details"]);
+    });
+
+    it("restores closed large untitled documents in Source Mode to keep large-doc protection intact", () => {
+      const hugeText = "Large document line content.\n".repeat(10_500);
+      useEditorStore.getState().restoreUntitledTab({
+        filePath: null,
+        title: "huge-draft.md",
+        content: hugeText,
+        lineEnding: "lf",
+        hasBom: false,
+      });
+      const state = useEditorStore.getState();
+      expect(state.mode).toBe("source");
+      expect(state.autoSwitchedLargeDoc).toBe(true);
+    });
+
+    it("replaces regex lookahead and lookbehind matches accurately with capture groups", () => {
+      const sample = "foobar foobaz foobar";
+      const opts = { caseSensitive: true, useRegex: true, wholeWord: false };
+
+      const found = findTextMatches(sample, "foo(?=bar)", opts);
+      expect(found.matches.length).toBe(2);
+      expect(replaceMatchAt(sample, found.matches[0], "QUX", "foo(?=bar)", opts)).toBe(
+        "QUXbar foobaz foobar",
+      );
+      expect(replaceAllMatches(sample, "foo(?=bar)", "QUX", opts)).toEqual({
+        nextContent: "QUXbar foobaz QUXbar",
+        count: 2,
+        error: null,
+      });
+
+      // Lookbehind + capture group replacement
+      const lb = replaceAllMatches("a1 b1 a2", "(?<=a)(\\d)", "[$1]", opts);
+      expect(lb).toEqual({
+        nextContent: "a[1] b1 a[2]",
+        count: 2,
+        error: null,
+      });
     });
   });
 });

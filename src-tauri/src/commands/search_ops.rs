@@ -50,11 +50,23 @@ fn is_searchable_markdown(path: &Path) -> bool {
 
 /// Builds a bounded preview snippet centered around the match so matches far into
 /// very long lines (e.g. minified blocks or inline base64) stay visible and highlighted.
-/// Returns `(adjusted_char_column, snippet_text)`.
-fn build_centered_snippet(line: &str, char_col: usize, match_len: usize) -> (usize, String) {
+/// Returns `(utf16_column, utf16_match_len, snippet_text)` so JavaScript `String.slice`
+/// highlights accurately even on lines containing Emoji / surrogate pairs.
+fn build_centered_snippet(
+    line: &str,
+    match_byte_start: usize,
+    match_byte_end: usize,
+) -> (usize, usize, String) {
+    let char_col = line[..match_byte_start].chars().count();
+    let match_chars = line[match_byte_start..match_byte_end].chars().count();
+    let utf16_match_len = line[match_byte_start..match_byte_end]
+        .encode_utf16()
+        .count();
     let total_chars = line.chars().count();
+
     if total_chars <= MAX_LINE_PREVIEW_CHARS {
-        return (char_col, line.to_string());
+        let utf16_col = line[..match_byte_start].encode_utf16().count();
+        return (utf16_col, utf16_match_len, line.to_string());
     }
 
     let leading_context = 48usize;
@@ -62,7 +74,7 @@ fn build_centered_snippet(line: &str, char_col: usize, match_len: usize) -> (usi
     let prefix_ellipsis = start_char > 0;
     let budget = MAX_LINE_PREVIEW_CHARS
         .saturating_sub(if prefix_ellipsis { 1 } else { 0 })
-        .max(match_len.min(MAX_LINE_PREVIEW_CHARS));
+        .max(match_chars.min(MAX_LINE_PREVIEW_CHARS));
 
     let window: String = line.chars().skip(start_char).take(budget).collect();
     let has_trailing = start_char + budget < total_chars;
@@ -76,8 +88,14 @@ fn build_centered_snippet(line: &str, char_col: usize, match_len: usize) -> (usi
         out.push('…');
     }
 
-    let adjusted_col = char_col.saturating_sub(start_char) + usize::from(prefix_ellipsis);
-    (adjusted_col, out)
+    let utf16_before_match: usize = line
+        .chars()
+        .skip(start_char)
+        .take(char_col.saturating_sub(start_char))
+        .map(char::len_utf16)
+        .sum();
+    let adjusted_utf16_col = utf16_before_match + usize::from(prefix_ellipsis);
+    (adjusted_utf16_col, utf16_match_len, out)
 }
 
 pub fn search_workspace_inner(
@@ -195,16 +213,15 @@ pub fn search_workspace_inner(
                     break;
                 }
                 if let Some(m) = regex.find(raw_line) {
-                    let col = raw_line[..m.start()].chars().count();
-                    let match_len = m.as_str().chars().count();
-                    let (snippet_col, line_text) = build_centered_snippet(raw_line, col, match_len);
+                    let (snippet_col, utf16_match_len, line_text) =
+                        build_centered_snippet(raw_line, m.start(), m.end());
                     local_matches.push(SearchMatch {
                         path: full_path.clone(),
                         relative_path: rel_path.clone(),
                         file_name: file_name.clone(),
                         line: idx + 1,
                         column: snippet_col,
-                        match_len,
+                        match_len: utf16_match_len,
                         line_text,
                     });
                     if local_matches.len() > max_results {
@@ -366,5 +383,22 @@ mod tests {
             search_workspace_inner(dir.path(), "Lorem", true, false, 500).expect("capped search");
         assert_eq!(capped.matches.len(), 500);
         assert!(capped.truncated);
+    }
+
+    #[test]
+    fn reports_utf16_column_and_match_length_accurately_for_emoji_lines() {
+        let dir = tempdir().expect("create tempdir");
+        fs::write(dir.path().join("emoji.md"), "🚀🔥 Launch Taut!\n").expect("write emoji md");
+
+        let res = search_workspace_inner(dir.path(), "Taut", true, false, 10).expect("search");
+        assert_eq!(res.matches.len(), 1);
+        let m = &res.matches[0];
+        // "🚀🔥 Launch " = 2+2 (two surrogate pairs) + 8 ASCII chars = 12 UTF-16 units!
+        let utf16_units: Vec<u16> = m.line_text.encode_utf16().collect();
+        let sliced = String::from_utf16(&utf16_units[m.column..m.column + m.match_len])
+            .expect("valid utf16 slice");
+        assert_eq!(sliced, "Taut");
+        assert_eq!(m.column, 12);
+        assert_eq!(m.match_len, 4);
     }
 }

@@ -16,6 +16,7 @@ import {
   updateLinkAtRange,
   type ActiveLinkRange,
 } from "../milkdown/linkUtils";
+import { getMarkdownHeadingElements } from "../milkdown/tocPlugin";
 import type { TableAlignment, TableToolbarPosition } from "../TableToolbar";
 
 function slugifyHeadingText(text: string): string {
@@ -190,14 +191,15 @@ export function useFloatingToolbars({
           // Keep raw fragment if malformed
         }
         const normalizedTarget = slugifyHeadingText(targetSlug);
-        const headings = Array.from(
-          container.querySelectorAll<HTMLElement>(
-            ".ProseMirror h1, .ProseMirror h2, .ProseMirror h3, .ProseMirror h4, .ProseMirror h5, .ProseMirror h6",
-          ),
-        );
-        const matched = headings.find(
-          (h) => slugifyHeadingText(h.textContent ?? "") === normalizedTarget,
-        );
+        const headings = getMarkdownHeadingElements(container);
+        const slugCounts = new Map<string, number>();
+        const matched = headings.find((h) => {
+          const base = slugifyHeadingText(h.textContent ?? "");
+          const count = slugCounts.get(base) ?? 0;
+          slugCounts.set(base, count + 1);
+          const uniqueSlug = count === 0 ? base : `${base}-${count}`;
+          return uniqueSlug === normalizedTarget;
+        });
         matched?.scrollIntoView({ behavior: "smooth", block: "start" });
         setLinkPopoverState(null);
         return;

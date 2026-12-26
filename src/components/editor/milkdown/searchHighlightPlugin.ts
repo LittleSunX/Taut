@@ -3,7 +3,11 @@ import type { MilkdownPlugin } from "@milkdown/kit/ctx";
 import type { Node as ProseMirrorNode } from "@milkdown/kit/prose/model";
 import { Plugin, PluginKey } from "@milkdown/kit/prose/state";
 import { Decoration, DecorationSet, type EditorView } from "@milkdown/kit/prose/view";
-import { buildSearchRegex, replaceMatchedFragment } from "@/utils/text-search";
+import {
+  buildSearchRegex,
+  expandRegexReplacement,
+  replaceMatchedFragment,
+} from "@/utils/text-search";
 
 export interface SearchHighlightQuery {
   query: string;
@@ -20,6 +24,8 @@ export interface WysiwygSearchMatch {
   blockSize: number;
   isCustomBlockView: boolean;
   isInlineAtom: boolean;
+  captures?: Array<string | undefined>;
+  namedGroups?: Record<string, string>;
 }
 
 export interface SearchMatchSummary {
@@ -168,6 +174,12 @@ function computeSearchState(
           blockSize: node.nodeSize,
           isCustomBlockView,
           isInlineAtom: false,
+          ...(spec.useRegex
+            ? {
+                captures: execMatch.slice(1),
+                namedGroups: execMatch.groups,
+              }
+            : {}),
         });
       }
     }
@@ -323,9 +335,17 @@ export function replaceActiveWysiwygMatch(
       const currentVal = String(atom.attrs.value ?? "");
       try {
         const regex = buildSearchRegex(query, { caseSensitive, useRegex, wholeWord });
-        const nextVal = currentVal.replace(regex, (m) =>
-          replaceMatchedFragment(m, replacement, query, { caseSensitive, useRegex, wholeWord }),
-        );
+        const nextVal = useRegex
+          ? currentVal.replace(regex, (...args) => {
+              const matched = String(args[0] ?? "");
+              const lastArg = args[args.length - 1];
+              const hasGroups = typeof lastArg === "object" && lastArg !== null;
+              const captureEnd = hasGroups ? args.length - 3 : args.length - 2;
+              const captures = args.slice(1, captureEnd) as Array<string | undefined>;
+              const namedGroups = hasGroups ? (lastArg as Record<string, string>) : undefined;
+              return expandRegexReplacement(replacement, matched, captures, namedGroups);
+            })
+          : currentVal.replace(regex, () => replacement);
         if (nextVal !== currentVal) {
           view.dispatch(
             view.state.tr.setNodeMarkup(match.from, undefined, {
@@ -342,11 +362,13 @@ export function replaceActiveWysiwygMatch(
   }
 
   const matchedText = view.state.doc.textBetween(match.from, match.to, "\n", "\uFFFC");
-  const nextText = replaceMatchedFragment(matchedText, replacement, query, {
-    caseSensitive,
-    useRegex,
-    wholeWord,
-  });
+  const nextText = replaceMatchedFragment(
+    matchedText,
+    replacement,
+    query,
+    { caseSensitive, useRegex, wholeWord },
+    { captures: match.captures, namedGroups: match.namedGroups },
+  );
 
   view.dispatch(view.state.tr.insertText(nextText, match.from, match.to));
   return getWysiwygSearchSummary(view);
@@ -377,9 +399,17 @@ export function replaceAllWysiwygMatches(
         const currentVal = String(atom.attrs.value ?? "");
         try {
           const regex = buildSearchRegex(query, { caseSensitive, useRegex, wholeWord });
-          const nextVal = currentVal.replace(regex, (m) =>
-            replaceMatchedFragment(m, replacement, query, { caseSensitive, useRegex, wholeWord }),
-          );
+          const nextVal = useRegex
+            ? currentVal.replace(regex, (...args) => {
+                const matched = String(args[0] ?? "");
+                const lastArg = args[args.length - 1];
+                const hasGroups = typeof lastArg === "object" && lastArg !== null;
+                const captureEnd = hasGroups ? args.length - 3 : args.length - 2;
+                const captures = args.slice(1, captureEnd) as Array<string | undefined>;
+                const namedGroups = hasGroups ? (lastArg as Record<string, string>) : undefined;
+                return expandRegexReplacement(replacement, matched, captures, namedGroups);
+              })
+            : currentVal.replace(regex, () => replacement);
           if (nextVal !== currentVal) {
             tr.setNodeMarkup(match.from, undefined, { ...atom.attrs, value: nextVal });
             replaced += 1;
@@ -392,11 +422,13 @@ export function replaceAllWysiwygMatches(
     }
 
     const matchedText = tr.doc.textBetween(match.from, match.to, "\n", "\uFFFC");
-    const nextText = replaceMatchedFragment(matchedText, replacement, query, {
-      caseSensitive,
-      useRegex,
-      wholeWord,
-    });
+    const nextText = replaceMatchedFragment(
+      matchedText,
+      replacement,
+      query,
+      { caseSensitive, useRegex, wholeWord },
+      { captures: match.captures, namedGroups: match.namedGroups },
+    );
     tr.insertText(nextText, match.from, match.to);
     replaced += 1;
   }

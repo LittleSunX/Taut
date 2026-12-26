@@ -24,7 +24,7 @@ export function isInputControlFocused(target: EventTarget | null): boolean {
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
     return true;
   }
-  return Boolean(target.closest('[role="dialog"]'));
+  return Boolean(target.closest('[role="dialog"], .taut-code-block .cm-content'));
 }
 
 const MOD_PLAIN_CODE_COMMANDS: Readonly<Record<string, EditorCommandId>> = {
@@ -116,6 +116,12 @@ export function useGlobalShortcuts({
       const key = event.key.toLowerCase();
       const code = event.code;
       const tr = translateRef.current;
+
+      // Block all global document/tab/view shortcuts while a modal dialog is open so
+      // pressing Ctrl+N, Ctrl+/, Ctrl+W, Ctrl+Tab, etc. never mutates background tabs.
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
 
       // Non-mod editor shortcuts (Alt+Shift+5, Alt+Up/Down)
       if (!mod) {
