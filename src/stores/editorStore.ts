@@ -11,12 +11,14 @@ import {
   LARGE_DOCUMENT_BYTE_THRESHOLD,
   LARGE_DOCUMENT_LINE_THRESHOLD,
 } from "@/utils/document-metrics";
+import { normalizePathForCompare } from "@/utils/file-tree";
 import {
   canReuseUntitledTab,
   createBlankTab,
   createInitialTab,
   createTabFromPayload,
   findTabIndexByPath,
+  MAX_CLOSED_TABS,
   nextTabId,
   projectTabToActiveFields,
   pushClosedTabRecord,
@@ -25,6 +27,7 @@ import {
   type ClosedTabRecord,
   type DocumentTab,
   type EditorMode,
+  type ExternalConflict,
   type SaveStatus,
 } from "./tab-helpers";
 import { flushActiveWysiwygEditor } from "./wysiwyg-sync";
@@ -39,6 +42,7 @@ export {
   type ClosedTabRecord,
   type DocumentTab,
   type EditorMode,
+  type ExternalConflict,
   type SaveStatus,
 };
 
@@ -82,6 +86,7 @@ interface EditorStoreState {
   lineEnding: LineEnding;
   hasBom: boolean;
   mtimeMs: number | null;
+  externalConflict: ExternalConflict | null;
   saveStatus: SaveStatus;
   saveError: string | null;
   notice: EditorNotice | null;
@@ -93,8 +98,9 @@ interface EditorStoreState {
   wordCount: number;
   lineCount: number;
   setPlatform: (platform: Platform) => void;
-  setAssetToken: (token: string | null) => void;
+  setAssetToken: (token: string | null, targetTabId?: string) => void;
   setActiveScrollRatio: (ratio: number) => void;
+  updateTabContent: (tabId: string, markdown: string) => void;
   updateContent: (markdown: string) => void;
   replaceContentWithReload: (markdown: string) => void;
   setLineEnding: (ending: LineEnding) => void;
@@ -106,14 +112,24 @@ interface EditorStoreState {
   closeTab: (tabId: string) => void;
   reorderTabs: (fromId: string, toId: string) => void;
   popClosedTab: () => ClosedTabRecord | null;
+  pushClosedTabBack: (record: ClosedTabRecord) => void;
   restoreUntitledTab: (record: ClosedTabRecord) => void;
   openImportedDocument: (markdown: string, title: string) => void;
   findTabByPath: (path: string) => DocumentTab | undefined;
   hasAnyDirtyTab: () => boolean;
+  markExternalConflictForPath: (path: string, mtimeMs: number) => void;
+  clearExternalConflict: (tabId?: string) => void;
+  rebindTabPath: (oldPath: string, newPath: string, newTitle: string) => void;
   syncWelcomeLocale: (locale: Locale) => void;
   setSaveStatus: (status: SaveStatus, error?: string | null) => void;
+  setTabSaveStatus: (tabId: string, status: SaveStatus, error?: string | null) => void;
   showNotice: (notice: EditorNotice | null) => void;
-  markSaved: (result: SaveResult, savedContent: string, savedLineEnding: LineEnding) => void;
+  markSaved: (
+    result: SaveResult,
+    savedContent: string,
+    savedLineEnding: LineEnding,
+    targetTabId?: string,
+  ) => void;
   setMode: (mode: EditorMode) => void;
   toggleMode: () => void;
   toggleFocusMode: () => void;
@@ -137,6 +153,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   lineEnding: INITIAL_TAB.lineEnding,
   hasBom: false,
   mtimeMs: null,
+  externalConflict: null,
   saveStatus: "idle",
   saveError: null,
   notice: null,
@@ -165,11 +182,18 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
       return { platform };
     }),
 
-  setAssetToken: (assetToken) =>
-    set((state) => ({
-      assetToken,
-      tabs: updateActiveTabInList(state.tabs, state.activeTabId, { assetToken }),
-    })),
+  setAssetToken: (assetToken, targetTabId) =>
+    set((state) => {
+      const tabId = targetTabId ?? state.activeTabId;
+      if (!state.tabs.some((t) => t.id === tabId)) {
+        return state;
+      }
+      const nextTabs = updateActiveTabInList(state.tabs, tabId, { assetToken });
+      return {
+        tabs: nextTabs,
+        ...(tabId === state.activeTabId ? { assetToken } : {}),
+      };
+    }),
 
   setActiveScrollRatio: (ratio) =>
     set((state) => ({
@@ -177,18 +201,27 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
       tabs: updateActiveTabInList(state.tabs, state.activeTabId, { scrollRatio: ratio }),
     })),
 
-  updateContent: (markdown) =>
+  updateTabContent: (tabId, markdown) =>
     set((state) => {
-      if (markdown === state.content) {
+      const targetTab = state.tabs.find((t) => t.id === tabId);
+      if (!targetTab || markdown === targetTab.content) {
         return state;
       }
+
       const nextDirty =
-        markdown !== state.baselineContent || state.lineEnding !== state.baselineLineEnding;
-      const nextTabs = updateActiveTabInList(state.tabs, state.activeTabId, {
+        markdown !== targetTab.baselineContent ||
+        targetTab.lineEnding !== targetTab.baselineLineEnding;
+      const nextTabs = updateActiveTabInList(state.tabs, tabId, {
         content: markdown,
         isDirty: nextDirty,
         isInitialWelcome: false,
       });
+
+      // Late or teardown updates from a non-active tab update ONLY that background tab,
+      // never overwriting the newly active tab's projected buffer or metrics.
+      if (tabId !== state.activeTabId) {
+        return { tabs: nextTabs };
+      }
 
       clearPendingMetricsTimer();
 
@@ -222,6 +255,10 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
         lineCount: countLines(markdown),
       };
     }),
+
+  updateContent: (markdown) => {
+    get().updateTabContent(get().activeTabId, markdown);
+  },
 
   replaceContentWithReload: (markdown) =>
     set((state) => {
@@ -266,7 +303,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     }),
 
   loadDocument: (payload, options) => {
-    flushActiveWysiwygEditor();
+    flushActiveWysiwygEditor(get().activeTabId);
     set((state) => {
       clearPendingMetricsTimer();
       const existingIdx = findTabIndexByPath(state.tabs, payload.path);
@@ -321,7 +358,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   newDocument: () => {
-    flushActiveWysiwygEditor();
+    flushActiveWysiwygEditor(get().activeTabId);
     set((state) => {
       clearPendingMetricsTimer();
       const osEnding: LineEnding = state.platform === "windows" ? "crlf" : "lf";
@@ -335,7 +372,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   openNewTab: () => {
-    flushActiveWysiwygEditor();
+    flushActiveWysiwygEditor(get().activeTabId);
     set((state) => {
       clearPendingMetricsTimer();
       const osEnding: LineEnding = state.platform === "windows" ? "crlf" : "lf";
@@ -355,7 +392,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   switchTab: (tabId) => {
-    flushActiveWysiwygEditor();
+    flushActiveWysiwygEditor(get().activeTabId);
     set((state) => {
       if (tabId === state.activeTabId) return state;
       const target = state.tabs.find((t) => t.id === tabId);
@@ -369,7 +406,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   cycleTab: (delta) => {
-    flushActiveWysiwygEditor();
+    flushActiveWysiwygEditor(get().activeTabId);
     set((state) => {
       if (state.tabs.length <= 1) return state;
       const activeIdx = state.tabs.findIndex((t) => t.id === state.activeTabId);
@@ -386,7 +423,9 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   closeTab: (tabId) => {
-    flushActiveWysiwygEditor();
+    if (tabId === get().activeTabId) {
+      flushActiveWysiwygEditor(tabId);
+    }
     set((state) => {
       const idx = state.tabs.findIndex((t) => t.id === tabId);
       if (idx === -1) return state;
@@ -430,7 +469,13 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     return top;
   },
 
-  restoreUntitledTab: (record) =>
+  pushClosedTabBack: (record) =>
+    set((state) => ({
+      closedTabs: [record, ...state.closedTabs].slice(0, MAX_CLOSED_TABS),
+    })),
+
+  restoreUntitledTab: (record) => {
+    flushActiveWysiwygEditor(get().activeTabId);
     set((state) => {
       clearPendingMetricsTimer();
       const restored: DocumentTab = {
@@ -449,15 +494,18 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
         mode: "wysiwyg",
         autoSwitchedLargeDoc: false,
         scrollRatio: 0,
+        externalConflict: null,
       };
       return {
         tabs: [...state.tabs, restored],
         ...projectTabToActiveFields(restored),
         documentVersion: state.documentVersion + 1,
       };
-    }),
+    });
+  },
 
-  openImportedDocument: (markdown, title) =>
+  openImportedDocument: (markdown, title) => {
+    flushActiveWysiwygEditor(get().activeTabId);
     set((state) => {
       clearPendingMetricsTimer();
       const osEnding: LineEnding = state.platform === "windows" ? "crlf" : "lf";
@@ -487,6 +535,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
         mode: large ? "source" : "wysiwyg",
         autoSwitchedLargeDoc: large,
         scrollRatio: 0,
+        externalConflict: null,
       };
 
       const nextTabs = reuseActive
@@ -498,7 +547,8 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
         ...projectTabToActiveFields(importedTab),
         documentVersion: state.documentVersion + 1,
       };
-    }),
+    });
+  },
 
   findTabByPath: (path) => {
     const idx = findTabIndexByPath(get().tabs, path);
@@ -506,9 +556,88 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   hasAnyDirtyTab: () => {
-    flushActiveWysiwygEditor();
+    flushActiveWysiwygEditor(get().activeTabId);
     return get().tabs.some((t) => t.isDirty);
   },
+
+  markExternalConflictForPath: (path, mtimeMs) =>
+    set((state) => {
+      const targetKey = normalizePathForCompare(path);
+      let changed = false;
+      let activeConflict = state.externalConflict;
+
+      const nextTabs = state.tabs.map((tab) => {
+        if (!tab.filePath || normalizePathForCompare(tab.filePath) !== targetKey) {
+          return tab;
+        }
+        if (tab.mtimeMs !== null && tab.mtimeMs === mtimeMs) {
+          return tab;
+        }
+        changed = true;
+        const conflict: ExternalConflict = { path, mtimeMs };
+        if (tab.id === state.activeTabId) {
+          activeConflict = conflict;
+        }
+        return { ...tab, externalConflict: conflict };
+      });
+
+      if (!changed) {
+        return state;
+      }
+      return {
+        tabs: nextTabs,
+        externalConflict: activeConflict,
+      };
+    }),
+
+  clearExternalConflict: (tabId) =>
+    set((state) => {
+      const targetId = tabId ?? state.activeTabId;
+      const target = state.tabs.find((t) => t.id === targetId);
+      if (!target || !target.externalConflict) {
+        return state;
+      }
+      const nextTabs = updateActiveTabInList(state.tabs, targetId, { externalConflict: null });
+      return {
+        tabs: nextTabs,
+        ...(targetId === state.activeTabId ? { externalConflict: null } : {}),
+      };
+    }),
+
+  rebindTabPath: (oldPath, newPath, newTitle) =>
+    set((state) => {
+      const oldKey = normalizePathForCompare(oldPath);
+      let matched = false;
+      let activeUpdated = false;
+      const nextTabs = state.tabs.map((tab) => {
+        if (!tab.filePath || normalizePathForCompare(tab.filePath) !== oldKey) {
+          return tab;
+        }
+        matched = true;
+        if (tab.id === state.activeTabId) {
+          activeUpdated = true;
+        }
+        return {
+          ...tab,
+          filePath: newPath,
+          title: newTitle,
+          externalConflict: null,
+        };
+      });
+      if (!matched) {
+        return state;
+      }
+      return {
+        tabs: nextTabs,
+        ...(activeUpdated
+          ? {
+              filePath: newPath,
+              title: newTitle,
+              externalConflict: null,
+            }
+          : {}),
+      };
+    }),
 
   syncWelcomeLocale: (locale) =>
     set((state) => {
@@ -538,22 +667,29 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     }),
 
   setSaveStatus: (saveStatus, saveError = null) => set({ saveStatus, saveError }),
+
+  setTabSaveStatus: (tabId, saveStatus, saveError = null) =>
+    set((state) => {
+      if (state.activeTabId !== tabId) {
+        return state;
+      }
+      return { saveStatus, saveError };
+    }),
+
   showNotice: (notice) => set({ notice }),
 
-  markSaved: (result, savedContent, savedLineEnding) =>
+  markSaved: (result, savedContent, savedLineEnding, targetTabId) =>
     set((state) => {
-      const stillDirty = state.content !== savedContent || state.lineEnding !== savedLineEnding;
-      return {
-        tabs: updateActiveTabInList(state.tabs, state.activeTabId, {
-          filePath: result.path,
-          title: result.fileName,
-          mtimeMs: result.mtimeMs,
-          assetToken: result.assetToken,
-          baselineContent: savedContent,
-          baselineLineEnding: savedLineEnding,
-          isDirty: stillDirty,
-          isInitialWelcome: false,
-        }),
+      const tabId = targetTabId ?? state.activeTabId;
+      const targetTab = state.tabs.find((t) => t.id === tabId);
+      if (!targetTab) {
+        // Tab was closed while its save IPC was in flight; never clobber another tab.
+        return state;
+      }
+
+      const stillDirty =
+        targetTab.content !== savedContent || targetTab.lineEnding !== savedLineEnding;
+      const nextTabs = updateActiveTabInList(state.tabs, tabId, {
         filePath: result.path,
         title: result.fileName,
         mtimeMs: result.mtimeMs,
@@ -562,13 +698,31 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
         baselineLineEnding: savedLineEnding,
         isDirty: stillDirty,
         isInitialWelcome: false,
+        externalConflict: null,
+      });
+
+      if (tabId !== state.activeTabId) {
+        return { tabs: nextTabs };
+      }
+
+      return {
+        tabs: nextTabs,
+        filePath: result.path,
+        title: result.fileName,
+        mtimeMs: result.mtimeMs,
+        assetToken: result.assetToken,
+        baselineContent: savedContent,
+        baselineLineEnding: savedLineEnding,
+        isDirty: stillDirty,
+        isInitialWelcome: false,
+        externalConflict: null,
         saveStatus: stillDirty ? "idle" : "saved",
         saveError: null,
       };
     }),
 
   setMode: (mode) => {
-    flushActiveWysiwygEditor();
+    flushActiveWysiwygEditor(get().activeTabId);
     set((state) => {
       const nextAutoSwitched = mode === "wysiwyg" ? false : state.autoSwitchedLargeDoc;
       return {
@@ -583,7 +737,7 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   toggleMode: () => {
-    flushActiveWysiwygEditor();
+    flushActiveWysiwygEditor(get().activeTabId);
     set((state) => {
       const next: EditorMode = state.mode === "wysiwyg" ? "source" : "wysiwyg";
       const nextAutoSwitched = next === "wysiwyg" ? false : state.autoSwitchedLargeDoc;

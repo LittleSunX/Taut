@@ -5,6 +5,11 @@ import { normalizePathForCompare } from "@/utils/file-tree";
 export type EditorMode = "wysiwyg" | "source";
 export type SaveStatus = "idle" | "saving" | "saved" | "error";
 
+export interface ExternalConflict {
+  path: string;
+  mtimeMs: number;
+}
+
 export interface DocumentTab {
   id: string;
   filePath: string | null;
@@ -21,6 +26,7 @@ export interface DocumentTab {
   mode: EditorMode;
   autoSwitchedLargeDoc: boolean;
   scrollRatio: number;
+  externalConflict: ExternalConflict | null;
 }
 
 export interface ClosedTabRecord {
@@ -57,6 +63,7 @@ export function createInitialTab(welcomeMarkdown: string): DocumentTab {
     mode: "wysiwyg",
     autoSwitchedLargeDoc: false,
     scrollRatio: 0,
+    externalConflict: null,
   };
 }
 
@@ -77,6 +84,7 @@ export function createBlankTab(lineEnding: LineEnding): DocumentTab {
     mode: "wysiwyg",
     autoSwitchedLargeDoc: false,
     scrollRatio: 0,
+    externalConflict: null,
   };
 }
 
@@ -103,6 +111,7 @@ export function createTabFromPayload(
     mode: large ? "source" : fallbackMode,
     autoSwitchedLargeDoc: large,
     scrollRatio: 0,
+    externalConflict: null,
   };
 }
 
@@ -129,6 +138,7 @@ export function projectTabToActiveFields(tab: DocumentTab) {
     mode: tab.mode,
     autoSwitchedLargeDoc: tab.autoSwitchedLargeDoc,
     activeScrollRatio: tab.scrollRatio,
+    externalConflict: tab.externalConflict,
     saveStatus: "idle" as SaveStatus,
     saveError: null,
     wordCount: countWords(tab.content),

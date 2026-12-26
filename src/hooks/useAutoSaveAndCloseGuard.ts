@@ -5,41 +5,72 @@ import { confirmCloseWindowWithDirtyTabs, saveDocumentToPath } from "@/services/
 import { isTauriRuntime } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
-import { useWorkspaceStore } from "@/stores/workspaceStore";
 
 type TranslateFn = (key: TranslationKey, params?: Record<string, string | number>) => string;
 
 /**
- * Manages debounced auto-save (paused on external modification conflicts) and
- * prompts before closing a window when any open tab has unsaved edits.
+ * Manages tab-scoped debounced auto-save (flushing departing dirty tabs on tab switch
+ * and pausing on per-tab external modification conflicts) and prompts before closing
+ * a window when any open tab has unsaved edits.
  */
 export function useAutoSaveAndCloseGuard(translateRef: RefObject<TranslateFn>): void {
+  const activeTabId = useEditorStore((s) => s.activeTabId);
   const filePath = useEditorStore((s) => s.filePath);
   const content = useEditorStore((s) => s.content);
   const isDirty = useEditorStore((s) => s.isDirty);
   const lineEnding = useEditorStore((s) => s.lineEnding);
+  const externalConflict = useEditorStore((s) => s.externalConflict);
   const autoSaveEnabled = useSettingsStore((s) => s.autoSaveEnabled);
   const autoSaveDelayMs = useSettingsStore((s) => s.autoSaveDelayMs);
-  const externalConflict = useWorkspaceStore((s) => s.externalConflict);
 
   const closeInProgressRef = useRef(false);
+  const prevTabIdRef = useRef(activeTabId);
+
+  // When switching away from a dirty file-backed tab while auto-save is enabled,
+  // flush its save immediately instead of letting the debounce cleanup abandon it unsaved.
+  useEffect(() => {
+    const prevTabId = prevTabIdRef.current;
+    prevTabIdRef.current = activeTabId;
+
+    if (prevTabId === activeTabId || !autoSaveEnabled || !isTauriRuntime()) {
+      return;
+    }
+
+    const departingTab = useEditorStore.getState().tabs.find((t) => t.id === prevTabId);
+    if (departingTab?.filePath && departingTab.isDirty && !departingTab.externalConflict) {
+      void saveDocumentToPath(departingTab.filePath, departingTab.id);
+    }
+  }, [activeTabId, autoSaveEnabled]);
 
   // Debounced auto-save for existing files when enabled in Preferences.
-  // Pauses while an unresolved external modification conflict banner is active to avoid data loss.
+  // Pauses on tabs with an unresolved external modification conflict to avoid data loss.
   useEffect(() => {
     if (!autoSaveEnabled || !filePath || !isDirty || externalConflict || !isTauriRuntime()) {
       return;
     }
 
+    const scheduledTabId = activeTabId;
+    const scheduledPath = filePath;
+
     const timer = window.setTimeout(() => {
-      if (useWorkspaceStore.getState().externalConflict) {
+      const tab = useEditorStore.getState().tabs.find((t) => t.id === scheduledTabId);
+      if (!tab || tab.filePath !== scheduledPath || !tab.isDirty || tab.externalConflict) {
         return;
       }
-      void saveDocumentToPath(filePath);
+      void saveDocumentToPath(scheduledPath, scheduledTabId);
     }, autoSaveDelayMs);
 
     return () => window.clearTimeout(timer);
-  }, [autoSaveDelayMs, autoSaveEnabled, content, externalConflict, filePath, isDirty, lineEnding]);
+  }, [
+    activeTabId,
+    autoSaveDelayMs,
+    autoSaveEnabled,
+    content,
+    externalConflict,
+    filePath,
+    isDirty,
+    lineEnding,
+  ]);
 
   // Native close confirmation guard when any open tab has unsaved edits.
   useEffect(() => {

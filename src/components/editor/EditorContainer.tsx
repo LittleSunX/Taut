@@ -48,17 +48,20 @@ export interface EditorContainerHandle {
 export const EditorContainer = forwardRef<EditorContainerHandle>(
   function EditorContainer(_props, ref) {
     const platform = useEditorStore((s) => s.platform);
+    const activeTabId = useEditorStore((s) => s.activeTabId);
     const filePath = useEditorStore((s) => s.filePath);
     const documentVersion = useEditorStore((s) => s.documentVersion);
     const content = useEditorStore((s) => s.content);
     const lineCount = useEditorStore((s) => s.lineCount);
     const assetToken = useEditorStore((s) => s.assetToken);
+    const externalConflict = useEditorStore((s) => s.externalConflict);
     const mode = useEditorStore((s) => s.mode);
     const autoSwitchedLargeDoc = useEditorStore((s) => s.autoSwitchedLargeDoc);
     const focusMode = useEditorStore((s) => s.focusMode);
     const typewriterMode = useEditorStore((s) => s.typewriterMode);
     const notice = useEditorStore((s) => s.notice);
-    const updateContent = useEditorStore((s) => s.updateContent);
+    const updateTabContent = useEditorStore((s) => s.updateTabContent);
+    const clearExternalConflict = useEditorStore((s) => s.clearExternalConflict);
     const setAssetToken = useEditorStore((s) => s.setAssetToken);
     const setMode = useEditorStore((s) => s.setMode);
     const showNotice = useEditorStore((s) => s.showNotice);
@@ -68,8 +71,6 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
     const headings = useWorkspaceStore((s) => s.headings);
     const setHeadings = useWorkspaceStore((s) => s.setHeadings);
     const setActiveHeadingIndex = useWorkspaceStore((s) => s.setActiveHeadingIndex);
-    const externalConflict = useWorkspaceStore((s) => s.externalConflict);
-    const setExternalConflict = useWorkspaceStore((s) => s.setExternalConflict);
 
     const { t } = useI18n();
 
@@ -197,7 +198,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
 
     const handleSavePastedImage = useCallback(
       async (bytes: number[], ext: string): Promise<string | null> => {
-        const activePath = useEditorStore.getState().filePath;
+        const { activeTabId: sourceTabId, filePath: activePath } = useEditorStore.getState();
         if (!activePath) {
           setImageNotice(t("editor.imageNeedsSave"));
           window.setTimeout(() => setImageNotice(null), 4000);
@@ -205,7 +206,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
         }
         try {
           const res = await savePastedImage(activePath, bytes, ext, imageSaveStrategy);
-          setAssetToken(res.assetToken);
+          setAssetToken(res.assetToken, sourceTabId);
           return res.relativePath;
         } catch (err) {
           setImageNotice(err instanceof Error ? err.message : String(err));
@@ -214,6 +215,13 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
         }
       },
       [imageSaveStrategy, setAssetToken, t],
+    );
+
+    const handleEditorContentChange = useCallback(
+      (markdown: string, tabId: string) => {
+        updateTabContent(tabId || useEditorStore.getState().activeTabId, markdown);
+      },
+      [updateTabContent],
     );
 
     const scrollWysiwygToLineRatio = useCallback((line: number, totalLines: number) => {
@@ -492,7 +500,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
           onDismissNotice={() => showNotice(null)}
           externalConflict={externalConflict}
           filePath={filePath}
-          onDismissConflict={() => setExternalConflict(null)}
+          onDismissConflict={() => clearExternalConflict(activeTabId)}
           imageNotice={imageNotice}
           onDismissImageNotice={() => setImageNotice(null)}
           showAutoSourceBanner={showAutoSourceBanner}
@@ -514,6 +522,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
             <WysiwygEditor
               ref={wysiwygRef}
               key={documentVersion}
+              tabId={activeTabId}
               initialContent={content}
               assetToken={assetToken}
               platform={platform}
@@ -521,7 +530,7 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
               typewriterMode={typewriterMode}
               scrollContainerRef={wysiwygScrollRef}
               onSaveImage={handleSavePastedImage}
-              onChange={updateContent}
+              onChange={handleEditorContentChange}
               onReady={handleEditorReady}
             />
           </main>
@@ -544,10 +553,11 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
               <LazySourceEditor
                 ref={sourceRef}
                 key={documentVersion}
+                tabId={activeTabId}
                 value={content}
                 initialScrollRatio={lastScrollRatioRef.current}
                 typewriterMode={typewriterMode}
-                onChange={updateContent}
+                onChange={handleEditorContentChange}
                 onTopVisibleLineChange={handleSourceTopLineChange}
                 onReady={handleEditorReady}
               />

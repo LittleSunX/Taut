@@ -1,24 +1,9 @@
-import {
-  ArrowUpCircle,
-  Check,
-  ExternalLink,
-  History,
-  Languages,
-  Layers,
-  RefreshCw,
-  Save,
-} from "lucide-react";
+import { ArrowUpCircle, History, Languages, Layers, RefreshCw, Save } from "lucide-react";
 import type { LocaleSetting } from "@/i18n";
 import { useI18n } from "@/i18n/useI18n";
-import {
-  checkForAppUpdates,
-  clearSkippedUpdateVersion,
-  downloadAndInstallUpdate,
-  openReleasesPage,
-  skipCurrentAvailableUpdate,
-} from "@/services/updater-actions";
+import { clearSkippedUpdateVersion, openUpdateDialogAndCheck } from "@/services/updater-actions";
 import { ALLOWED_AUTOSAVE_DELAYS, useSettingsStore } from "@/stores/settingsStore";
-import { computeDownloadPercent, formatBytes, useUpdaterStore } from "@/stores/updaterStore";
+import { useUpdaterStore } from "@/stores/updaterStore";
 
 const LANGUAGE_OPTIONS: {
   value: LocaleSetting;
@@ -44,22 +29,8 @@ export function GeneralTab() {
 
   const currentVersion = useUpdaterStore((s) => s.currentVersion);
   const updateStatus = useUpdaterStore((s) => s.status);
-  const availableVersion = useUpdaterStore((s) => s.availableVersion);
-  const releaseNotes = useUpdaterStore((s) => s.releaseNotes);
-  const downloadedBytes = useUpdaterStore((s) => s.downloadedBytes);
-  const totalBytes = useUpdaterStore((s) => s.totalBytes);
-  const downloadedReady = useUpdaterStore((s) => s.downloadedReady);
-  const updateError = useUpdaterStore((s) => s.errorMessage);
 
   const { t, localeSetting, setLocaleSetting } = useI18n();
-
-  const downloadPercent = computeDownloadPercent(downloadedBytes, totalBytes);
-  const downloadProgressText =
-    downloadPercent !== null
-      ? `${downloadPercent}% (${formatBytes(downloadedBytes)} / ${formatBytes(totalBytes ?? 0)})`
-      : formatBytes(downloadedBytes);
-  const isUpdateBusy =
-    updateStatus === "checking" || updateStatus === "downloading" || updateStatus === "installing";
 
   return (
     <>
@@ -243,14 +214,13 @@ export function GeneralTab() {
 
           <button
             type="button"
-            disabled={isUpdateBusy}
-            onClick={() => void checkForAppUpdates({ silent: false, t })}
+            onClick={() => openUpdateDialogAndCheck(t)}
             style={{
               borderColor: "var(--taut-border)",
               backgroundColor: "var(--taut-bg-subtle)",
               color: "var(--taut-text)",
             }}
-            className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-medium transition-colors taut-hover disabled:opacity-50"
+            className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-medium transition-colors taut-hover"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 shrink-0 ${
@@ -293,142 +263,23 @@ export function GeneralTab() {
           </button>
         </div>
 
-        {skippedUpdateVersion &&
-          updateStatus !== "available" &&
-          updateStatus !== "downloading" &&
-          updateStatus !== "installing" && (
-            <div
-              className="flex items-center justify-between gap-2 rounded-md border px-3 py-1.5 text-xs"
-              style={{
-                borderColor: "var(--taut-border)",
-                backgroundColor: "var(--taut-bg-subtle)",
-                color: "var(--taut-text-muted)",
-              }}
-            >
-              <span>{t("settings.updateSkippedHint", { version: skippedUpdateVersion })}</span>
-              <button
-                type="button"
-                onClick={() => void clearSkippedUpdateVersion()}
-                style={{ color: "var(--taut-accent)" }}
-                className="shrink-0 whitespace-nowrap font-medium hover:underline"
-              >
-                {t("settings.updateClearSkipped")}
-              </button>
-            </div>
-          )}
-
-        {updateStatus === "up-to-date" && (
+        {skippedUpdateVersion && (
           <div
-            className="flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs"
+            className="flex items-center justify-between gap-2 rounded-md border px-3 py-1.5 text-xs"
             style={{
               borderColor: "var(--taut-border)",
               backgroundColor: "var(--taut-bg-subtle)",
-              color: "var(--taut-text)",
+              color: "var(--taut-text-muted)",
             }}
           >
-            <Check className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
-            <span>{t("settings.updateUpToDate")}</span>
-          </div>
-        )}
-
-        {(updateStatus === "available" ||
-          updateStatus === "downloading" ||
-          updateStatus === "installing") &&
-          availableVersion && (
-            <div
-              className="space-y-2.5 rounded-lg border p-3"
-              style={{
-                borderColor: "var(--taut-accent)",
-                backgroundColor: "var(--taut-bg-subtle)",
-              }}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold">
-                  {t("settings.updateAvailableTitle", { version: availableVersion })}
-                </span>
-                {updateStatus === "available" && (
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => void skipCurrentAvailableUpdate()}
-                      style={{
-                        borderColor: "var(--taut-border)",
-                        color: "var(--taut-text-muted)",
-                      }}
-                      className="shrink-0 whitespace-nowrap rounded-md border px-2 py-1 text-xs font-medium transition-colors taut-hover"
-                    >
-                      {t("settings.updateSkipVersion")}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void downloadAndInstallUpdate(t)}
-                      style={{ backgroundColor: "var(--taut-accent)" }}
-                      className="shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium text-white transition-opacity hover:opacity-90"
-                    >
-                      {downloadedReady
-                        ? t("settings.updateInstallRestart")
-                        : t("settings.updateDownloadInstall")}
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {releaseNotes && (
-                <p
-                  className="max-h-24 overflow-y-auto whitespace-pre-wrap text-[11px] leading-relaxed"
-                  style={{ color: "var(--taut-text-muted)" }}
-                >
-                  {releaseNotes}
-                </p>
-              )}
-
-              {updateStatus === "downloading" && (
-                <div className="space-y-1.5">
-                  <div className="text-[11px]" style={{ color: "var(--taut-text-muted)" }}>
-                    {t("settings.updateDownloading", { progress: downloadProgressText })}
-                  </div>
-                  <div
-                    className="h-1.5 w-full overflow-hidden rounded-full"
-                    style={{ backgroundColor: "var(--taut-border)" }}
-                  >
-                    <div
-                      className="h-full rounded-full transition-all"
-                      style={{
-                        width: `${downloadPercent ?? 35}%`,
-                        backgroundColor: "var(--taut-accent)",
-                      }}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {updateStatus === "installing" && (
-                <div className="text-[11px]" style={{ color: "var(--taut-text-muted)" }}>
-                  {t("settings.updateInstalling")}
-                </div>
-              )}
-            </div>
-          )}
-
-        {updateStatus === "error" && updateError && (
-          <div
-            className="space-y-2 rounded-md border px-3 py-2 text-xs"
-            style={{
-              borderColor: "var(--taut-border)",
-              backgroundColor: "var(--taut-bg-subtle)",
-            }}
-          >
-            <p className="break-words text-red-500">
-              {t("settings.updateFailed", { error: updateError })}
-            </p>
+            <span>{t("settings.updateSkippedHint", { version: skippedUpdateVersion })}</span>
             <button
               type="button"
-              onClick={() => void openReleasesPage()}
+              onClick={() => void clearSkippedUpdateVersion()}
               style={{ color: "var(--taut-accent)" }}
-              className="inline-flex items-center gap-1 text-xs font-medium hover:underline"
+              className="shrink-0 whitespace-nowrap font-medium hover:underline"
             >
-              <ExternalLink className="h-3 w-3 shrink-0" />
-              <span>{t("settings.openReleases")}</span>
+              {t("settings.updateClearSkipped")}
             </button>
           </div>
         )}

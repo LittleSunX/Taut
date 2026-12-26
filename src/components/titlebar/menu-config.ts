@@ -10,10 +10,10 @@ import {
 } from "@/services/document-actions";
 import { exportPrintToPdf } from "@/services/export-actions";
 import {
-  checkForAppUpdates,
   getDocumentationUrl,
   ISSUES_URL,
   openExternalLink,
+  openUpdateDialogAndCheck,
 } from "@/services/updater-actions";
 import type { EditorMode } from "@/stores/editorStore";
 import type { SettingsTab } from "@/stores/settingsStore";
@@ -520,11 +520,7 @@ export function buildMenuGroups(params: BuildMenuGroupsParams): MenuGroup[] {
         {
           type: "item",
           label: t("menu.checkUpdates"),
-          action: () =>
-            runAction(() => {
-              onOpenSettings("general");
-              void checkForAppUpdates({ silent: false, t });
-            }),
+          action: () => runAction(() => openUpdateDialogAndCheck(t)),
         },
         {
           type: "item",

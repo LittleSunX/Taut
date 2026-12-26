@@ -24,6 +24,7 @@ export function formatBytes(bytes: number): string {
 
 interface UpdaterStoreState {
   currentVersion: string;
+  modalOpen: boolean;
   status: UpdateStatus;
   availableVersion: string | null;
   releaseNotes: string | null;
@@ -35,6 +36,8 @@ interface UpdaterStoreState {
   dismissedVersion: string | null;
   lastCheckedAt: number | null;
 
+  openModal: () => void;
+  closeModal: () => void;
   setCurrentVersion: (version: string) => void;
   setChecking: () => void;
   setAvailable: (info: {
@@ -55,6 +58,7 @@ interface UpdaterStoreState {
 
 const INITIAL_STATE = {
   currentVersion: pkg.version,
+  modalOpen: false,
   status: "idle" as UpdateStatus,
   availableVersion: null as string | null,
   releaseNotes: null as string | null,
@@ -69,6 +73,9 @@ const INITIAL_STATE = {
 
 export const useUpdaterStore = create<UpdaterStoreState>((set) => ({
   ...INITIAL_STATE,
+
+  openModal: () => set({ modalOpen: true }),
+  closeModal: () => set({ modalOpen: false }),
 
   setCurrentVersion: (currentVersion) => set({ currentVersion }),
 

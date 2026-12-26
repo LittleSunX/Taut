@@ -26,6 +26,7 @@ import {
   refreshWorkspaceTree,
   renameWorkspaceEntry,
   revealInExplorer,
+  watchStandaloneFile,
   type FileNode,
 } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
@@ -189,10 +190,11 @@ export function FileTree() {
       if (inlineAction.kind === "create-file") {
         const created = await createWorkspaceFile(inlineAction.targetDir, trimmed);
         await handleRefresh();
-        const ok = await confirmDiscardIfDirty(t);
-        if (ok) {
-          await openDocumentFromPath(created.path);
+        if (!useSettingsStore.getState().openFilesInNewTab) {
+          const ok = await confirmDiscardIfDirty(t);
+          if (!ok) return;
         }
+        await openDocumentFromPath(created.path);
       } else if (inlineAction.kind === "create-dir") {
         const created = await createWorkspaceDir(inlineAction.targetDir, trimmed);
         expandPath(created.path);
@@ -201,8 +203,9 @@ export function FileTree() {
         const oldPath = inlineAction.targetNode.path;
         const renamed = await renameWorkspaceEntry(oldPath, trimmed);
         await handleRefresh();
-        if (normalizedActive === normalizePathForCompare(oldPath) && !renamed.isDir) {
-          await openDocumentFromPath(renamed.path);
+        if (!renamed.isDir && useEditorStore.getState().findTabByPath(oldPath)) {
+          useEditorStore.getState().rebindTabPath(oldPath, renamed.path, renamed.name);
+          void watchStandaloneFile(renamed.path).catch(() => undefined);
         }
       }
     } catch (err) {
@@ -235,8 +238,9 @@ export function FileTree() {
       const moved = await moveWorkspaceEntry(source, targetDir);
       expandPath(targetDir);
       await handleRefresh();
-      if (normalizedActive === normalizePathForCompare(source) && !moved.isDir) {
-        await openDocumentFromPath(moved.path);
+      if (!moved.isDir && useEditorStore.getState().findTabByPath(source)) {
+        useEditorStore.getState().rebindTabPath(source, moved.path, moved.name);
+        void watchStandaloneFile(moved.path).catch(() => undefined);
       }
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : String(err));

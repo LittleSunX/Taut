@@ -7,6 +7,7 @@ import { SettingsModal } from "@/components/settings/SettingsModal";
 import { Sidebar } from "@/components/sidebar/Sidebar";
 import { Statusbar } from "@/components/statusbar/Statusbar";
 import { Titlebar } from "@/components/titlebar/Titlebar";
+import { UpdateModal } from "@/components/updater/UpdateModal";
 import { useAppBootstrap } from "@/hooks/useAppBootstrap";
 import { useAutoSaveAndCloseGuard } from "@/hooks/useAutoSaveAndCloseGuard";
 import { useGlobalShortcuts } from "@/hooks/useGlobalShortcuts";
@@ -96,6 +97,7 @@ export function App() {
       <Statusbar />
       <SettingsModal />
       <AboutModal />
+      <UpdateModal />
       <QuickOpenModal />
     </div>
   );

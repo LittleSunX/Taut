@@ -3,7 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import type { TranslationKey } from "@/i18n";
-import { confirmDiscardIfDirty } from "@/services/document-actions";
+import { confirmCloseWindowWithDirtyTabs } from "@/services/document-actions";
 import { isTauriRuntime } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -133,6 +133,23 @@ export async function checkForAppUpdates(options?: {
   }
 }
 
+export function openUpdateDialogAndCheck(t?: TranslateFn): void {
+  const store = useUpdaterStore.getState();
+  store.openModal();
+
+  if (store.status === "idle" || store.status === "up-to-date" || store.status === "error") {
+    void checkForAppUpdates({ silent: false, t });
+  }
+}
+
+export function remindLaterUpdate(): void {
+  const { availableVersion, dismissVersion, closeModal } = useUpdaterStore.getState();
+  if (availableVersion) {
+    dismissVersion(availableVersion);
+  }
+  closeModal();
+}
+
 export async function skipCurrentAvailableUpdate(): Promise<void> {
   const { availableVersion } = useUpdaterStore.getState();
   if (!availableVersion) return;
@@ -141,6 +158,7 @@ export async function skipCurrentAvailableUpdate(): Promise<void> {
   useUpdaterStore.getState().dismissVersion(availableVersion);
   await disposeActiveUpdate();
   useUpdaterStore.getState().setIdle();
+  useUpdaterStore.getState().closeModal();
 }
 
 export async function clearSkippedUpdateVersion(): Promise<void> {
@@ -165,9 +183,10 @@ export async function downloadAndInstallUpdate(t: TranslateFn): Promise<boolean>
     }
   }
 
-  // Guard unsaved changes before starting download/install so user edits are never lost.
-  if (useEditorStore.getState().isDirty) {
-    const okToProceed = await confirmDiscardIfDirty(t);
+  // Guard unsaved changes across ALL open tabs (active and background) before download/install
+  // so restarting into the new version never silently discards background tab edits.
+  if (useEditorStore.getState().hasAnyDirtyTab()) {
+    const okToProceed = await confirmCloseWindowWithDirtyTabs(t);
     if (!okToProceed) {
       return false;
     }
@@ -198,9 +217,9 @@ export async function downloadAndInstallUpdate(t: TranslateFn): Promise<boolean>
       useUpdaterStore.getState().setDownloadedReady();
     }
 
-    // Re-check dirty state in case edits occurred while downloading in the background.
-    if (useEditorStore.getState().isDirty) {
-      const okToRestart = await confirmDiscardIfDirty(t);
+    // Re-check all open tabs in case edits occurred while downloading in the background.
+    if (useEditorStore.getState().hasAnyDirtyTab()) {
+      const okToRestart = await confirmCloseWindowWithDirtyTabs(t);
       if (!okToRestart) {
         return false;
       }

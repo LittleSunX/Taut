@@ -12,6 +12,7 @@ import {
 } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
 import { useSettingsStore } from "@/stores/settingsStore";
+import { flushActiveWysiwygEditor } from "@/stores/wysiwyg-sync";
 
 type TranslateFn = (key: TranslationKey, params?: Record<string, string | number>) => string;
 
@@ -364,6 +365,7 @@ export function buildRichTextHtml(
  * (`text/html` + `text/plain`) ready to paste into WeChat, Feishu, Yuque, Word, and email.
  */
 export async function copyCurrentDocumentAsRichText(t: TranslateFn): Promise<ExportOutcome> {
+  flushActiveWysiwygEditor(useEditorStore.getState().activeTabId);
   const store = useEditorStore.getState();
   let switchedTemporarily = false;
   if (store.mode === "source") {
@@ -455,6 +457,7 @@ async function waitForPrintAssetsReady(): Promise<void> {
  * rendering, fonts, images, KaTeX, and Mermaid diagrams have settled.
  */
 export async function exportPrintToPdf(): Promise<void> {
+  flushActiveWysiwygEditor(useEditorStore.getState().activeTabId);
   const store = useEditorStore.getState();
   const wasSource = store.mode === "source";
   if (wasSource) {
@@ -471,6 +474,7 @@ export async function exportCurrentDocumentHtml(t: TranslateFn): Promise<ExportO
     return { ok: false, message: t("export.desktopOnly") };
   }
 
+  flushActiveWysiwygEditor(useEditorStore.getState().activeTabId);
   const store = useEditorStore.getState();
   const baseName = stripExtension(store.title ?? t("app.untitled"));
   const outputPath = await pickExportFileDialog(
@@ -525,6 +529,7 @@ export async function exportCurrentDocumentPandoc(
     };
   }
 
+  flushActiveWysiwygEditor(useEditorStore.getState().activeTabId);
   let state = useEditorStore.getState();
   if (!state.filePath || state.isDirty) {
     const saved = await saveCurrentDocument(t);

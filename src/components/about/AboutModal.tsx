@@ -2,9 +2,9 @@ import { ArrowUpCircle, ExternalLink, X } from "lucide-react";
 import { useEffect } from "react";
 import { useI18n } from "@/i18n/useI18n";
 import {
-  checkForAppUpdates,
   openExternalLink,
   openReleasesPage,
+  openUpdateDialogAndCheck,
   REPO_URL,
 } from "@/services/updater-actions";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -13,7 +13,6 @@ import { useUpdaterStore } from "@/stores/updaterStore";
 export function AboutModal() {
   const aboutOpen = useSettingsStore((s) => s.aboutOpen);
   const closeAbout = useSettingsStore((s) => s.closeAbout);
-  const openSettings = useSettingsStore((s) => s.openSettings);
   const currentVersion = useUpdaterStore((s) => s.currentVersion);
   const { t } = useI18n();
 
@@ -35,8 +34,7 @@ export function AboutModal() {
 
   const handleCheckUpdates = () => {
     closeAbout();
-    openSettings("general");
-    void checkForAppUpdates({ silent: false, t });
+    openUpdateDialogAndCheck(t);
   };
 
   return (

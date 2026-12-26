@@ -95,10 +95,11 @@ export interface SourceEditorHandle {
 }
 
 export interface SourceEditorProps {
+  tabId?: string;
   value: string;
   initialScrollRatio?: number;
   typewriterMode?: boolean;
-  onChange: (markdown: string) => void;
+  onChange: (markdown: string, tabId: string) => void;
   onTopVisibleLineChange?: (line: number) => void;
   onReady?: () => void;
 }
@@ -156,6 +157,7 @@ const tautCmTheme = EditorView.theme({
 
 const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function SourceEditor(
   {
+    tabId,
     value,
     initialScrollRatio = 0,
     typewriterMode = false,
@@ -167,6 +169,7 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
 ) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const boundTabIdRef = useRef(tabId ?? "");
   const onChangeRef = useRef(onChange);
   const onTopVisibleLineRef = useRef(onTopVisibleLineChange);
   const onReadyRef = useRef(onReady);
@@ -298,7 +301,7 @@ const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function 
           if (update.docChanged) {
             const nextDoc = update.state.doc.toString();
             lastEmittedValueRef.current = nextDoc;
-            onChangeRef.current(nextDoc);
+            onChangeRef.current(nextDoc, boundTabIdRef.current);
           }
           if (typewriterRef.current && (update.selectionSet || update.docChanged)) {
             const head = update.state.selection.main.head;

@@ -14,22 +14,33 @@ import {
   watchStandaloneFile,
 } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
-import { flushActiveWysiwygEditor } from "@/stores/wysiwyg-sync";
 import { useRecentStore } from "@/stores/recentStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
+import { flushActiveWysiwygEditor } from "@/stores/wysiwyg-sync";
 
 type TranslateFn = (key: TranslationKey, params?: Record<string, string | number>) => string;
 
-let activeSavePromise: Promise<boolean> | null = null;
+// Per-tab serialized save chains so rapid saves on one tab never overlap on disk,
+// never block unrelated tabs, and never read or clobber a different tab's content.
+const pendingSavesByTab = new Map<string, Promise<boolean>>();
 
-export async function saveDocumentAs(t: TranslateFn): Promise<boolean> {
+// Monotonic request ID to drop stale out-of-order async file open completions.
+let openRequestSeq = 0;
+
+export async function saveDocumentAs(t: TranslateFn, targetTabId?: string): Promise<boolean> {
   if (!isTauriRuntime()) {
     return false;
   }
 
-  const state = useEditorStore.getState();
-  const defaultName = state.title ?? t("app.untitled");
+  const tabId = targetTabId ?? useEditorStore.getState().activeTabId;
+  flushActiveWysiwygEditor(tabId);
+  const tab = useEditorStore.getState().tabs.find((item) => item.id === tabId);
+  if (!tab) {
+    return false;
+  }
+
+  const defaultName = tab.title ?? t("app.untitled");
   const targetPath = await pickSaveMarkdownDialog(
     t("dialog.saveTitle"),
     t("dialog.markdownFilter"),
@@ -40,18 +51,29 @@ export async function saveDocumentAs(t: TranslateFn): Promise<boolean> {
     return false;
   }
 
-  return saveDocumentToPath(targetPath);
+  return saveDocumentToPath(targetPath, tabId);
 }
 
-export async function saveDocumentToPath(targetPath: string): Promise<boolean> {
-  const run = async (): Promise<boolean> => {
-    flushActiveWysiwygEditor();
-    const store = useEditorStore.getState();
-    const contentSnapshot = store.content;
-    const lineEndingSnapshot = store.lineEnding;
-    const hasBomSnapshot = store.hasBom;
+export async function saveDocumentToPath(
+  targetPath: string,
+  targetTabId?: string,
+): Promise<boolean> {
+  const tabId = targetTabId ?? useEditorStore.getState().activeTabId;
 
-    store.setSaveStatus("saving");
+  const run = async (): Promise<boolean> => {
+    flushActiveWysiwygEditor(tabId);
+    const store = useEditorStore.getState();
+    const tab = store.tabs.find((item) => item.id === tabId);
+    if (!tab) {
+      // Tab was closed before this queued save ran; abort safely without touching other tabs.
+      return false;
+    }
+
+    const contentSnapshot = tab.content;
+    const lineEndingSnapshot = tab.lineEnding;
+    const hasBomSnapshot = tab.hasBom;
+
+    store.setTabSaveStatus(tabId, "saving");
     try {
       const result = await saveMarkdown(
         targetPath,
@@ -59,45 +81,55 @@ export async function saveDocumentToPath(targetPath: string): Promise<boolean> {
         lineEndingSnapshot,
         hasBomSnapshot,
       );
-      useEditorStore.getState().markSaved(result, contentSnapshot, lineEndingSnapshot);
-      useWorkspaceStore.getState().setExternalConflict(null);
+      useEditorStore.getState().markSaved(result, contentSnapshot, lineEndingSnapshot, tabId);
       return true;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      useEditorStore.getState().setSaveStatus("error", message);
+      useEditorStore.getState().setTabSaveStatus(tabId, "error", message);
       return false;
     }
   };
 
-  if (activeSavePromise) {
-    await activeSavePromise;
-  }
-  activeSavePromise = run().finally(() => {
-    activeSavePromise = null;
+  const previous = pendingSavesByTab.get(tabId);
+  const nextPromise = (previous ? previous.catch(() => false).then(run) : run()).finally(() => {
+    if (pendingSavesByTab.get(tabId) === nextPromise) {
+      pendingSavesByTab.delete(tabId);
+    }
   });
-  return activeSavePromise;
+  pendingSavesByTab.set(tabId, nextPromise);
+  return nextPromise;
 }
 
-export async function saveCurrentDocument(t: TranslateFn): Promise<boolean> {
+export async function saveCurrentDocument(t: TranslateFn, targetTabId?: string): Promise<boolean> {
   if (!isTauriRuntime()) {
     return false;
   }
 
-  const { filePath } = useEditorStore.getState();
-  if (!filePath) {
-    return saveDocumentAs(t);
+  const tabId = targetTabId ?? useEditorStore.getState().activeTabId;
+  flushActiveWysiwygEditor(tabId);
+  const tab = useEditorStore.getState().tabs.find((item) => item.id === tabId);
+  if (!tab) {
+    return false;
   }
-  return saveDocumentToPath(filePath);
+
+  if (!tab.filePath) {
+    return saveDocumentAs(t, tabId);
+  }
+  return saveDocumentToPath(tab.filePath, tabId);
 }
 
-export async function confirmDiscardIfDirty(t: TranslateFn): Promise<boolean> {
-  flushActiveWysiwygEditor();
-  const { isDirty, title } = useEditorStore.getState();
-  if (!isDirty) {
+export async function confirmDiscardIfDirty(
+  t: TranslateFn,
+  targetTabId?: string,
+): Promise<boolean> {
+  const tabId = targetTabId ?? useEditorStore.getState().activeTabId;
+  flushActiveWysiwygEditor(tabId);
+  const tab = useEditorStore.getState().tabs.find((item) => item.id === tabId);
+  if (!tab || !tab.isDirty) {
     return true;
   }
 
-  const displayName = title ?? t("app.untitled");
+  const displayName = tab.title ?? t("app.untitled");
   const choice = await confirmUnsavedChanges({
     title: t("dialog.unsavedTitle"),
     message: t("dialog.unsavedMessage", { name: displayName }),
@@ -107,7 +139,7 @@ export async function confirmDiscardIfDirty(t: TranslateFn): Promise<boolean> {
   });
 
   if (choice === "save") {
-    return saveCurrentDocument(t);
+    return saveCurrentDocument(t, tabId);
   }
   if (choice === "discard") {
     return true;
@@ -116,12 +148,12 @@ export async function confirmDiscardIfDirty(t: TranslateFn): Promise<boolean> {
 }
 
 export async function createNewDocumentWithGuard(t: TranslateFn): Promise<boolean> {
+  flushActiveWysiwygEditor(useEditorStore.getState().activeTabId);
   if (useSettingsStore.getState().openFilesInNewTab) {
     const state = useEditorStore.getState();
     if (!state.filePath && !state.isDirty && !state.isInitialWelcome && state.content === "") {
       return true;
     }
-    useWorkspaceStore.getState().setExternalConflict(null);
     useEditorStore.getState().openNewTab();
     return true;
   }
@@ -130,7 +162,6 @@ export async function createNewDocumentWithGuard(t: TranslateFn): Promise<boolea
   if (!canProceed) {
     return false;
   }
-  useWorkspaceStore.getState().setExternalConflict(null);
   useEditorStore.getState().newDocument();
   return true;
 }
@@ -146,18 +177,23 @@ export async function openDocumentFromPath(
   if (!options?.forceReload) {
     const existingTab = editor.findTabByPath(path);
     if (existingTab) {
+      openRequestSeq += 1;
       if (existingTab.id !== editor.activeTabId) {
         editor.switchTab(existingTab.id);
-        useWorkspaceStore.getState().setExternalConflict(null);
         useWorkspaceStore.getState().expandAncestorsForFile(path);
       }
       return true;
     }
   }
 
+  const reqId = options?.forceReload ? null : ++openRequestSeq;
+
   try {
     const payload = await readMarkdown(path);
-    useWorkspaceStore.getState().setExternalConflict(null);
+    // Drop stale navigation completions if the user triggered a newer open while disk I/O was in flight.
+    if (reqId !== null && reqId !== openRequestSeq) {
+      return false;
+    }
     useEditorStore.getState().loadDocument(payload, {
       openInNewTab,
       forceReload: options?.forceReload,
@@ -166,6 +202,9 @@ export async function openDocumentFromPath(
     void watchStandaloneFile(payload.path).catch(() => undefined);
     return true;
   } catch (err) {
+    if (reqId !== null && reqId !== openRequestSeq) {
+      return false;
+    }
     const message = err instanceof Error ? err.message : String(err);
     useEditorStore.getState().setSaveStatus("error", message);
     return false;
@@ -259,6 +298,7 @@ export async function openRecentFileWithGuard(path: string, t: TranslateFn): Pro
 }
 
 export async function closeTabWithGuard(tabId: string, t: TranslateFn): Promise<boolean> {
+  flushActiveWysiwygEditor(tabId);
   const store = useEditorStore.getState();
   const target = store.tabs.find((tab) => tab.id === tabId);
   if (!target) return true;
@@ -267,18 +307,18 @@ export async function closeTabWithGuard(tabId: string, t: TranslateFn): Promise<
     if (store.activeTabId !== tabId) {
       store.switchTab(tabId);
     }
-    const canClose = await confirmDiscardIfDirty(t);
+    const canClose = await confirmDiscardIfDirty(t, tabId);
     if (!canClose) {
       return false;
     }
   }
 
-  useWorkspaceStore.getState().setExternalConflict(null);
   useEditorStore.getState().closeTab(tabId);
   return true;
 }
 
 export async function confirmCloseWindowWithDirtyTabs(t: TranslateFn): Promise<boolean> {
+  flushActiveWysiwygEditor(useEditorStore.getState().activeTabId);
   const dirtyIds = useEditorStore
     .getState()
     .tabs.filter((tab) => tab.isDirty)
@@ -290,7 +330,7 @@ export async function confirmCloseWindowWithDirtyTabs(t: TranslateFn): Promise<b
     if (useEditorStore.getState().activeTabId !== tabId) {
       useEditorStore.getState().switchTab(tabId);
     }
-    const canProceed = await confirmDiscardIfDirty(t);
+    const canProceed = await confirmDiscardIfDirty(t, tabId);
     if (!canProceed) {
       return false;
     }
@@ -303,8 +343,13 @@ export async function reopenLastClosedTab(t: TranslateFn): Promise<boolean> {
   if (!record) return false;
   if (record.filePath) {
     if (isTauriRuntime()) {
-      return openRecentFileWithGuard(record.filePath, t);
+      const opened = await openRecentFileWithGuard(record.filePath, t);
+      if (!opened) {
+        useEditorStore.getState().pushClosedTabBack(record);
+      }
+      return opened;
     }
+    useEditorStore.getState().pushClosedTabBack(record);
     return false;
   }
   useEditorStore.getState().restoreUntitledTab(record);
@@ -372,6 +417,7 @@ export async function restorePreviousSessionIfEnabled(): Promise<void> {
  * otherwise opens the document in a fresh document window.
  */
 export async function handleOsOpenedFile(path: string): Promise<void> {
+  flushActiveWysiwygEditor(useEditorStore.getState().activeTabId);
   const state = useEditorStore.getState();
   const canReuseCurrentWindow =
     !state.filePath && !state.isDirty && (state.isInitialWelcome || state.content.length === 0);

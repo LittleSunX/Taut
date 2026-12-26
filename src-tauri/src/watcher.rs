@@ -12,6 +12,7 @@ use crate::state::AppState;
 use crate::sync_ext::lock_or_recover;
 
 const DEBOUNCE_DURATION: Duration = Duration::from_millis(300);
+const MAX_EXTRA_STANDALONE_PARENTS: usize = 32;
 
 const IGNORED_DIRS: &[&str] = &[
     ".git",
@@ -49,7 +50,8 @@ pub struct WatcherManager {
 struct ActiveWatcher {
     root: PathBuf,
     is_workspace: bool,
-    _debouncer: Debouncer<RecommendedWatcher>,
+    extra_parents: HashSet<PathBuf>,
+    debouncer: Debouncer<RecommendedWatcher>,
 }
 
 pub fn should_ignore_path(path: &Path) -> bool {
@@ -111,14 +113,26 @@ impl WatcherManager {
         parent: PathBuf,
     ) -> Result<(), String> {
         {
-            let guard = lock_or_recover(&self.watchers);
-            if let Some(active) = guard.get(&window_label) {
+            let mut guard = lock_or_recover(&self.watchers);
+            if let Some(active) = guard.get_mut(&window_label) {
                 if active.is_workspace && parent.starts_with(&active.root) {
                     return Ok(());
                 }
-                if !active.is_workspace && active.root == parent {
+                if active.root == parent || active.extra_parents.contains(&parent) {
                     return Ok(());
                 }
+                // Additively watch additional standalone directories on the existing
+                // debouncer so multi-tab files across different folders (or outside an
+                // open workspace) keep firing external modification events simultaneously.
+                if active.extra_parents.len() < MAX_EXTRA_STANDALONE_PARENTS {
+                    active
+                        .debouncer
+                        .watcher()
+                        .watch(&parent, RecursiveMode::NonRecursive)
+                        .map_err(|e| format!("Failed to watch standalone directory: {e}"))?;
+                    active.extra_parents.insert(parent);
+                }
+                return Ok(());
             }
         }
         self.start_watching(app, window_label, parent, false)
@@ -169,7 +183,9 @@ impl WatcherManager {
                 }
 
                 let path_str = normalized.to_string_lossy().to_string();
-                changed_paths.push(path_str.clone());
+                if is_workspace && normalized.starts_with(&watched_root) {
+                    changed_paths.push(path_str.clone());
+                }
 
                 if is_markdown_extension(&normalized) && normalized.is_file() {
                     let mtime_ms = file_mtime_ms(&normalized);
@@ -212,7 +228,8 @@ impl WatcherManager {
             ActiveWatcher {
                 root,
                 is_workspace,
-                _debouncer: debouncer,
+                extra_parents: HashSet::new(),
+                debouncer,
             },
         );
 

@@ -353,4 +353,76 @@ test.describe("Taut core editor E2E regressions", () => {
 
     expect(errors).toEqual([]);
   });
+
+  test("8. Data-safety: rapid multi-tab switch & immediate WYSIWYG<->Source toggle never drop characters, and Help -> Check for Updates opens standalone UpdateModal", async ({
+    page,
+  }) => {
+    const errors = attachConsoleGuards(page);
+    await page.goto("/");
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+
+    // Open Tab 2 and immediately type + switch to Source Mode (0ms after typing, inside 200ms debounce!)
+    await page.keyboard.press("Control+n");
+    await expect(page.getByRole("tab")).toHaveCount(2);
+    await expect(page.locator(".ProseMirror")).toHaveText("");
+
+    await page.locator(".ProseMirror").click();
+    await page.keyboard.type("ZeroLossRapidSwitch");
+    // Immediately switch to Source Mode WITHOUT waiting for debounce
+    await page.keyboard.press("Control+/");
+    await expect(page.locator(".cm-content")).toContainText("ZeroLossRapidSwitch");
+
+    // Edit in Source Mode, switch back to WYSIWYG, type again, and IMMEDIATELY cycle tabs (Ctrl+Tab)
+    await page.locator(".cm-content").click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" PlusSource");
+    await page.keyboard.press("Control+/");
+    await expect(page.locator(".ProseMirror")).toContainText("ZeroLossRapidSwitch PlusSource");
+
+    await page.locator(".ProseMirror").click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" AndBack");
+    // Immediately switch to Tab 1 without waiting 200ms, then return to Tab 2
+    await page.keyboard.press("Control+Tab");
+    await expect(page.locator(".ProseMirror")).toContainText(/Taut/);
+    await page.keyboard.press("Control+Tab");
+    await expect(page.locator(".ProseMirror")).toContainText(
+      "ZeroLossRapidSwitch PlusSource AndBack",
+    );
+
+    // Verify Undo (Ctrl+Z) & Redo (Ctrl+Y / Cmd+Shift+Z) work cleanly in Tab 2
+    await page.locator(".ProseMirror").click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" TempWord");
+    await expect(page.locator(".ProseMirror")).toContainText("TempWord");
+    await page.keyboard.press("Control+z");
+    await expect(page.locator(".ProseMirror")).not.toContainText("TempWord");
+    await page.keyboard.press("Control+y");
+    await expect(page.locator(".ProseMirror")).toContainText("TempWord");
+
+    // Click Help -> Check for Updates: MUST open standalone Software Updates dialog directly (NOT Preferences!)
+    await page.getByRole("menuitem", { name: /^(帮助|Help)$/ }).click();
+    await page.getByRole("menuitem", { name: /检查更新|Check for Updates/i }).click();
+
+    const updateDialog = page.getByRole("dialog", { name: /软件更新|Software Updates/i });
+    await expect(updateDialog).toBeVisible();
+    await expect(page.getByRole("dialog", { name: /偏好设置|Preferences/i })).toHaveCount(0);
+
+    // Result message & actions are immediately visible inside the compact dialog without scrolling
+    const releasesLink = updateDialog.getByRole("button", {
+      name: /前往 GitHub Releases|Open GitHub Releases/i,
+    });
+    await expect(releasesLink).toBeVisible();
+
+    const cardBox = await updateDialog.locator("> div").first().boundingBox();
+    const linkBox = await releasesLink.boundingBox();
+    expect(cardBox).not.toBeNull();
+    expect(linkBox).not.toBeNull();
+    expect(cardBox!.width).toBeLessThanOrEqual(440);
+    expect(linkBox!.y + linkBox!.height).toBeLessThanOrEqual(cardBox!.y + cardBox!.height + 2);
+
+    await page.keyboard.press("Escape");
+    await expect(updateDialog).toBeHidden();
+    expect(errors).toEqual([]);
+  });
 });

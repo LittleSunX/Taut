@@ -27,10 +27,10 @@ import {
   refreshWorkspaceTree,
 } from "@/services/tauri-api";
 import {
-  checkForAppUpdates,
   getDocumentationUrl,
   ISSUES_URL,
   openExternalLink,
+  openUpdateDialogAndCheck,
 } from "@/services/updater-actions";
 import { useEditorStore } from "@/stores/editorStore";
 import { useRecentStore } from "@/stores/recentStore";
@@ -138,8 +138,7 @@ export function useTauriNativeEvents({
           openAbout();
           break;
         case "app.check_updates":
-          openSettings("general");
-          void checkForAppUpdates({ silent: false, t: tr });
+          openUpdateDialogAndCheck(tr);
           break;
         case "help.shortcuts":
           openSettings("shortcuts");
@@ -234,18 +233,7 @@ export function useTauriNativeEvents({
     });
 
     void onActiveFileModified((payload) => {
-      const { filePath: activePath, mtimeMs } = useEditorStore.getState();
-      if (!activePath) return;
-      if (normalizePathForCompare(payload.path) !== normalizePathForCompare(activePath)) {
-        return;
-      }
-      if (mtimeMs !== null && payload.mtimeMs === mtimeMs) {
-        return;
-      }
-      useWorkspaceStore.getState().setExternalConflict({
-        path: payload.path,
-        mtimeMs: payload.mtimeMs,
-      });
+      useEditorStore.getState().markExternalConflictForPath(payload.path, payload.mtimeMs);
     }).then((fn) => {
       unlistenFileModified = fn;
     });

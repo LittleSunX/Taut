@@ -38,6 +38,7 @@ export interface WysiwygEditorHandle {
 }
 
 export interface WysiwygEditorProps {
+  tabId?: string;
   initialContent: string;
   assetToken: string | null;
   platform: Platform;
@@ -45,13 +46,14 @@ export interface WysiwygEditorProps {
   typewriterMode?: boolean;
   scrollContainerRef?: React.RefObject<HTMLElement | null>;
   onSaveImage?: (bytes: number[], ext: string, alt: string) => Promise<string | null>;
-  onChange?: (markdown: string) => void;
+  onChange?: (markdown: string, tabId: string) => void;
   onReady?: () => void;
 }
 
 export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>(
   function WysiwygEditor(
     {
+      tabId,
       initialContent,
       assetToken,
       platform,
@@ -66,6 +68,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
   ) {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const editorInstanceRef = useRef<Editor | null>(null);
+    const boundTabIdRef = useRef(tabId ?? useEditorStore.getState().activeTabId);
     const assetTokenRef = useRef(assetToken);
     const platformRef = useRef(platform);
     const onSaveImageRef = useRef(onSaveImage);
@@ -199,7 +202,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
           if (!hydrated || cancelled) {
             return;
           }
-          onChangeRef.current?.(md);
+          onChangeRef.current?.(md, boundTabIdRef.current);
         },
       }).then((editor) => {
         if (cancelled) {
@@ -208,7 +211,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         }
         instance = editor;
         editorInstanceRef.current = editor;
-        unregisterFlusher = registerActiveWysiwygFlusher(() => {
+        unregisterFlusher = registerActiveWysiwygFlusher(boundTabIdRef.current, () => {
           if (!cancelled && hydrated && instance) {
             instance.ctx.get(listenerCtx).flush();
           }

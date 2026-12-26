@@ -82,7 +82,6 @@ export function EditorBanners({
             <button
               type="button"
               onClick={() => {
-                onDismissConflict();
                 void openDocumentFromPath(filePath, { forceReload: true });
               }}
               className="flex items-center gap-1 rounded bg-amber-600 px-2.5 py-1 font-medium text-white transition-colors hover:bg-amber-700"

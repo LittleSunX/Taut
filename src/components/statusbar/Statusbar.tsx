@@ -12,9 +12,9 @@ export function Statusbar() {
   const saveStatus = useEditorStore((s) => s.saveStatus);
   const saveError = useEditorStore((s) => s.saveError);
   const setLineEnding = useEditorStore((s) => s.setLineEnding);
-  const openSettings = useSettingsStore((s) => s.openSettings);
   const skippedUpdateVersion = useSettingsStore((s) => s.skippedUpdateVersion);
 
+  const openUpdateModal = useUpdaterStore((s) => s.openModal);
   const updateStatus = useUpdaterStore((s) => s.status);
   const availableVersion = useUpdaterStore((s) => s.availableVersion);
   const dismissedVersion = useUpdaterStore((s) => s.dismissedVersion);
@@ -65,7 +65,7 @@ export function Statusbar() {
           <button
             type="button"
             title={t("status.updateAvailableTitle", { version: availableVersion })}
-            onClick={() => openSettings("general")}
+            onClick={openUpdateModal}
             style={{
               color: "var(--taut-accent)",
               backgroundColor: "var(--taut-bg-hover)",

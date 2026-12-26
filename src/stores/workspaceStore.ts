@@ -5,11 +5,6 @@ import type { OutlineHeading } from "@/utils/outline";
 
 export type SidebarTab = "files" | "outline" | "search";
 
-export interface ExternalConflict {
-  path: string;
-  mtimeMs: number;
-}
-
 interface WorkspaceStoreState {
   rootPath: string | null;
   tree: FileNode | null;
@@ -17,7 +12,6 @@ interface WorkspaceStoreState {
   activeTab: SidebarTab;
   headings: OutlineHeading[];
   activeHeadingIndex: number;
-  externalConflict: ExternalConflict | null;
   setWorkspace: (tree: FileNode) => void;
   updateTree: (tree: FileNode) => void;
   toggleExpand: (path: string) => void;
@@ -26,7 +20,6 @@ interface WorkspaceStoreState {
   setActiveTab: (tab: SidebarTab) => void;
   setHeadings: (headings: OutlineHeading[]) => void;
   setActiveHeadingIndex: (index: number) => void;
-  setExternalConflict: (conflict: ExternalConflict | null) => void;
   clearWorkspace: () => void;
 }
 
@@ -37,7 +30,6 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set) => ({
   activeTab: "files",
   headings: [],
   activeHeadingIndex: 0,
-  externalConflict: null,
 
   setWorkspace: (tree) =>
     set({
@@ -87,7 +79,6 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set) => ({
   setActiveTab: (activeTab) => set({ activeTab }),
   setHeadings: (headings) => set({ headings }),
   setActiveHeadingIndex: (activeHeadingIndex) => set({ activeHeadingIndex }),
-  setExternalConflict: (externalConflict) => set({ externalConflict }),
 
   clearWorkspace: () =>
     set({
