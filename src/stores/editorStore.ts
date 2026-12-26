@@ -687,7 +687,9 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     }),
 
   rebindTabsUnderDir: (oldDirPath, newDirPath) => {
-    const oldPrefix = `${normalizePathForCompare(oldDirPath).replace(/\/+$/, "")}/`;
+    const stripVerbatimPrefix = (p: string) => p.replace(/^(?:\\\\\?\\|\/\/\?\/)/, "");
+    const oldDirStripped = stripVerbatimPrefix(oldDirPath).replace(/[\\/]+$/, "");
+    const oldPrefix = `${normalizePathForCompare(oldDirStripped)}/`;
     const newDirClean = newDirPath.replace(/[\\/]+$/, "");
     const sep = newDirPath.includes("\\") ? "\\" : "/";
     const reboundPaths: string[] = [];
@@ -702,9 +704,9 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
           return tab;
         }
         matched = true;
-        // Preserve original case of the relative subpath after oldDirPath
-        const oldSlashLen = oldDirPath.replace(/[\\/]+$/, "").length;
-        const relSuffix = tab.filePath.slice(oldSlashLen).replace(/^[\\/]+/, "");
+        // Strip any optional Windows `\\?\` prefix from BOTH paths before slicing the relative suffix.
+        const tabStripped = stripVerbatimPrefix(tab.filePath);
+        const relSuffix = tabStripped.slice(oldDirStripped.length).replace(/^[\\/]+/, "");
         const nextPath = `${newDirClean}${sep}${relSuffix.replace(/[\\/]+/g, sep)}`;
         reboundPaths.push(nextPath);
         if (tab.id === state.activeTabId) {

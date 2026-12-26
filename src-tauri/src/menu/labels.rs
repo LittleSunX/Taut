@@ -18,6 +18,7 @@ pub struct MenuLabels {
     pub export_pdf: &'static str,
     pub export_docx: &'static str,
     pub export_epub: &'static str,
+    pub close_tab: &'static str,
 
     pub edit_menu: &'static str,
     pub copy_as_markdown: &'static str,
@@ -104,6 +105,7 @@ impl MenuLabels {
             export_pdf: "Print / Export PDF…",
             export_docx: "Export Word (.docx)…",
             export_epub: "Export EPUB…",
+            close_tab: "Close Tab",
 
             edit_menu: "Edit",
             copy_as_markdown: "Copy as Markdown",
@@ -181,6 +183,7 @@ impl MenuLabels {
             export_pdf: "打印 / 导出 PDF…",
             export_docx: "导出 Word (.docx)…",
             export_epub: "导出 EPUB…",
+            close_tab: "关闭标签页",
 
             edit_menu: "编辑",
             copy_as_markdown: "复制为 Markdown",
@@ -267,6 +270,7 @@ mod tests {
                 l.export_pdf,
                 l.export_docx,
                 l.export_epub,
+                l.close_tab,
                 l.edit_menu,
                 l.copy_as_markdown,
                 l.copy_as_rich_text,

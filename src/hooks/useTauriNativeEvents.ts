@@ -1,8 +1,10 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, type RefObject } from "react";
 import { isEditorCommandId } from "@/components/editor/editor-commands";
 import type { EditorContainerHandle } from "@/components/editor/EditorContainer";
 import type { TranslationKey } from "@/i18n";
 import {
+  closeTabWithGuard,
   createNewDocumentWithGuard,
   handleOsOpenedFile,
   openDocumentWithGuard,
@@ -138,6 +140,15 @@ export function useTauriNativeEvents({
                 showNotice({ kind: res.ok ? "success" : "error", text: res.message });
             });
             break;
+          case "file.close_tab": {
+            const state = useEditorStore.getState();
+            if (state.tabs.length > 1) {
+              void closeTabWithGuard(state.activeTabId, tr);
+            } else {
+              void getCurrentWindow().close();
+            }
+            break;
+          }
           case "edit.find":
             editorRef.current?.openFind();
             break;

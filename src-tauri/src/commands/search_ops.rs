@@ -147,9 +147,9 @@ pub fn search_workspace_inner(
 
     let walker = WalkBuilder::new(root_arc.as_ref())
         .hidden(true)
-        .git_ignore(true)
+        .git_ignore(false)
         .git_global(false)
-        .git_exclude(true)
+        .git_exclude(false)
         .threads(threads)
         .filter_entry(|entry| {
             let name = entry.file_name().to_str().unwrap_or("");

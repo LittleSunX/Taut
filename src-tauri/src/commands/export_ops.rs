@@ -152,64 +152,146 @@ fn src_attr_re() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r#"(?i)(\s)src=(?:"([^"]+)"|'([^']+)')"#).expect("valid regex"))
 }
 
+fn source_tag_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r#"(?i)<source\b[^>]*>"#).expect("valid regex"))
+}
+
+fn raw_srcset_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r#"(?i)\sdata-raw-srcset=(?:"([^"]+)"|'([^']+)')"#).expect("valid regex")
+    })
+}
+
+fn srcset_attr_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r#"(?i)(\s)srcset=(?:"([^"]+)"|'([^']+)')"#).expect("valid regex"))
+}
+
+fn load_local_image_data_uri(base_dir: &Path, raw_src: &str) -> Option<String> {
+    let resolved = resolve_safe_local_image(base_dir, raw_src)?;
+    let mime = mime_guess::from_path(&resolved)
+        .first_raw()
+        .unwrap_or("application/octet-stream");
+    if !is_allowed_asset_mime(mime) {
+        return None;
+    }
+    let meta = fs::metadata(&resolved).ok()?;
+    if meta.len() > MAX_EXPORT_INLINE_IMAGE_BYTES {
+        return None;
+    }
+    let bytes = fs::read(&resolved).ok()?;
+    let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+    Some(format!("data:{mime};base64,{encoded}"))
+}
+
 pub fn inline_html_local_images(html_body: &str, base_dir: &Path) -> String {
     let img_tag_re = img_tag_re();
     let raw_src_re = raw_src_re();
     let src_attr_re = src_attr_re();
+    let source_tag_re = source_tag_re();
+    let raw_srcset_re = raw_srcset_re();
+    let srcset_attr_re = srcset_attr_re();
 
-    img_tag_re
-        .replace_all(html_body, |caps: &regex::Captures<'_>| {
+    let with_imgs = img_tag_re.replace_all(html_body, |caps: &regex::Captures<'_>| {
+        let tag = caps.get(0).map(|m| m.as_str()).unwrap_or("");
+        let candidate_src = raw_src_re
+            .captures(tag)
+            .and_then(|c| c.get(1).or_else(|| c.get(2)))
+            .or_else(|| {
+                src_attr_re
+                    .captures(tag)
+                    .and_then(|c| c.get(2).or_else(|| c.get(3)))
+            })
+            .map(|m| m.as_str());
+
+        let Some(raw_src) = candidate_src else {
+            return tag.to_string();
+        };
+
+        let Some(data_uri) = load_local_image_data_uri(base_dir, raw_src) else {
+            return tag.to_string();
+        };
+
+        // Remove editor-only `data-raw-src` attribute and replace the genuine `src` attribute.
+        let stripped_tag = raw_src_re.replace(tag, "");
+        if src_attr_re.is_match(&stripped_tag) {
+            src_attr_re
+                .replace(&stripped_tag, |c: &regex::Captures<'_>| {
+                    let ws = c.get(1).map(|m| m.as_str()).unwrap_or(" ");
+                    format!(r#"{ws}src="{data_uri}""#)
+                })
+                .into_owned()
+        } else {
+            stripped_tag.replacen("<img", &format!(r#"<img src="{data_uri}""#), 1)
+        }
+    });
+
+    // Also inline local relative assets referenced in `<picture><source srcset="...">` tags.
+    source_tag_re
+        .replace_all(&with_imgs, |caps: &regex::Captures<'_>| {
             let tag = caps.get(0).map(|m| m.as_str()).unwrap_or("");
-            let candidate_src = raw_src_re
+            let candidate_srcset = raw_srcset_re
                 .captures(tag)
                 .and_then(|c| c.get(1).or_else(|| c.get(2)))
                 .or_else(|| {
-                    src_attr_re
+                    srcset_attr_re
                         .captures(tag)
                         .and_then(|c| c.get(2).or_else(|| c.get(3)))
                 })
                 .map(|m| m.as_str());
 
-            let Some(raw_src) = candidate_src else {
+            let Some(raw_srcset) = candidate_srcset else {
                 return tag.to_string();
             };
 
-            let Some(resolved) = resolve_safe_local_image(base_dir, raw_src) else {
-                return tag.to_string();
-            };
+            let mut any_inlined = false;
+            let rewritten_parts: Vec<String> = raw_srcset
+                .split(',')
+                .map(|entry| {
+                    let trimmed = entry.trim();
+                    if trimmed.is_empty() {
+                        return String::new();
+                    }
+                    let mut tokens = trimmed.split_whitespace();
+                    let Some(url_token) = tokens.next() else {
+                        return trimmed.to_string();
+                    };
+                    let descriptor: Vec<&str> = tokens.collect();
+                    if let Some(data_uri) = load_local_image_data_uri(base_dir, url_token) {
+                        any_inlined = true;
+                        if descriptor.is_empty() {
+                            data_uri
+                        } else {
+                            format!("{data_uri} {}", descriptor.join(" "))
+                        }
+                    } else {
+                        trimmed.to_string()
+                    }
+                })
+                .filter(|s| !s.is_empty())
+                .collect();
 
-            let mime = mime_guess::from_path(&resolved)
-                .first_raw()
-                .unwrap_or("application/octet-stream");
-            if !is_allowed_asset_mime(mime) {
+            if !any_inlined {
                 return tag.to_string();
             }
 
-            let Ok(meta) = fs::metadata(&resolved) else {
-                return tag.to_string();
-            };
-            if meta.len() > MAX_EXPORT_INLINE_IMAGE_BYTES {
-                return tag.to_string();
-            }
-
-            let Ok(bytes) = fs::read(&resolved) else {
-                return tag.to_string();
-            };
-
-            let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
-            let data_uri = format!("data:{mime};base64,{encoded}");
-
-            // Remove editor-only `data-raw-src` attribute and replace the genuine `src` attribute.
-            let stripped_tag = raw_src_re.replace(tag, "");
-            if src_attr_re.is_match(&stripped_tag) {
-                src_attr_re
+            let inlined_srcset = rewritten_parts.join(", ");
+            let stripped_tag = raw_srcset_re.replace(tag, "");
+            if srcset_attr_re.is_match(&stripped_tag) {
+                srcset_attr_re
                     .replace(&stripped_tag, |c: &regex::Captures<'_>| {
                         let ws = c.get(1).map(|m| m.as_str()).unwrap_or(" ");
-                        format!(r#"{ws}src="{data_uri}""#)
+                        format!(r#"{ws}srcset="{inlined_srcset}""#)
                     })
                     .into_owned()
             } else {
-                stripped_tag.replacen("<img", &format!(r#"<img src="{data_uri}""#), 1)
+                stripped_tag.replacen(
+                    "<source",
+                    &format!(r#"<source srcset="{inlined_srcset}""#),
+                    1,
+                )
             }
         })
         .into_owned()
@@ -628,8 +710,13 @@ mod tests {
             .authorize_save_target(&out)
             .expect("authorize html output");
 
-        let body = r#"<p>Hello</p><img class="taut-image" data-raw-src="./assets/dot.png#w=50%" src="http://taut-img.localhost/tok-1/assets/dot.png" alt="Demo" /><img data-raw-src="./assets/my%20photo.png" src="http://taut-img.localhost/tok-1/assets/my%20photo.png" /><img src="../secret.png" />"#;
+        let body = r#"<p>Hello</p><picture><source media="(prefers-color-scheme: dark)" data-raw-srcset="./assets/dark.svg 1x" srcset="http://taut-img.localhost/tok-1/assets/dark.svg 1x" /><img class="taut-image" data-raw-src="./assets/dot.png#w=50%" src="http://taut-img.localhost/tok-1/assets/dot.png" alt="Demo" /></picture><img data-raw-src="./assets/my%20photo.png" src="http://taut-img.localhost/tok-1/assets/my%20photo.png" /><img src="../secret.png" />"#;
         fs::write(assets.join("my photo.png"), b"\x89PNG\r\n\x1a\n").expect("write spaced png");
+        fs::write(
+            assets.join("dark.svg"),
+            b"<svg xmlns='http://www.w3.org/2000/svg'/>",
+        )
+        .expect("write dark svg");
         export_html_inner(
             &state,
             Some(&doc),
@@ -645,8 +732,11 @@ mod tests {
         assert!(html.contains("<title>Demo &lt;Title&gt;</title>"));
         // Both local images (with data-raw-src BEFORE src, #w=50%, and %20 spaces) MUST be inlined on `src`
         assert_eq!(html.matches(r#"src="data:image/png;base64,"#).count(), 2);
+        // `<picture><source data-raw-srcset>` MUST also be inlined on `srcset`
+        assert!(html.contains(r#"srcset="data:image/svg+xml;base64,"#));
         assert!(!html.contains("http://taut-img.localhost"));
         assert!(!html.contains("data-raw-src="));
+        assert!(!html.contains("data-raw-srcset="));
         // Traversal image must NOT be inlined
         assert!(html.contains(r#"src="../secret.png""#));
     }

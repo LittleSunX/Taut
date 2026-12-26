@@ -37,6 +37,7 @@ mod ids {
     pub const EXPORT_PDF: &str = "file.export_pdf";
     pub const EXPORT_DOCX: &str = "file.export_docx";
     pub const EXPORT_EPUB: &str = "file.export_epub";
+    pub const CLOSE_TAB: &str = "file.close_tab";
 
     pub const COPY_AS_MARKDOWN: &str = "edit.copyAsMarkdown";
     pub const COPY_AS_RICH_TEXT: &str = "edit.copyAsRichText";
@@ -157,7 +158,12 @@ pub fn build_native_menu(app: &AppHandle<Wry>, locale: &str) -> tauri::Result<Me
         .item(&item(app, ids::EXPORT_DOCX, l.export_docx, None)?)
         .item(&item(app, ids::EXPORT_EPUB, l.export_epub, None)?)
         .separator()
-        .item(&PredefinedMenuItem::close_window(app, None)?)
+        .item(&item(
+            app,
+            ids::CLOSE_TAB,
+            l.close_tab,
+            Some("CmdOrCtrl+W"),
+        )?)
         .build()?;
 
     let edit_menu = SubmenuBuilder::new(app, l.edit_menu)

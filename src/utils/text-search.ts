@@ -76,6 +76,14 @@ export function expandRegexReplacement(
         if (idx >= 1 && idx <= captures.length) {
           return captures[idx - 1] ?? "";
         }
+        // Per ECMAScript GetSubstitution: if two-digit $nn exceeds capture count,
+        // fall back to single-digit $n plus the trailing digit literally (e.g. $10 -> $1 + "0").
+        if (groupNum.length === 2) {
+          const singleIdx = Number.parseInt(groupNum[0], 10);
+          if (singleIdx >= 1 && singleIdx <= captures.length) {
+            return `${captures[singleIdx - 1] ?? ""}${groupNum[1]}`;
+          }
+        }
         return token;
       }
       return token;

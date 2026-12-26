@@ -418,6 +418,7 @@ export async function copyCurrentDocumentAsRichText(t: TranslateFn): Promise<Exp
     store.setMode("wysiwyg");
     switchedTemporarily = true;
     await waitForWysiwygMount();
+    await waitForPrintAssetsReady();
   }
 
   try {
@@ -474,10 +475,48 @@ export async function copyCurrentDocumentAsRichText(t: TranslateFn): Promise<Exp
   }
 }
 
+async function waitForAsyncBlocksReady(timeoutMs = 3000): Promise<void> {
+  const deadline = performance.now() + timeoutMs;
+  while (performance.now() < deadline) {
+    const mermaidBlocks = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        '.taut-editor .taut-code-block[data-language="mermaid"]',
+      ),
+    );
+    const hasPendingMermaid = mermaidBlocks.some((block) => {
+      const code = extractCleanCodeBlockText(block).trim();
+      if (!code) return false;
+      const preview = block.querySelector(".taut-mermaid-preview");
+      return Boolean(preview && !preview.querySelector("svg, .taut-mermaid-error"));
+    });
+
+    const mathNodes = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        ".taut-editor .taut-math-inline, .taut-editor .taut-math-block",
+      ),
+    );
+    const hasPendingMath = mathNodes.some((node) => {
+      const hasRendered = Boolean(node.querySelector(".katex, .taut-math-error"));
+      if (hasRendered) return false;
+      const rawValue =
+        node.dataset.value ??
+        node.querySelector<HTMLTextAreaElement | HTMLInputElement>("textarea, input")?.value ??
+        "";
+      return rawValue.trim().length > 0;
+    });
+
+    if (!hasPendingMermaid && !hasPendingMath) {
+      break;
+    }
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 40));
+  }
+}
+
 async function waitForPrintAssetsReady(): Promise<void> {
   if (document.fonts?.ready) {
     await document.fonts.ready.catch(() => undefined);
   }
+  await waitForAsyncBlocksReady();
   const images = Array.from(
     document.querySelectorAll<HTMLImageElement>(".taut-editor img:not(.ProseMirror-separator)"),
   );

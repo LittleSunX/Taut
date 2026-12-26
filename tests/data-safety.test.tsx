@@ -1140,6 +1140,21 @@ describe("Data-safety adversarial regression suite", () => {
       expect(detachedA?.filePath).toBeNull();
       expect(detachedA?.content).toBe("Unsaved A edit");
       expect(detachedA?.isDirty).toBe(true);
+
+      // Mixed Windows verbatim `\\?\` prefix between tab path and renamed folder path must NOT corrupt path
+      useEditorStore
+        .getState()
+        .loadDocument(makeDoc("\\\\?\\D:\\ws\\old-dir\\sub\\win.md", "win.md", "W", 30), {
+          openInNewTab: true,
+        });
+      const winTabId = useEditorStore.getState().activeTabId;
+      const reboundWin = useEditorStore
+        .getState()
+        .rebindTabsUnderDir("D:\\ws\\old-dir", "D:\\ws\\new-dir");
+      expect(reboundWin).toEqual(["D:\\ws\\new-dir\\sub\\win.md"]);
+      expect(useEditorStore.getState().tabs.find((t) => t.id === winTabId)?.filePath).toBe(
+        "D:\\ws\\new-dir\\sub\\win.md",
+      );
     });
 
     it("excludes raw HTML headings and empty headings from Markdown heading lookup", () => {
@@ -1190,6 +1205,14 @@ describe("Data-safety adversarial regression suite", () => {
       expect(lb).toEqual({
         nextContent: "a[1] b1 a[2]",
         count: 2,
+        error: null,
+      });
+
+      // ECMAScript GetSubstitution fallback: single capture group with `$10` expands as `$1` + `"0"`
+      const singleGroup = replaceAllMatches("foo", "(foo)", "$10", opts);
+      expect(singleGroup).toEqual({
+        nextContent: "foo0",
+        count: 1,
         error: null,
       });
     });

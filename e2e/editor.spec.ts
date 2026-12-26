@@ -192,14 +192,15 @@ test.describe("Taut core editor E2E regressions", () => {
 
     const link = page.locator('.ProseMirror a[href="https://example.com/docs"]');
     await expect(link).toBeVisible();
-    await link.click();
 
+    // Stress-test rapid click + immediate Escape 10 times: pending rAFs MUST be cancelled
+    // and LinkPopover must never bounce back open after Escape.
     const popover = page.locator('[data-taut-link-popover="true"]');
-    await expect(popover).toBeVisible();
-
-    // Press Escape while caret is inside link -> stays closed after keyup
-    await page.keyboard.press("Escape");
-    await expect(popover).toBeHidden();
+    for (let i = 0; i < 10; i += 1) {
+      await link.click();
+      await page.keyboard.press("Escape");
+      await expect(popover).toBeHidden();
+    }
     await page.waitForTimeout(120);
     await expect(popover).toBeHidden();
 

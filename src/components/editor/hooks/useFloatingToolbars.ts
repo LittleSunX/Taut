@@ -48,6 +48,9 @@ export function useFloatingToolbars({
   const [linkPopoverState, setLinkPopoverState] = useState<LinkPopoverState | null>(null);
   const [imagePopoverTarget, setImagePopoverTarget] = useState<ImagePopoverTarget | null>(null);
   const activeImageElRef = useRef<HTMLImageElement | null>(null);
+  const toolbarRafRef = useRef<number | null>(null);
+  const latestLinkKeyRef = useRef<string | null>(null);
+  const dismissedLinkKeyRef = useRef<string | null>(null);
 
   const updateTableToolbar = useCallback(() => {
     const container = containerRef.current;
@@ -141,6 +144,8 @@ export function useFloatingToolbars({
       }
 
       if (!anchorEl || !container.contains(anchorEl)) {
+        latestLinkKeyRef.current = null;
+        dismissedLinkKeyRef.current = null;
         setLinkPopoverState(null);
         return;
       }
@@ -149,6 +154,17 @@ export function useFloatingToolbars({
         includeBoundaryBefore: Boolean(explicitAnchorEl),
       });
       if (!range) {
+        latestLinkKeyRef.current = null;
+        dismissedLinkKeyRef.current = null;
+        setLinkPopoverState(null);
+        return;
+      }
+
+      const rangeKey = `${range.from}:${range.to}:${range.href}`;
+      latestLinkKeyRef.current = rangeKey;
+      if (explicitAnchorEl) {
+        dismissedLinkKeyRef.current = null;
+      } else if (dismissedLinkKeyRef.current === rangeKey) {
         setLinkPopoverState(null);
         return;
       }
@@ -388,7 +404,14 @@ export function useFloatingToolbars({
     [editorInstanceRef, updateTableToolbar],
   );
 
-  const closeLinkPopover = useCallback(() => setLinkPopoverState(null), []);
+  const closeLinkPopover = useCallback(() => {
+    if (toolbarRafRef.current !== null) {
+      cancelAnimationFrame(toolbarRafRef.current);
+      toolbarRafRef.current = null;
+    }
+    dismissedLinkKeyRef.current = latestLinkKeyRef.current;
+    setLinkPopoverState(null);
+  }, []);
   const closeImagePopover = useCallback(() => {
     activeImageElRef.current = null;
     setImagePopoverTarget(null);
@@ -398,6 +421,20 @@ export function useFloatingToolbars({
     const container = containerRef.current;
     const scroller = scrollContainerRef?.current;
     if (!container) return;
+
+    const scheduleToolbarRefresh = (explicitAnchor?: HTMLAnchorElement | null) => {
+      if (toolbarRafRef.current !== null) {
+        cancelAnimationFrame(toolbarRafRef.current);
+      }
+      if (explicitAnchor) {
+        dismissedLinkKeyRef.current = null;
+      }
+      toolbarRafRef.current = requestAnimationFrame(() => {
+        toolbarRafRef.current = null;
+        updateTableToolbar();
+        updateLinkPopover(explicitAnchor);
+      });
+    };
 
     const handleClick = (event: MouseEvent) => {
       const target = event.target instanceof Element ? event.target : null;
@@ -423,16 +460,10 @@ export function useFloatingToolbars({
           handleOpenLinkHref(href);
           return;
         }
-        requestAnimationFrame(() => {
-          updateTableToolbar();
-          updateLinkPopover(anchor);
-        });
+        scheduleToolbarRefresh(anchor);
         return;
       }
-      requestAnimationFrame(() => {
-        updateTableToolbar();
-        updateLinkPopover();
-      });
+      scheduleToolbarRefresh();
     };
 
     const handleOutsideMouseDown = (event: MouseEvent) => {
@@ -446,27 +477,21 @@ export function useFloatingToolbars({
         return;
       }
       if (!container.contains(target)) {
-        setLinkPopoverState(null);
+        closeLinkPopover();
         activeImageElRef.current = null;
         setImagePopoverTarget(null);
       }
     };
 
-    const handleScrollOrResize = () =>
-      requestAnimationFrame(() => {
-        updateTableToolbar();
-        updateLinkPopover();
-        const el = activeImageElRef.current;
-        if (el && container.contains(el)) {
-          openImagePopoverForElement(el);
-        }
-      });
+    const handleScrollOrResize = () => {
+      scheduleToolbarRefresh();
+      const el = activeImageElRef.current;
+      if (el && container.contains(el)) {
+        openImagePopoverForElement(el);
+      }
+    };
 
-    const scheduleUpdate = () =>
-      requestAnimationFrame(() => {
-        updateTableToolbar();
-        updateLinkPopover();
-      });
+    const scheduleUpdate = () => scheduleToolbarRefresh();
 
     const handleKeyUp = (event: KeyboardEvent) => {
       if (event.key === "Escape") return;
@@ -482,6 +507,10 @@ export function useFloatingToolbars({
     window.addEventListener("resize", handleScrollOrResize);
 
     return () => {
+      if (toolbarRafRef.current !== null) {
+        cancelAnimationFrame(toolbarRafRef.current);
+        toolbarRafRef.current = null;
+      }
       document.removeEventListener("selectionchange", scheduleUpdate);
       document.removeEventListener("mousedown", handleOutsideMouseDown);
       container.removeEventListener("click", handleClick);
@@ -491,6 +520,7 @@ export function useFloatingToolbars({
       window.removeEventListener("resize", handleScrollOrResize);
     };
   }, [
+    closeLinkPopover,
     containerRef,
     handleOpenLinkHref,
     openImagePopoverForElement,
