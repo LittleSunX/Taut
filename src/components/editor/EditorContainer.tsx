@@ -449,13 +449,17 @@ export const EditorContainer = forwardRef<EditorContainerHandle>(
 
     const handleCloseFind = useCallback(() => {
       setFindOpen(false);
-      requestAnimationFrame(() => {
+      const focusActiveEditor = () => {
         if (useEditorStore.getState().mode === "source") {
           sourceRef.current?.focus();
         } else {
           wysiwygRef.current?.focus();
         }
-      });
+      };
+      // Restore focus synchronously (plus a microtask guard after React unmount) so an
+      // immediate Ctrl+Z after Esc never races against a 16ms requestAnimationFrame delay.
+      focusActiveEditor();
+      queueMicrotask(focusActiveEditor);
     }, []);
 
     const isLarge = isLargeDocument(content, lineCount);
