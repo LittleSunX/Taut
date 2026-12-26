@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createRef, useRef } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { EditorBanners } from "@/components/editor/EditorBanners";
 import { WysiwygEditor, type WysiwygEditorHandle } from "@/components/editor/WysiwygEditor";
 import { UpdateModal } from "@/components/updater/UpdateModal";
 import { useAutoSaveAndCloseGuard } from "@/hooks/useAutoSaveAndCloseGuard";
@@ -15,8 +16,9 @@ import {
   reopenLastClosedTab,
   saveCurrentDocument,
   saveDocumentToPath,
+  syncActiveTabWatchAndCheckConflict,
 } from "@/services/document-actions";
-import type { DocumentPayload, SaveResult } from "@/services/tauri-api";
+import type { DocumentPayload, SaveResult, WatchFileResult } from "@/services/tauri-api";
 import {
   downloadAndInstallUpdate,
   openUpdateDialogAndCheck,
@@ -57,7 +59,8 @@ const tauriMocks = vi.hoisted(() => ({
   readMarkdown: vi.fn(),
   confirmUnsavedChanges: vi.fn(),
   pickSaveMarkdownDialog: vi.fn(),
-  watchStandaloneFile: vi.fn(() => Promise.resolve()),
+  watchStandaloneFile: vi.fn<() => Promise<WatchFileResult | null>>(() => Promise.resolve(null)),
+  syncWatchedFiles: vi.fn(() => Promise.resolve(0)),
   openNewWindow: vi.fn(() => Promise.resolve()),
   authorizeRecentFile: vi.fn(),
 }));
@@ -72,6 +75,7 @@ vi.mock("@/services/tauri-api", async (importOriginal) => {
     confirmUnsavedChanges: tauriMocks.confirmUnsavedChanges,
     pickSaveMarkdownDialog: tauriMocks.pickSaveMarkdownDialog,
     watchStandaloneFile: tauriMocks.watchStandaloneFile,
+    syncWatchedFiles: tauriMocks.syncWatchedFiles,
     openNewWindow: tauriMocks.openNewWindow,
     authorizeRecentFile: tauriMocks.authorizeRecentFile,
   };
@@ -139,7 +143,8 @@ describe("Data-safety adversarial regression suite", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     tauriMocks.isTauriRuntime.mockReturnValue(true);
-    tauriMocks.watchStandaloneFile.mockResolvedValue(undefined);
+    tauriMocks.watchStandaloneFile.mockResolvedValue(null);
+    tauriMocks.syncWatchedFiles.mockResolvedValue(0);
     tauriMocks.openNewWindow.mockResolvedValue(undefined);
     useEditorStore.getState().newDocument();
     useEditorStore.setState({ closedTabs: [], notice: null });
@@ -748,6 +753,342 @@ describe("Data-safety adversarial regression suite", () => {
         openUpdateDialogAndCheck(dummyT);
       });
       expect(useUpdaterStore.getState().modalOpen).toBe(true);
+    });
+  });
+
+  describe("7. WYSIWYG flush fallback recovery & failure fail-safe protection", () => {
+    it("recovers transparently via fallback serializer when primary listener flush throws", async () => {
+      useEditorStore.getState().loadDocument(makeDoc("D:/notes/recover.md", "recover.md", "v1"));
+      const tabId = useEditorStore.getState().activeTabId;
+
+      const unregister = registerActiveWysiwygFlusher(
+        tabId,
+        () => {
+          throw new Error("listener state unavailable");
+        },
+        () => {
+          useEditorStore.getState().updateTabContent(tabId, "v2 recovered by serializer");
+        },
+      );
+
+      tauriMocks.saveMarkdown.mockResolvedValueOnce({
+        path: "D:/notes/recover.md",
+        fileName: "recover.md",
+        mtimeMs: 2001,
+        assetToken: "tok-recover",
+      });
+
+      const saved = await saveCurrentDocument(dummyT);
+      unregister();
+
+      expect(saved).toBe(true);
+      expect(tauriMocks.saveMarkdown).toHaveBeenCalledWith(
+        "D:/notes/recover.md",
+        "v2 recovered by serializer",
+        "lf",
+        false,
+      );
+      expect(useEditorStore.getState().isDirty).toBe(false);
+    });
+
+    it("aborts save, mode toggle, tab switch, and close with an error notice when both primary and fallback flush fail", async () => {
+      const store = useEditorStore.getState();
+      store.loadDocument(makeDoc("D:/notes/broken.md", "broken.md", "stale disk text"), {
+        openInNewTab: true,
+      });
+      const tabAId = useEditorStore.getState().activeTabId;
+      store.loadDocument(makeDoc("D:/notes/other.md", "other.md", "other"), {
+        openInNewTab: true,
+      });
+      const tabBId = useEditorStore.getState().activeTabId;
+      useEditorStore.getState().switchTab(tabAId);
+
+      const unregister = registerActiveWysiwygFlusher(
+        tabAId,
+        () => {
+          throw new Error("primary broken");
+        },
+        () => {
+          throw new Error("serializer crashed");
+        },
+      );
+
+      try {
+        // 1. Save MUST abort instead of writing stale content to disk
+        const saved = await saveCurrentDocument(dummyT);
+        expect(saved).toBe(false);
+        expect(tauriMocks.saveMarkdown).not.toHaveBeenCalled();
+        expect(useEditorStore.getState().saveStatus).toBe("error");
+        expect(useEditorStore.getState().notice?.kind).toBe("error");
+        expect(useEditorStore.getState().notice?.text).toContain("serializer crashed");
+
+        // 2. Mode switch MUST abort so ProseMirror isn't unmounted and in-memory text isn't wiped
+        useEditorStore.getState().toggleMode();
+        expect(useEditorStore.getState().mode).toBe("wysiwyg");
+
+        // 3. Tab switch MUST abort and keep the user on Tab A
+        useEditorStore.getState().switchTab(tabBId);
+        expect(useEditorStore.getState().activeTabId).toBe(tabAId);
+
+        // 4. Closing tab & window MUST fail safe (treat as dirty / abort close)
+        expect(useEditorStore.getState().hasAnyDirtyTab()).toBe(true);
+        const closed = await closeTabWithGuard(tabAId, dummyT);
+        expect(closed).toBe(false);
+        expect(useEditorStore.getState().tabs.some((t) => t.id === tabAId)).toBe(true);
+
+        const canCloseWin = await confirmCloseWindowWithDirtyTabs(dummyT);
+        expect(canCloseWin).toBe(false);
+
+        // 5. OS file open MUST open a new window rather than clobbering the unflushable tab
+        await handleOsOpenedFile("D:/notes/incoming.md");
+        expect(tauriMocks.openNewWindow).toHaveBeenCalledWith("D:/notes/incoming.md");
+      } finally {
+        unregister();
+      }
+    });
+  });
+
+  describe("8. Multi-tab rapid edit / switch / save / close burst stress test", () => {
+    it("preserves exact per-tab contents and watcher sync across 15 interleaved rapid edit-switch-save-close cycles", async () => {
+      const store = useEditorStore.getState();
+      store.loadDocument(makeDoc("D:/notes/d1/t1.md", "t1.md", "init-1", 10), {
+        openInNewTab: true,
+      });
+      const id1 = useEditorStore.getState().activeTabId;
+      store.loadDocument(makeDoc("D:/notes/d2/t2.md", "t2.md", "init-2", 20), {
+        openInNewTab: true,
+      });
+      const id2 = useEditorStore.getState().activeTabId;
+      store.loadDocument(makeDoc("D:/notes/d3/t3.md", "t3.md", "init-3", 30), {
+        openInNewTab: true,
+      });
+      const id3 = useEditorStore.getState().activeTabId;
+
+      const writtenByPath = new Map<string, string[]>();
+      const pendingResolvers: Array<() => void> = [];
+
+      tauriMocks.saveMarkdown.mockImplementation((path: string, content: string) => {
+        const list = writtenByPath.get(path) ?? [];
+        list.push(content);
+        writtenByPath.set(path, list);
+        const deferred = createDeferred<SaveResult>();
+        pendingResolvers.push(() =>
+          deferred.resolve({
+            path,
+            fileName: path.split("/").pop() ?? "file.md",
+            mtimeMs: 1000 + list.length,
+            assetToken: "tok",
+          }),
+        );
+        return deferred.promise;
+      });
+
+      const tabOrder = [id1, id2, id3];
+      const savePromises: Array<Promise<boolean>> = [];
+
+      // Perform 15 rapid interleaved edits + tab switches + mode toggles + saves
+      for (let step = 1; step <= 15; step += 1) {
+        const activeId = tabOrder[step % 3];
+        useEditorStore.getState().switchTab(activeId);
+        useEditorStore.getState().updateContent(`tab-${(step % 3) + 1}-rev-${step}`);
+        if (step % 4 === 0) {
+          useEditorStore.getState().toggleMode();
+        }
+        savePromises.push(saveCurrentDocument(dummyT));
+        // Switch away immediately before the save resolves!
+        useEditorStore.getState().switchTab(tabOrder[(step + 1) % 3]);
+
+        // Resolve saves in reverse/out-of-order batches to simulate variable disk I/O latency
+        if (pendingResolvers.length >= 2) {
+          const resolveLast = pendingResolvers.pop();
+          resolveLast?.();
+        }
+      }
+
+      // Drain all queued per-tab save chains (popping in reverse order to stress out-of-order IPC)
+      let allSettled = false;
+      const allDone = Promise.all(savePromises).finally(() => {
+        allSettled = true;
+      });
+      while (!allSettled) {
+        while (pendingResolvers.length > 0) {
+          pendingResolvers.pop()?.();
+        }
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+      const results = await allDone;
+      expect(results.every(Boolean)).toBe(true);
+
+      // Every single write to a path MUST belong strictly to that tab (ZERO cross-tab contamination!)
+      for (const content of writtenByPath.get("D:/notes/d1/t1.md") ?? []) {
+        expect(content).toMatch(/^tab-1-rev-/);
+      }
+      for (const content of writtenByPath.get("D:/notes/d2/t2.md") ?? []) {
+        expect(content).toMatch(/^tab-2-rev-/);
+      }
+      for (const content of writtenByPath.get("D:/notes/d3/t3.md") ?? []) {
+        expect(content).toMatch(/^tab-3-rev-/);
+      }
+
+      // Close Tab 2 -> syncWatchedFiles MUST be called with only the remaining open file paths (t1 & t3)
+      const closed = await closeTabWithGuard(id2, dummyT);
+      expect(closed).toBe(true);
+      expect(tauriMocks.syncWatchedFiles).toHaveBeenCalledWith([
+        "D:/notes/d1/t1.md",
+        "D:/notes/d3/t3.md",
+      ]);
+      expect(useEditorStore.getState().tabs.map((t) => t.id)).toEqual([id1, id3]);
+    });
+  });
+
+  describe("9. External file edit conflict detection & UI recovery end-to-end", () => {
+    it("detects external edits on tab switch & window focus via mtime check, keeps conflict on failed reload, and recovers cleanly on reload or keep-current", async () => {
+      vi.useFakeTimers();
+      useSettingsStore.setState({ autoSaveEnabled: true, autoSaveDelayMs: 1500 });
+
+      const store = useEditorStore.getState();
+      store.loadDocument(makeDoc("D:/notes/ext-a.md", "ext-a.md", "Original A", 100), {
+        openInNewTab: true,
+      });
+      const tabAId = useEditorStore.getState().activeTabId;
+      store.loadDocument(makeDoc("D:/notes/ext-b.md", "ext-b.md", "Original B", 200), {
+        openInNewTab: true,
+      });
+      const tabBId = useEditorStore.getState().activeTabId;
+
+      function ConflictRecoveryHarness() {
+        const tRef = useRef(dummyT);
+        useAutoSaveAndCloseGuard(tRef);
+        const conflict = useEditorStore((s) => s.externalConflict);
+        const activePath = useEditorStore((s) => s.filePath);
+        const activeId = useEditorStore((s) => s.activeTabId);
+        const clearConflict = useEditorStore((s) => s.clearExternalConflict);
+        return (
+          <EditorBanners
+            notice={null}
+            onDismissNotice={() => {}}
+            externalConflict={conflict}
+            filePath={activePath}
+            onDismissConflict={() => clearConflict(activeId)}
+            imageNotice={null}
+            onDismissImageNotice={() => {}}
+            showAutoSourceBanner={false}
+            showLargeDocPrompt={false}
+            lineCount={1}
+            onSwitchMode={() => {}}
+            onDismissLargeDocBanner={() => {}}
+          />
+        );
+      }
+
+      render(<ConflictRecoveryHarness />);
+
+      // Simulate ext-a.md being modified on disk while Tab B is active (even if watcher was evicted!)
+      tauriMocks.watchStandaloneFile.mockResolvedValueOnce({
+        path: "D:/notes/ext-a.md",
+        mtimeMs: 555,
+        evictedDir: "D:/notes/older-dir",
+        watchedExtraCount: 64,
+        maxExtraParents: 64,
+      });
+
+      // Switch back to Tab A -> syncActiveTabWatchAndCheckConflict detects mtime 555 !== 100!
+      await act(async () => {
+        useEditorStore.getState().switchTab(tabAId);
+        await Promise.resolve();
+      });
+
+      expect(useEditorStore.getState().externalConflict).toEqual({
+        path: "D:/notes/ext-a.md",
+        mtimeMs: 555,
+      });
+      expect(screen.getByText(/已在外部被其他程序修改|modified externally/i)).not.toBeNull();
+
+      // Make a local edit while conflicted -> auto-save MUST stay paused!
+      act(() => {
+        useEditorStore.getState().updateContent("Local unsaved A");
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(tauriMocks.saveMarkdown).not.toHaveBeenCalled();
+
+      // Recovery path 1: Click Reload when disk read fails -> banner MUST stay visible & edits intact!
+      tauriMocks.readMarkdown.mockRejectedValueOnce(new Error("EBUSY file locked"));
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /重新加载|Reload/i }));
+        await Promise.resolve();
+      });
+      expect(useEditorStore.getState().externalConflict).not.toBeNull();
+      expect(useEditorStore.getState().content).toBe("Local unsaved A");
+      expect(screen.getByText(/已在外部被其他程序修改|modified externally/i)).not.toBeNull();
+
+      // Recovery path 2: Click Reload when disk read succeeds -> loads external content & clears conflict!
+      tauriMocks.readMarkdown.mockResolvedValueOnce(
+        makeDoc("D:/notes/ext-a.md", "ext-a.md", "External Disk v2", 555),
+      );
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: /重新加载|Reload/i }));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(useEditorStore.getState().content).toBe("External Disk v2");
+      expect(useEditorStore.getState().mtimeMs).toBe(555);
+      expect(useEditorStore.getState().isDirty).toBe(false);
+      expect(useEditorStore.getState().externalConflict).toBeNull();
+
+      // Recovery path 3: Window focus check detects another external edit (mtime 777), then Keep Current resumes auto-save!
+      tauriMocks.watchStandaloneFile.mockResolvedValueOnce({
+        path: "D:/notes/ext-a.md",
+        mtimeMs: 777,
+        evictedDir: null,
+        watchedExtraCount: 2,
+        maxExtraParents: 64,
+      });
+      await act(async () => {
+        window.dispatchEvent(new Event("focus"));
+        await Promise.resolve();
+      });
+      expect(useEditorStore.getState().externalConflict?.mtimeMs).toBe(777);
+
+      act(() => {
+        useEditorStore.getState().updateContent("Keep My Local Choice");
+      });
+      tauriMocks.saveMarkdown.mockResolvedValueOnce({
+        path: "D:/notes/ext-a.md",
+        fileName: "ext-a.md",
+        mtimeMs: 778,
+        assetToken: "tok-a",
+      });
+      act(() => {
+        fireEvent.click(screen.getByRole("button", { name: /保留当前版本|Keep Current/i }));
+      });
+      expect(useEditorStore.getState().externalConflict).toBeNull();
+
+      // Auto-save now resumes cleanly and persists the user's chosen local content
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1600);
+      });
+      expect(tauriMocks.saveMarkdown).toHaveBeenCalledTimes(1);
+      expect(tauriMocks.saveMarkdown).toHaveBeenCalledWith(
+        "D:/notes/ext-a.md",
+        "Keep My Local Choice",
+        "lf",
+        false,
+      );
+
+      // Direct call to syncActiveTabWatchAndCheckConflict on unchanged mtime must not false-trigger on Tab B
+      tauriMocks.watchStandaloneFile.mockResolvedValueOnce({
+        path: "D:/notes/ext-b.md",
+        mtimeMs: 200,
+        evictedDir: null,
+        watchedExtraCount: 2,
+        maxExtraParents: 64,
+      });
+      await syncActiveTabWatchAndCheckConflict("D:/notes/ext-b.md", tabBId);
+      expect(
+        useEditorStore.getState().tabs.find((t) => t.id === tabBId)?.externalConflict,
+      ).toBeNull();
     });
   });
 });

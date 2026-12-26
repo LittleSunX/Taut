@@ -228,11 +228,26 @@ export async function refreshWorkspaceTree(root: string): Promise<FileNode> {
   return invoke<FileNode>("refresh_workspace_tree", { root });
 }
 
-export async function watchStandaloneFile(path: string): Promise<void> {
+export interface WatchFileResult {
+  path: string;
+  mtimeMs: number;
+  evictedDir: string | null;
+  watchedExtraCount: number;
+  maxExtraParents: number;
+}
+
+export async function watchStandaloneFile(path: string): Promise<WatchFileResult | null> {
   if (!isTauriRuntime()) {
-    return;
+    return null;
   }
-  await invoke("watch_standalone_file", { path });
+  return invoke<WatchFileResult>("watch_standalone_file", { path });
+}
+
+export async function syncWatchedFiles(paths: string[]): Promise<number> {
+  if (!isTauriRuntime()) {
+    return 0;
+  }
+  return invoke<number>("sync_watched_files", { paths });
 }
 
 export async function createWorkspaceFile(parent: string, name: string): Promise<FileNode> {

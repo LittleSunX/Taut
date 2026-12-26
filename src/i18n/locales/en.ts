@@ -245,6 +245,8 @@ export const en = {
   "editor.switchToWysiwyg": "Open in WYSIWYG Anyway",
   "editor.loadingSource": "Loading source editor…",
   "editor.imageNeedsSave": "Please save this document first (Ctrl+S) before pasting local images.",
+  "editor.syncFlushFailed":
+    "Failed to sync pending editor changes. Action aborted to prevent data loss—please retry or copy your content.",
   "editor.copiedAsMarkdown": "Copied Markdown to clipboard",
   "editor.copiedAsRichText": "Copied formatted rich text to clipboard",
   "context.paragraph": "Paragraph / Insert",

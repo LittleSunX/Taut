@@ -243,6 +243,7 @@ export const zhCN: TranslationMessages = {
   "editor.switchToWysiwyg": "仍切换所见即所得",
   "editor.loadingSource": "正在加载源码编辑器…",
   "editor.imageNeedsSave": "请先保存当前文档（Ctrl+S），再粘贴或拖拽本地图片。",
+  "editor.syncFlushFailed": "编辑器内容同步失败，已中止当前操作以防丢失修改，请重试或先复制内容。",
   "editor.copiedAsMarkdown": "已复制 Markdown 到剪贴板",
   "editor.copiedAsRichText": "已复制富文本（兼容公众号 / 飞书 / Word）",
   "context.paragraph": "段落与插入",

@@ -1,5 +1,6 @@
 use serde::Serialize;
 use std::cmp::Ordering;
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, State, WebviewWindow};
@@ -8,7 +9,7 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::commands::recent_ops;
 use crate::state::AppState;
-use crate::watcher::WatcherManager;
+use crate::watcher::{file_mtime_ms, WatchFileResult, WatcherManager};
 
 const IGNORED_NAMES: &[&str] = &[
     ".git",
@@ -410,7 +411,7 @@ pub async fn watch_standalone_file(
     state: State<'_, AppState>,
     watcher: State<'_, WatcherManager>,
     path: String,
-) -> Result<(), String> {
+) -> Result<WatchFileResult, String> {
     let file_path = PathBuf::from(&path);
     if !state.is_path_authorized(&file_path) {
         return Err("Access denied: file path is outside authorized scope".to_string());
@@ -418,10 +419,44 @@ pub async fn watch_standalone_file(
     let canonical = file_path
         .canonicalize()
         .map_err(|e| format!("Failed to resolve file path: {e}"))?;
-    if let Some(parent) = canonical.parent() {
-        watcher.watch_standalone_parent(&app, window.label().to_string(), parent.to_path_buf())?;
+    let mtime_ms = file_mtime_ms(&canonical);
+    let outcome = if let Some(parent) = canonical.parent() {
+        watcher.watch_standalone_parent(&app, window.label().to_string(), parent.to_path_buf())?
+    } else {
+        crate::watcher::WatchParentOutcome {
+            evicted_dir: None,
+            watched_extra_count: 0,
+            max_extra_parents: crate::watcher::DEFAULT_MAX_EXTRA_STANDALONE_PARENTS,
+        }
+    };
+    Ok(WatchFileResult {
+        path: canonical.to_string_lossy().to_string(),
+        mtime_ms,
+        evicted_dir: outcome.evicted_dir.map(|p| p.to_string_lossy().to_string()),
+        watched_extra_count: outcome.watched_extra_count,
+        max_extra_parents: outcome.max_extra_parents,
+    })
+}
+
+#[tauri::command]
+pub async fn sync_watched_files(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    watcher: State<'_, WatcherManager>,
+    paths: Vec<String>,
+) -> Result<usize, String> {
+    let mut keep_parents = HashSet::new();
+    for raw in paths {
+        let p = PathBuf::from(&raw);
+        if !state.is_path_authorized(&p) {
+            continue;
+        }
+        let resolved = p.canonicalize().unwrap_or(p);
+        if let Some(parent) = resolved.parent() {
+            keep_parents.insert(parent.to_path_buf());
+        }
     }
-    Ok(())
+    Ok(watcher.sync_standalone_parents(window.label(), &keep_parents))
 }
 
 #[tauri::command]

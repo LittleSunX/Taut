@@ -1,4 +1,4 @@
-import type { TranslationKey } from "@/i18n";
+import { translate, type TranslationKey } from "@/i18n";
 import {
   authorizeRecentFile,
   authorizeRecentWorkspace,
@@ -11,6 +11,7 @@ import {
   pickSaveMarkdownDialog,
   readMarkdown,
   saveMarkdown,
+  syncWatchedFiles,
   watchStandaloneFile,
 } from "@/services/tauri-api";
 import { useEditorStore } from "@/stores/editorStore";
@@ -28,13 +29,69 @@ const pendingSavesByTab = new Map<string, Promise<boolean>>();
 // Monotonic request ID to drop stale out-of-order async file open completions.
 let openRequestSeq = 0;
 
+function reportFlushFailure(tabId: string, error?: string, t?: TranslateFn): void {
+  const base = t
+    ? t("editor.syncFlushFailed")
+    : translate(useSettingsStore.getState().locale, "editor.syncFlushFailed");
+  const message = error ? `${base} (${error})` : base;
+  const store = useEditorStore.getState();
+  store.setTabSaveStatus(tabId, "error", message);
+  store.showNotice({ kind: "error", text: message });
+}
+
+/**
+ * Re-watches a file-backed tab's directory (promoting it to MRU in the Rust watcher)
+ * and compares disk `mtimeMs` against the tab's recorded timestamp so external edits
+ * made while the tab was inactive or evicted are caught immediately.
+ */
+export async function syncActiveTabWatchAndCheckConflict(
+  path: string,
+  tabId?: string,
+): Promise<void> {
+  if (!isTauriRuntime()) {
+    return;
+  }
+  try {
+    const result = await watchStandaloneFile(path);
+    if (!result || result.mtimeMs <= 0) {
+      return;
+    }
+    const store = useEditorStore.getState();
+    const tab = tabId ? store.tabs.find((item) => item.id === tabId) : store.findTabByPath(path);
+    if (tab && tab.mtimeMs !== null && result.mtimeMs !== tab.mtimeMs) {
+      store.markExternalConflictForPath(path, result.mtimeMs);
+    }
+  } catch {
+    // Ignore transient watch/stat failures (e.g. file removed externally).
+  }
+}
+
+/**
+ * Notifies the Rust watcher manager of all currently open file-backed tabs so
+ * directories belonging solely to closed tabs are unwatched and slots reclaimed.
+ */
+export function syncOpenTabWatchers(): void {
+  if (!isTauriRuntime()) {
+    return;
+  }
+  const openPaths = useEditorStore
+    .getState()
+    .tabs.map((tab) => tab.filePath)
+    .filter((p): p is string => Boolean(p));
+  void syncWatchedFiles(openPaths).catch(() => undefined);
+}
+
 export async function saveDocumentAs(t: TranslateFn, targetTabId?: string): Promise<boolean> {
   if (!isTauriRuntime()) {
     return false;
   }
 
   const tabId = targetTabId ?? useEditorStore.getState().activeTabId;
-  flushActiveWysiwygEditor(tabId);
+  const flush = flushActiveWysiwygEditor(tabId);
+  if (!flush.ok) {
+    reportFlushFailure(tabId, flush.error, t);
+    return false;
+  }
   const tab = useEditorStore.getState().tabs.find((item) => item.id === tabId);
   if (!tab) {
     return false;
@@ -61,7 +118,11 @@ export async function saveDocumentToPath(
   const tabId = targetTabId ?? useEditorStore.getState().activeTabId;
 
   const run = async (): Promise<boolean> => {
-    flushActiveWysiwygEditor(tabId);
+    const flush = flushActiveWysiwygEditor(tabId);
+    if (!flush.ok) {
+      reportFlushFailure(tabId, flush.error);
+      return false;
+    }
     const store = useEditorStore.getState();
     const tab = store.tabs.find((item) => item.id === tabId);
     if (!tab) {
@@ -106,7 +167,11 @@ export async function saveCurrentDocument(t: TranslateFn, targetTabId?: string):
   }
 
   const tabId = targetTabId ?? useEditorStore.getState().activeTabId;
-  flushActiveWysiwygEditor(tabId);
+  const flush = flushActiveWysiwygEditor(tabId);
+  if (!flush.ok) {
+    reportFlushFailure(tabId, flush.error, t);
+    return false;
+  }
   const tab = useEditorStore.getState().tabs.find((item) => item.id === tabId);
   if (!tab) {
     return false;
@@ -123,7 +188,11 @@ export async function confirmDiscardIfDirty(
   targetTabId?: string,
 ): Promise<boolean> {
   const tabId = targetTabId ?? useEditorStore.getState().activeTabId;
-  flushActiveWysiwygEditor(tabId);
+  const flush = flushActiveWysiwygEditor(tabId);
+  if (!flush.ok) {
+    reportFlushFailure(tabId, flush.error, t);
+    return false;
+  }
   const tab = useEditorStore.getState().tabs.find((item) => item.id === tabId);
   if (!tab || !tab.isDirty) {
     return true;
@@ -148,7 +217,12 @@ export async function confirmDiscardIfDirty(
 }
 
 export async function createNewDocumentWithGuard(t: TranslateFn): Promise<boolean> {
-  flushActiveWysiwygEditor(useEditorStore.getState().activeTabId);
+  const activeTabId = useEditorStore.getState().activeTabId;
+  const flush = flushActiveWysiwygEditor(activeTabId);
+  if (!flush.ok) {
+    reportFlushFailure(activeTabId, flush.error, t);
+    return false;
+  }
   if (useSettingsStore.getState().openFilesInNewTab) {
     const state = useEditorStore.getState();
     if (!state.filePath && !state.isDirty && !state.isInitialWelcome && state.content === "") {
@@ -199,7 +273,7 @@ export async function openDocumentFromPath(
       forceReload: options?.forceReload,
     });
     useWorkspaceStore.getState().expandAncestorsForFile(payload.path);
-    void watchStandaloneFile(payload.path).catch(() => undefined);
+    void syncActiveTabWatchAndCheckConflict(payload.path);
     return true;
   } catch (err) {
     if (reqId !== null && reqId !== openRequestSeq) {
@@ -298,7 +372,11 @@ export async function openRecentFileWithGuard(path: string, t: TranslateFn): Pro
 }
 
 export async function closeTabWithGuard(tabId: string, t: TranslateFn): Promise<boolean> {
-  flushActiveWysiwygEditor(tabId);
+  const flush = flushActiveWysiwygEditor(tabId);
+  if (!flush.ok) {
+    reportFlushFailure(tabId, flush.error, t);
+    return false;
+  }
   const store = useEditorStore.getState();
   const target = store.tabs.find((tab) => tab.id === tabId);
   if (!target) return true;
@@ -314,11 +392,17 @@ export async function closeTabWithGuard(tabId: string, t: TranslateFn): Promise<
   }
 
   useEditorStore.getState().closeTab(tabId);
+  syncOpenTabWatchers();
   return true;
 }
 
 export async function confirmCloseWindowWithDirtyTabs(t: TranslateFn): Promise<boolean> {
-  flushActiveWysiwygEditor(useEditorStore.getState().activeTabId);
+  const activeTabId = useEditorStore.getState().activeTabId;
+  const flush = flushActiveWysiwygEditor(activeTabId);
+  if (!flush.ok) {
+    reportFlushFailure(activeTabId, flush.error, t);
+    return false;
+  }
   const dirtyIds = useEditorStore
     .getState()
     .tabs.filter((tab) => tab.isDirty)
@@ -417,7 +501,13 @@ export async function restorePreviousSessionIfEnabled(): Promise<void> {
  * otherwise opens the document in a fresh document window.
  */
 export async function handleOsOpenedFile(path: string): Promise<void> {
-  flushActiveWysiwygEditor(useEditorStore.getState().activeTabId);
+  const activeTabId = useEditorStore.getState().activeTabId;
+  const flush = flushActiveWysiwygEditor(activeTabId);
+  if (!flush.ok) {
+    reportFlushFailure(activeTabId, flush.error);
+    await openNewWindow(path);
+    return;
+  }
   const state = useEditorStore.getState();
   const canReuseCurrentWindow =
     !state.filePath && !state.isDirty && (state.isInitialWelcome || state.content.length === 0);

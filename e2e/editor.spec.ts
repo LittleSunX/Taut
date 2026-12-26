@@ -425,4 +425,60 @@ test.describe("Taut core editor E2E regressions", () => {
     await expect(updateDialog).toBeHidden();
     expect(errors).toEqual([]);
   });
+
+  test("9. Multi-tab rapid typing, 0ms switching, WYSIWYG<->Source burst, close, and Ctrl+Shift+T reopen preserve all edits", async ({
+    page,
+  }) => {
+    const errors = attachConsoleGuards(page);
+    await page.goto("/");
+    await expect(page.locator(".ProseMirror")).toBeVisible();
+
+    // Create Tab 2 and Tab 3 (total 3 open tabs)
+    await page.keyboard.press("Control+n");
+    await expect(page.getByRole("tab")).toHaveCount(2);
+    await expect(page.locator(".ProseMirror")).toHaveText("");
+    await page.locator(".ProseMirror").click();
+    await page.keyboard.type("TabTwoAlpha");
+
+    // Immediately create Tab 3 WITHOUT waiting 200ms debounce!
+    await page.keyboard.press("Control+n");
+    await expect(page.getByRole("tab")).toHaveCount(3);
+    await expect(page.locator(".ProseMirror")).toHaveText("");
+    await page.locator(".ProseMirror").click();
+    await page.keyboard.type("TabThreeGamma");
+
+    // Rapid 0ms cycle back to Tab 2 (Ctrl+Shift+Tab), append in Source Mode, switch back, and cycle to Tab 3
+    await page.keyboard.press("Control+Shift+Tab");
+    await expect(page.locator(".ProseMirror")).toContainText("TabTwoAlpha");
+    await page.keyboard.press("Control+/");
+    await expect(page.locator(".cm-content")).toContainText("TabTwoAlpha");
+    await page.locator(".cm-content").click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" BetaTwo");
+    await page.keyboard.press("Control+/");
+    await expect(page.locator(".ProseMirror")).toContainText("TabTwoAlpha BetaTwo");
+
+    // Immediately switch to Tab 3 (Ctrl+Tab), verify Tab 3 has ZERO cross-tab contamination
+    await page.keyboard.press("Control+Tab");
+    await expect(page.locator(".ProseMirror")).toContainText("TabThreeGamma");
+    await expect(page.locator(".ProseMirror")).not.toContainText("TabTwoAlpha");
+
+    // Append in Tab 3 and immediately close Tab 3 via Ctrl+W (auto-accept browser confirm dialog)
+    await page.locator(".ProseMirror").click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" DeltaThree");
+    page.once("dialog", (dialog) => void dialog.accept());
+    await page.keyboard.press("Control+w");
+    await expect(page.getByRole("tab")).toHaveCount(2);
+
+    // Tab 2 must remain intact after closing Tab 3
+    await expect(page.locator(".ProseMirror")).toContainText("TabTwoAlpha BetaTwo");
+
+    // Reopen closed Tab 3 with Ctrl+Shift+T -> must restore its exact flushed text!
+    await page.keyboard.press("Control+Shift+T");
+    await expect(page.getByRole("tab")).toHaveCount(3);
+    await expect(page.locator(".ProseMirror")).toContainText("TabThreeGamma DeltaThree");
+
+    expect(errors).toEqual([]);
+  });
 });

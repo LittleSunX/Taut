@@ -1,4 +1,4 @@
-import { editorViewCtx, type Editor } from "@milkdown/kit/core";
+import { editorViewCtx, serializerCtx, type Editor } from "@milkdown/kit/core";
 import { listenerCtx } from "@milkdown/kit/plugin/listener";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { resolveAssetUrl, resolveSrcset, type Platform } from "@/services/asset-url";
@@ -182,6 +182,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
     useEffect(() => {
       const root = containerRef.current;
       if (!root) return;
+      const boundTabId = boundTabIdRef.current;
 
       let cancelled = false;
       let hydrated = false;
@@ -202,7 +203,7 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
           if (!hydrated || cancelled) {
             return;
           }
-          onChangeRef.current?.(md, boundTabIdRef.current);
+          onChangeRef.current?.(md, boundTabId);
         },
       }).then((editor) => {
         if (cancelled) {
@@ -211,11 +212,22 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
         }
         instance = editor;
         editorInstanceRef.current = editor;
-        unregisterFlusher = registerActiveWysiwygFlusher(boundTabIdRef.current, () => {
-          if (!cancelled && hydrated && instance) {
-            instance.ctx.get(listenerCtx).flush();
-          }
-        });
+        const serializeDirectly = () => {
+          if (cancelled || !hydrated || !instance) return;
+          const view = instance.ctx.get(editorViewCtx);
+          const serializer = instance.ctx.get(serializerCtx);
+          const markdown = serializer(view.state.doc);
+          onChangeRef.current?.(markdown, boundTabId);
+        };
+        unregisterFlusher = registerActiveWysiwygFlusher(
+          boundTabId,
+          () => {
+            if (!cancelled && hydrated && instance) {
+              instance.ctx.get(listenerCtx).flush();
+            }
+          },
+          serializeDirectly,
+        );
         // Enable dirty change tracking only after initial ProseMirror hydration settles.
         queueMicrotask(() => {
           if (!cancelled) {
@@ -230,7 +242,13 @@ export const WysiwygEditor = forwardRef<WysiwygEditorHandle, WysiwygEditorProps>
           try {
             instance.ctx.get(listenerCtx).flush();
           } catch {
-            // Ignore flush errors on teardown.
+            try {
+              const view = instance.ctx.get(editorViewCtx);
+              const serializer = instance.ctx.get(serializerCtx);
+              onChangeRef.current?.(serializer(view.state.doc), boundTabId);
+            } catch {
+              // Ignore teardown errors when ProseMirror view is already destroyed.
+            }
           }
         }
         unregisterFlusher?.();

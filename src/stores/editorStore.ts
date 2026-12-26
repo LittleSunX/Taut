@@ -1,7 +1,8 @@
 import { create } from "zustand";
-import type { Locale } from "@/i18n";
+import { translate, type Locale } from "@/i18n";
 import type { Platform } from "@/services/asset-url";
 import type { DocumentPayload, LineEnding, SaveResult } from "@/services/tauri-api";
+import { useSettingsStore } from "@/stores/settingsStore";
 import {
   countLines,
   countWords,
@@ -64,6 +65,11 @@ function clearPendingMetricsTimer(): void {
     clearTimeout(metricsTimer);
     metricsTimer = null;
   }
+}
+
+function getSyncFlushErrorMessage(detail?: string): string {
+  const base = translate(useSettingsStore.getState().locale, "editor.syncFlushFailed");
+  return detail ? `${base} (${detail})` : base;
 }
 
 const INITIAL_WELCOME_MARKDOWN = getWelcomeMarkdown(detectInitialWelcomeLocale());
@@ -303,7 +309,11 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     }),
 
   loadDocument: (payload, options) => {
-    flushActiveWysiwygEditor(get().activeTabId);
+    const flush = flushActiveWysiwygEditor(get().activeTabId);
+    if (!flush.ok) {
+      set({ notice: { kind: "error", text: getSyncFlushErrorMessage(flush.error) } });
+      return;
+    }
     set((state) => {
       clearPendingMetricsTimer();
       const existingIdx = findTabIndexByPath(state.tabs, payload.path);
@@ -358,7 +368,11 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   newDocument: () => {
-    flushActiveWysiwygEditor(get().activeTabId);
+    const flush = flushActiveWysiwygEditor(get().activeTabId);
+    if (!flush.ok) {
+      set({ notice: { kind: "error", text: getSyncFlushErrorMessage(flush.error) } });
+      return;
+    }
     set((state) => {
       clearPendingMetricsTimer();
       const osEnding: LineEnding = state.platform === "windows" ? "crlf" : "lf";
@@ -372,7 +386,11 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   openNewTab: () => {
-    flushActiveWysiwygEditor(get().activeTabId);
+    const flush = flushActiveWysiwygEditor(get().activeTabId);
+    if (!flush.ok) {
+      set({ notice: { kind: "error", text: getSyncFlushErrorMessage(flush.error) } });
+      return;
+    }
     set((state) => {
       clearPendingMetricsTimer();
       const osEnding: LineEnding = state.platform === "windows" ? "crlf" : "lf";
@@ -392,7 +410,11 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   switchTab: (tabId) => {
-    flushActiveWysiwygEditor(get().activeTabId);
+    const flush = flushActiveWysiwygEditor(get().activeTabId);
+    if (!flush.ok) {
+      set({ notice: { kind: "error", text: getSyncFlushErrorMessage(flush.error) } });
+      return;
+    }
     set((state) => {
       if (tabId === state.activeTabId) return state;
       const target = state.tabs.find((t) => t.id === tabId);
@@ -406,7 +428,11 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   cycleTab: (delta) => {
-    flushActiveWysiwygEditor(get().activeTabId);
+    const flush = flushActiveWysiwygEditor(get().activeTabId);
+    if (!flush.ok) {
+      set({ notice: { kind: "error", text: getSyncFlushErrorMessage(flush.error) } });
+      return;
+    }
     set((state) => {
       if (state.tabs.length <= 1) return state;
       const activeIdx = state.tabs.findIndex((t) => t.id === state.activeTabId);
@@ -424,7 +450,11 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
 
   closeTab: (tabId) => {
     if (tabId === get().activeTabId) {
-      flushActiveWysiwygEditor(tabId);
+      const flush = flushActiveWysiwygEditor(tabId);
+      if (!flush.ok) {
+        set({ notice: { kind: "error", text: getSyncFlushErrorMessage(flush.error) } });
+        return;
+      }
     }
     set((state) => {
       const idx = state.tabs.findIndex((t) => t.id === tabId);
@@ -475,7 +505,11 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     })),
 
   restoreUntitledTab: (record) => {
-    flushActiveWysiwygEditor(get().activeTabId);
+    const flush = flushActiveWysiwygEditor(get().activeTabId);
+    if (!flush.ok) {
+      set({ notice: { kind: "error", text: getSyncFlushErrorMessage(flush.error) } });
+      return;
+    }
     set((state) => {
       clearPendingMetricsTimer();
       const restored: DocumentTab = {
@@ -505,7 +539,11 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   openImportedDocument: (markdown, title) => {
-    flushActiveWysiwygEditor(get().activeTabId);
+    const flush = flushActiveWysiwygEditor(get().activeTabId);
+    if (!flush.ok) {
+      set({ notice: { kind: "error", text: getSyncFlushErrorMessage(flush.error) } });
+      return;
+    }
     set((state) => {
       clearPendingMetricsTimer();
       const osEnding: LineEnding = state.platform === "windows" ? "crlf" : "lf";
@@ -556,7 +594,12 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   hasAnyDirtyTab: () => {
-    flushActiveWysiwygEditor(get().activeTabId);
+    const flush = flushActiveWysiwygEditor(get().activeTabId);
+    if (!flush.ok) {
+      // Fail safe: if pending WYSIWYG edits could not be synchronized, treat the window as dirty
+      // so window close or updater restart prompts rather than silently discarding edits.
+      return true;
+    }
     return get().tabs.some((t) => t.isDirty);
   },
 
@@ -722,7 +765,11 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
     }),
 
   setMode: (mode) => {
-    flushActiveWysiwygEditor(get().activeTabId);
+    const flush = flushActiveWysiwygEditor(get().activeTabId);
+    if (!flush.ok) {
+      set({ notice: { kind: "error", text: getSyncFlushErrorMessage(flush.error) } });
+      return;
+    }
     set((state) => {
       const nextAutoSwitched = mode === "wysiwyg" ? false : state.autoSwitchedLargeDoc;
       return {
@@ -737,7 +784,11 @@ export const useEditorStore = create<EditorStoreState>((set, get) => ({
   },
 
   toggleMode: () => {
-    flushActiveWysiwygEditor(get().activeTabId);
+    const flush = flushActiveWysiwygEditor(get().activeTabId);
+    if (!flush.ok) {
+      set({ notice: { kind: "error", text: getSyncFlushErrorMessage(flush.error) } });
+      return;
+    }
     set((state) => {
       const next: EditorMode = state.mode === "wysiwyg" ? "source" : "wysiwyg";
       const nextAutoSwitched = next === "wysiwyg" ? false : state.autoSwitchedLargeDoc;
