@@ -10,7 +10,7 @@ Before getting started, you may find these guides helpful:
 
 - [Architecture & Security Model](guides/ARCHITECTURE.md)
 - [Custom Themes Guide](guides/THEMES.md)
-- [Roadmap & Good First Issues](ROADMAP.md)
+- [Keyboard Shortcuts](guides/SHORTCUTS.md)
 
 ## Development Setup
 
@@ -42,8 +42,10 @@ Before getting started, you may find these guides helpful:
 pnpm typecheck
 pnpm lint
 pnpm format:check
-pnpm test
+pnpm test:coverage
 pnpm build
+pnpm check:bundle
+pnpm test:e2e
 cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path src-tauri/Cargo.toml

@@ -10,7 +10,7 @@
 
 - [架构与安全设计](guides/ARCHITECTURE.zh-CN.md)
 - [自定义主题编写规范](guides/THEMES.zh-CN.md)
-- [演进路线与新手任务](ROADMAP.zh-CN.md)
+- [快捷键一览](guides/SHORTCUTS.zh-CN.md)
 
 ## 本地开发环境搭建
 
@@ -42,8 +42,10 @@
 pnpm typecheck
 pnpm lint
 pnpm format:check
-pnpm test
+pnpm test:coverage
 pnpm build
+pnpm check:bundle
+pnpm test:e2e
 cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path src-tauri/Cargo.toml
