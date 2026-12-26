@@ -404,14 +404,28 @@ export function useFloatingToolbars({
     [editorInstanceRef, updateTableToolbar],
   );
 
+  const getCurrentLinkKey = useCallback((): string | null => {
+    const editor = editorInstanceRef.current;
+    if (!editor) return null;
+    try {
+      const view = editor.ctx.get(editorViewCtx);
+      const range = findActiveLinkRange(view.state, { includeBoundaryBefore: true });
+      return range ? `${range.from}:${range.to}:${range.href}` : null;
+    } catch {
+      return null;
+    }
+  }, [editorInstanceRef]);
+
   const closeLinkPopover = useCallback(() => {
     if (toolbarRafRef.current !== null) {
       cancelAnimationFrame(toolbarRafRef.current);
       toolbarRafRef.current = null;
     }
-    dismissedLinkKeyRef.current = latestLinkKeyRef.current;
+    const activeKey = latestLinkKeyRef.current ?? getCurrentLinkKey();
+    latestLinkKeyRef.current = activeKey;
+    dismissedLinkKeyRef.current = activeKey;
     setLinkPopoverState(null);
-  }, []);
+  }, [getCurrentLinkKey]);
   const closeImagePopover = useCallback(() => {
     activeImageElRef.current = null;
     setImagePopoverTarget(null);
@@ -493,6 +507,20 @@ export function useFloatingToolbars({
 
     const scheduleUpdate = () => scheduleToolbarRefresh();
 
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (toolbarRafRef.current !== null) {
+        cancelAnimationFrame(toolbarRafRef.current);
+        toolbarRafRef.current = null;
+      }
+      const activeKey = latestLinkKeyRef.current ?? getCurrentLinkKey();
+      if (activeKey) {
+        latestLinkKeyRef.current = activeKey;
+        dismissedLinkKeyRef.current = activeKey;
+      }
+      setLinkPopoverState(null);
+    };
+
     const handleKeyUp = (event: KeyboardEvent) => {
       if (event.key === "Escape") return;
       scheduleUpdate();
@@ -500,6 +528,7 @@ export function useFloatingToolbars({
 
     document.addEventListener("selectionchange", scheduleUpdate);
     document.addEventListener("mousedown", handleOutsideMouseDown);
+    window.addEventListener("keydown", handleKeyDown);
     container.addEventListener("click", handleClick);
     container.addEventListener("keyup", handleKeyUp);
     scroller?.addEventListener("scroll", handleScrollOrResize, { passive: true });
@@ -513,6 +542,7 @@ export function useFloatingToolbars({
       }
       document.removeEventListener("selectionchange", scheduleUpdate);
       document.removeEventListener("mousedown", handleOutsideMouseDown);
+      window.removeEventListener("keydown", handleKeyDown);
       container.removeEventListener("click", handleClick);
       container.removeEventListener("keyup", handleKeyUp);
       scroller?.removeEventListener("scroll", handleScrollOrResize);
@@ -522,6 +552,7 @@ export function useFloatingToolbars({
   }, [
     closeLinkPopover,
     containerRef,
+    getCurrentLinkKey,
     handleOpenLinkHref,
     openImagePopoverForElement,
     scrollContainerRef,
