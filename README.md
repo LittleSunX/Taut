@@ -9,8 +9,7 @@
 <h1 align="center">Taut</h1>
 
 <p align="center">
-  <strong>A lightweight, local-first WYSIWYG Markdown desktop editor.</strong><br />
-  Built with <strong>Tauri 2.0 (Rust)</strong> · <strong>React 19</strong> · <strong>Milkdown (<code>@milkdown/kit</code>)</strong> · <strong>CodeMirror 6</strong>
+  <strong>A lightweight, local-first WYSIWYG Markdown editor for Windows, macOS, and Linux.</strong>
 </p>
 
 <p align="center">
@@ -22,9 +21,9 @@
 </p>
 
 <p align="center">
-  <a href="#why-taut">Features</a> ·
-  <a href="#screenshots">Screenshots</a> ·
+  <a href="#features">Features</a> ·
   <a href="#download">Download</a> ·
+  <a href="#screenshots">Screenshots</a> ·
   <a href="#documentation">Docs</a> ·
   <a href="#development">Development</a>
 </p>
@@ -39,78 +38,15 @@
 
 ---
 
-## Why Taut?
+## Features
 
-### Lightweight & Native Performance
-
-- **Zero Bundled Chromium**: Runs on your OS system WebView and a compiled Rust backend, targeting `< 15 MB` installers and `< 500 ms` cold start.
-- **Strict Lazy-Loading & Bundle Budget**: Heavy renderers (**CodeMirror 6**, **KaTeX**, **Mermaid 13**) load strictly on demand and are guarded in CI by an automated cold-start bundle budget check.
-- **Large-Document Ready**: Files with `≥ 10,000` lines or `≥ 512 KB` automatically open smoothly in **CodeMirror 6** Source Mode without freezing the WYSIWYG DOM; File Tree and Outline panels use fixed-row virtualization.
-
-### Distraction-Free Writing & Multi-Document Workflow
-
-- **Lightweight Multi-Tabs + Native Multi-Window**: Edit multiple documents in one window (`Ctrl+W` / `⌘+W` closes the active tab with unsaved protection, `Ctrl+Shift+T` reopens closed tabs, `Ctrl+Tab`, drag-to-reorder) with a minimalist tab bar that stays hidden when only one document is open — plus OS-native multi-window editing (`Ctrl+Shift+N`) and classic **File · Edit · Paragraph · Format · View · Help** menus (frameless menu bar on Windows/Linux, localized native menus on macOS).
-- **Fast Navigation & Session Restore**: Trusted **Open Recent** history, automatic startup session restore, fuzzy **Quick Open** (`Ctrl+E` / `⌘+E`), **Focus Mode**, **Typewriter Mode**, and a collapsible resizable sidebar (**Files · Outline · Search**).
-- **Core Editing Ergonomics**: Inline **Link Popover** (open, edit, unlink, `#heading` anchor jump), floating visual **Table Toolbar** with `Tab` cell navigation & last-cell auto-add-row, `Alt+↑/↓` block/list-item/line moving, **Smart Paste** (auto-links selected text on URL paste & cleans pasted HTML), editor right-click context menu, and instant WYSIWYG ↔ **CodeMirror 6** Source toggle (`Ctrl+/`) with scroll sync.
-
-### Local-First Data Safety & Minimal-Diff Round-Trip
-
-- **Atomic Disk Writes & Format Fidelity**: Edits standard `.md` files directly on disk with same-directory atomic writes (Windows lock backoff retry & read-only guard), UTF-8 BOM & `LF`/`CRLF` preservation, YAML Frontmatter fidelity, CJK IME-safe input rules, and golden double-roundtrip test coverage (currency `$` vs. math safety, code block `meta` preservation, complex tables, nested lists).
-- **Multi-Tab Concurrency Hardening**: Per-tab serialized save queues, tab-bound WYSIWYG/Source change routing, synchronous pre-save / pre-switch debounce flushing with fail-safe fallback, departing-tab auto-save flush, out-of-order file open protection, in-place dirty-tab path rebinding on file/folder rename (including case-only renames on Windows/macOS), and full-window unsaved guards before closing or update restarts.
-- **Deterministic External-Edit Detection**: Per-window isolated LRU directory watchers (up to 64 standalone directories with automatic `unwatch` on tab close and `mtimeMs` sync on tab switch / window focus), self-write suppression (`SelfWriteGuard`), per-tab isolated conflict banners, and automatic Auto-Save pause while an external conflict is unresolved.
-
-### Technical Writing, Local Images & Curated Extensions
-
-- **Local Image Governance**: Clipboard and drag-and-drop image paste saves straight into `./assets` or `./<filename>.assets` and renders via a secure async `taut-img` protocol (supporting Markdown images as well as raw HTML `<img>` and `<picture><source srcset>`). Click any image for the **Image Popover** (100% / 75% / 50% / 25% display width presets, Alt/src editing, reveal in file manager, Recycle Bin delete), and scan/clean **Unused Local Images** in Preferences (with shared sibling-folder protection and unchecked-by-default selection).
-- **Curated Markdown Extensions**: **GitHub Callouts** (`> [!NOTE]` / `[!TIP]` / `[!IMPORTANT]` / `[!WARNING]` / `[!CAUTION]`), inline **Highlight** (`==text==`), interactive **GFM Footnotes** (`[^1]` click-to-jump & return), and live clickable **Table of Contents** (`[TOC]`, exported with static anchor links).
-- **Math, Diagrams & Code**: Lazy-loaded **KaTeX** inline/block math (`$...$` / `$$...$$`, `trust: false`), lazy-loaded **Mermaid 13** live diagrams (`securityLevel: "strict"`, auto light/dark re-theme), and embedded **CodeMirror 6** fenced code blocks with language selector, copy, and quick delete.
-
-### Full-Coverage Search, Rich Copy & Import/Export
-
-- **In-File Find & Replace** (`Ctrl+F` / `Ctrl+H`): High-contrast active match highlighting across WYSIWYG prose, **embedded CodeMirror 6 code blocks**, and Source Mode; supports case sensitivity, **Whole Word (`|ab|`)**, full Emoji/UTF-16 offset accuracy, ECMAScript regex replacement (`$1`–`$99`, lookaround), single-step undoable Replace / Replace All, and synchronous focus restoration on `Esc` for instant `Ctrl+Z`.
-- **Workspace Full-Text Search** (`Ctrl+Shift+F`): Multi-threaded Rust search (`ignore` + `regex`) aligned with File Tree visibility (`16 MB` per-file cap) with click-to-jump line navigation.
-- **Copy as Rich Text & Multi-Format Export/Import**:
-  - One-click **Copy as Rich Text** — waits for async Mermaid & KaTeX rendering, strips duplicate MathML, and generates clean inline-styled HTML ready for WeChat, Feishu, Yuque, Word, and email.
-  - **Standalone HTML** export (inlining theme CSS, KaTeX styles, and local `<img>` / `<picture><source>` images as Base64) and **Print / PDF** (`Ctrl+P` with dedicated `@media print` layout).
-  - **Pandoc CLI** export (`.docx` / `.epub`) and **reverse import** (`File → Import…` for `.docx`, `.html`, `.epub`, `.rst`, `.tex`, `.org`, `.rtf`, `.odt`).
-
-### Themes, Signed Auto-Updates & Security by Design
-
-- **Customizable Themes & Bilingual UI**: Ships with **Taut Light**, **Taut Dark**, and **Newsprint**, loads custom `.css` themes from your config directory, provides live **English** and **Simplified Chinese (`zh-CN`)** switching, typography controls, and dual React Error Boundaries.
-- **Native-Style Signed Auto-Updates**: Ed25519-signed updates through a dedicated **Software Update** dialog (unified across `Help → Check for Updates…`, About modal, statusbar indicator, and Preferences) with silent startup check, release notes, download progress, skip-version, and unsaved-tab restart protection.
-- **Least-Privilege Security Model**: No `plugin-fs` or `plugin-shell`; all disk I/O runs through Rust commands guarded by `AuthorizedPaths` (strictly decoupled from read-only `asset_roots`), poison-tolerant state locks, strict CSP, `DOMPurify` HTML sanitization, SVG sandbox CSP, Pandoc binary & format allowlists, Recycle Bin-scoped image cleanup, and `32 MB` document / `20 MB` image safety caps.
-
-## Screenshots
-
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <img src="assets/screenshots/taut-light-en.png" alt="Taut Light Theme" /><br />
-      <sub><strong>Taut Light</strong> — Multi-Tabs, Callouts, Mermaid, KaTeX &amp; Live Outline</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="assets/screenshots/taut-dark-en.png" alt="Taut Dark Theme" /><br />
-      <sub><strong>Taut Dark</strong> — Auto-Themed Dark Mermaid, Callouts &amp; Low-Glare Canvas</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
-      <img src="assets/screenshots/taut-newsprint.png" alt="Newsprint Theme and Floating Table Toolbar" /><br />
-      <sub><strong>Newsprint Theme</strong> — Floating Table Toolbar, Task Lists &amp; Rust Highlighting</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="assets/screenshots/taut-source-en.png" alt="CodeMirror 6 Source Mode" /><br />
-      <sub><strong>Source Mode (<code>Ctrl+/</code>)</strong> — Multi-Tabs &amp; Lazy-Loaded CodeMirror 6</sub>
-    </td>
-  </tr>
-</table>
-
-## Documentation
-
-- [Architecture & Security Model](guides/ARCHITECTURE.md)
-- [Custom Themes Guide](guides/THEMES.md)
-- [Keyboard Shortcuts](guides/SHORTCUTS.md)
-- [Contributing Guide](CONTRIBUTING.md)
+- **Lightweight & Native**: Built with Tauri 2.0 and Rust with no bundled Chromium — small installer, fast startup, and smooth editing even on 10,000+ line documents.
+- **Distraction-Free Writing**: Live WYSIWYG editing with instant Source Mode toggle (`Ctrl+/`), Focus Mode, Typewriter Mode, collapsible sidebar (Files, Outline, Search), and minimalist multi-tabs that stay hidden when only one file is open.
+- **Local-First & Reliable**: Edits standard `.md` files directly on disk with zero vendor lock-in, preserving your formatting and line endings with Auto-Save and external-edit conflict protection.
+- **Built for Technical Writing**: Out-of-the-box support for LaTeX math (KaTeX), Mermaid diagrams, syntax-highlighted code blocks, GitHub Callouts, inline `==highlight==`, interactive footnotes, YAML Frontmatter, and `[TOC]`.
+- **Effortless Tables & Images**: Visual floating table toolbar with `Tab` cell navigation; paste or drag images straight into local folders with quick width presets and unused-image cleanup.
+- **Search, Rich Copy & Export**: High-contrast Find & Replace (including inside code blocks), workspace full-text search, one-click **Copy as Rich Text** (for WeChat, Feishu, Word, and email), HTML & PDF export, plus Pandoc `.docx` / `.epub` export and import.
+- **Themes, Bilingual UI & Auto-Updates**: Ships with **Taut Light**, **Taut Dark**, and **Newsprint** themes (plus custom CSS themes), English and Simplified Chinese interfaces, and one-click in-app updates.
 
 ## Download
 
@@ -162,60 +98,58 @@
 
 Browse all versions and release notes on [GitHub Releases](https://github.com/LittleSunX/Taut/releases).
 
-> **Note**: Open-source installers do not yet carry commercial OS code-signing certificates, so Windows SmartScreen or macOS Gatekeeper may show a first-launch prompt. Ed25519-signed in-app auto-updates (`Help → Check for Updates…`) are supported starting from `v0.1.0`.
+> **Note**: Open-source installers do not yet carry commercial OS code-signing certificates, so Windows SmartScreen or macOS Gatekeeper may show a first-launch prompt. In-app auto-updates (`Help → Check for Updates…`) are built in starting from `v0.1.0`.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/taut-light-en.png" alt="Taut Light Theme" /><br />
+      <sub><strong>Taut Light</strong> — Multi-Tabs, Callouts, Mermaid, KaTeX &amp; Live Outline</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/taut-dark-en.png" alt="Taut Dark Theme" /><br />
+      <sub><strong>Taut Dark</strong> — Auto-Themed Dark Mermaid, Callouts &amp; Low-Glare Canvas</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/taut-newsprint.png" alt="Newsprint Theme and Floating Table Toolbar" /><br />
+      <sub><strong>Newsprint Theme</strong> — Floating Table Toolbar, Task Lists &amp; Rust Highlighting</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/screenshots/taut-source-en.png" alt="CodeMirror 6 Source Mode" /><br />
+      <sub><strong>Source Mode (<code>Ctrl+/</code>)</strong> — Multi-Tabs &amp; CodeMirror 6</sub>
+    </td>
+  </tr>
+</table>
+
+## Documentation
+
+- [Keyboard Shortcuts](guides/SHORTCUTS.md) — Complete shortcut reference for Windows, macOS, and Linux
+- [Custom Themes Guide](guides/THEMES.md) — Create and load your own `.css` themes
+- [Architecture & Security Model](guides/ARCHITECTURE.md) — Technical deep dive into Taut's internals, file safety, and security design
+- [Contributing Guide](CONTRIBUTING.md) — Development standards, test suites, and pull request workflow
 
 ## Development
 
-### Prerequisites
-
-- **Node.js 22+** and **pnpm**
-- **Rust stable (1.77+)** toolchain (`rustup`, `rustc`, `cargo`, `rustfmt`, `clippy`)
-- OS build prerequisites for Tauri 2 (see [Tauri 2 Prerequisites](https://v2.tauri.app/start/prerequisites/))
-- _(Optional)_ [Pandoc](https://pandoc.org/) for `.docx` / `.epub` export and document import (`.docx`, `.html`, `.epub`, `.rst`, `.tex`, `.org`, `.rtf`, `.odt`)
-
-### Run Locally
+Requires **Node.js 22+**, **pnpm**, **Rust stable (1.77+)**, and OS build dependencies for [Tauri 2](https://v2.tauri.app/start/prerequisites/) (plus optional [Pandoc](https://pandoc.org/) for `.docx` / `.epub` export and import).
 
 ```bash
 pnpm install
-pnpm tauri dev
+pnpm tauri dev      # Run locally in development mode
+pnpm tauri build    # Build desktop installer
 ```
 
-### Build Installer Locally
-
-```bash
-pnpm tauri build
-```
-
-### Verification & Tests
-
-```bash
-pnpm format:check
-pnpm typecheck
-pnpm lint
-pnpm test:coverage
-pnpm build
-pnpm check:bundle
-pnpm test:e2e
-cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
-cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-cargo test --manifest-path src-tauri/Cargo.toml
-```
-
-## Contributing
-
-Contributions, themes, translations, and bug reports are very welcome! Feel free to browse [GitHub Issues](https://github.com/LittleSunX/Taut/issues) and read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+For full lint, test, coverage, and E2E verification commands, see [CONTRIBUTING.md](CONTRIBUTING.md). Bug reports, themes, translations, and pull requests are always welcome on [GitHub Issues](https://github.com/LittleSunX/Taut/issues).
 
 ## Acknowledgements & Trademarks
 
 - Taut's distraction-free, live-preview writing experience is inspired by minimalist Markdown editors such as **Typora**.
 - **Disclaimer**: Taut is an independent open-source project and is **not** affiliated with, endorsed by, or sponsored by Typora or its developers. All product names, logos, and trademarks belong to their respective owners.
-- Open-source dependency attributions are documented in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+- Open-source dependency attributions are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## License
 
-Dual-licensed under either of:
-
-- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
-- MIT License ([LICENSE-MIT](LICENSE-MIT))
-
-at your option.
+Dual-licensed under either of [Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option.
